@@ -2,12 +2,12 @@
 
 - Nível: 2 (schema D1 novo, OAuth e segurança do conector)
 - Etapa: 5 de 7 Construir
-- Próximo passo: construir as tarefas 1 a 6 · sozinho
+- Próximo passo: QA e merge do PR (tarefas 1 a 6 prontas localmente; 7 só depois do merge) · com você
 - Branch e PR: t3/mcp-melhorias · ainda não
 - Protótipo: sem protótipo (sem UI no app; só a tela de autorização muda o texto)
 - Go: 29/11/2026 15:24 por Renan (card)
 - PROD: ainda não
-- Atualizado: 29/11/2026 15:19
+- Atualizado: 29/11/2026 23:02
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -21,12 +21,12 @@
 ## Tarefas e provas
 | # | Tarefa | Depende de | Cenário (ação → resultado) | Prova | Nível | Resultado |
 |---|---|---|---|---|---|---|
-| 1 | Annotations, `2025-11-25` e teste de contrato | — | 1, 2 | `node --test` | 4 | |
-| 2 | Paginação em `buscar_transacoes` e `ler_linhas` | — | 5 | `node --test` | 4 | |
-| 3 | Lista branca do `consultar_sql` | — | 9 | `node --test` | 4 | |
-| 4 | Perfil `/mcp/revisao` e token amarrado | 1 | 6, 7, 8 | `node --test` e o `wrangler dev` local com curl | 4 | |
-| 5 | Registro das chamadas, faxina e rate limit | 4 | 3, 4 | `node --test` e o `wrangler dev` com D1 local | 4 | |
-| 6 | Docs (README e `ia-revisao-diaria.md`) | 4 | — | leitura | 2 | |
+| 1 | Annotations, `2025-11-25` e teste de contrato | — | 1, 2 | `node --test` | 4 | passou (local): `test/mcp-contrato.test.mjs`, 2 testes |
+| 2 | Paginação em `buscar_transacoes` e `ler_linhas` | — | 5 | `node --test` | 4 | passou (local): teste de paginação em `test/mcp.test.mjs` |
+| 3 | Lista branca do `consultar_sql` | — | 9 | `node --test` | 4 | passou (local): 14 aceitas e 21 recusadas em `test/mcp.test.mjs` |
+| 4 | Perfil `/mcp/revisao` e token amarrado | 1 | 6, 7, 8 | `node --test` e o `wrangler dev` local com curl | 4 | passou (local): 4 testes + curl no `wrangler dev` (5717): metadata, 401 com `resource_metadata` e 401 em `/mcp` |
+| 5 | Registro das chamadas, faxina e rate limit | 4 | 3, 4 | `node --test` e o `wrangler dev` com D1 local | 4 | passou (local): 4 testes (registro, corte em 200, faxina, 429); D1 local recebeu o schema sem erro; 429 só provado no teste (binding simulado) |
+| 6 | Docs (README e `ia-revisao-diaria.md`) | 4 | — | leitura | 2 | passou (local): lido e conferido |
 | 7 | Deploy e conferência em PROD (só leitura): discovery, 401 e `tools/list` | PR mergeado | 6, 8 | curl na URL real | 5 | |
 
 ## Ações críticas (só nível 3)
