@@ -3,7 +3,7 @@
 - Nível: 2 (schema D1 novo, OAuth e segurança do conector)
 - Etapa: 7 de 7 Entregar e retro
 - Próximo passo: revisar o PR e dar o ok do merge (o merge publica o Worker) · com você
-- Branch e PR: t3/mcp-melhorias · ainda não
+- Branch e PR: t3/mcp-melhorias · https://github.com/renanrmsantos14/renancash/pull/131
 - Protótipo: sem protótipo (sem UI no app; só a tela de autorização muda o texto)
 - Go: 29/11/2026 15:24 por Renan (card)
 - PROD: ainda não
