@@ -208,7 +208,8 @@ async function rotaMcp(request, env, url, caminho, ctx) {
     return json({ erro: "Token necessário" }, 401, { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource${revisao ? "/mcp/revisao" : ""}"` });
   }
   // Limite por cliente (binding opcional, como o LIMITE_LOGIN): a rotina das 21h faz poucas dezenas de chamadas, 120 por minuto sobra.
-  if (env.LIMITE_MCP && !(await env.LIMITE_MCP.limit({ key: "mcp:" + acesso.cliente })).success) {
+  const limitar = env.LIMITE_MCP ? async () => (await env.LIMITE_MCP.limit({ key: "mcp:" + acesso.cliente })).success : null;
+  if (limitar && !(await limitar())) {
     return json({ erro: "Muitas chamadas ao conector. Espere 1 minuto." }, 429, { "retry-after": "60" });
   }
   if (acesso.perfil === "revisao" && !revisao) return json({ erro: "Este token é do conector de revisão: use /mcp/revisao ou adicione o conector completo." }, 403);
@@ -216,6 +217,7 @@ async function rotaMcp(request, env, url, caminho, ctx) {
     baseCiclo: () => baseCiclo(env),
     atualizar: async () => (await atualizarAgora(env, "app", ctx)).json(), // mesmo limite de 5 min do botão do app
     enviarPendentes: () => enviarPendentes(env), // resumo da revisão diária (respeita o silêncio)
+    limitar, // cada tools/call a mais num lote JSON-RPC
   }, revisao ? "revisao" : "completo", acesso.cliente);
 }
 

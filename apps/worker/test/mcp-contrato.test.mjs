@@ -45,3 +45,14 @@ test("consultar_sql: toda tabela do schema.sql foi classificada", () => {
   const tabelas = [...readFileSync(new URL("../schema.sql", import.meta.url), "utf8").matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
   assert.deepEqual(tabelas.filter((t) => !TABELAS_SQL.includes(t) && !FORA_DO_SQL.includes(t)), []);
 });
+
+test("lote JSON-RPC: cada tools/call além da primeira gasta o limite (o lote não fura as 120 por minuto)", async () => {
+  const { env, ctx } = criarAmbiente();
+  let gastos = 0;
+  const lote = [1, 2, 3].map((id) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "constructor", arguments: {} } }));
+  const r = await (await tratarMcp(new Request("https://x.test/mcp", { method: "POST", body: JSON.stringify(lote) }), env, ctx, { limitar: async () => ++gastos < 2 })).json();
+  assert.equal(gastos, 2);
+  assert.equal(r[0].error.code, -32602, "nome herdado do Object não é ferramenta");
+  assert.equal(r[1].error.code, -32602);
+  assert.equal(r[2].error.code, -32000);
+});

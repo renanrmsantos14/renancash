@@ -312,6 +312,8 @@ test("consultar_sql: lista branca de tabelas (FROM, JOIN, vírgula, subselect, C
     "SELECT count(*) AS n FROM accounts /* FROM sqlite_master */ -- JOIN sqlite_master",
     "SELECT type AS n FROM accounts GROUP BY type, name ORDER BY type, name LIMIT 1, 1",
     "SELECT 'FROM sqlite_master' AS n",
+    "SELECT count(*) AS n FROM accounts WHERE id IN (SELECT account_id FROM transactions) AND type IN ('BANK', 'CREDIT')",
+    "WITH accounts AS (SELECT 1 AS n) SELECT n FROM accounts",
   ]) assert.ok((await ferramenta("consultar_sql", { sql })).linhas, sql);
   assert.equal(await n("SELECT count(*) AS n FROM transactions, accounts"), 2);
 
@@ -338,6 +340,12 @@ test("consultar_sql: lista branca de tabelas (FROM, JOIN, vírgula, subselect, C
     "WITH x AS (SELECT 1) SELECT * FROM x, sqlite_master",
     "SELECT a FROM accounts UNION SELECT name FROM sqlite_master",
     "SELECT * FROM a.b.c",
+    "WITH mcp_oauth AS (SELECT 1) SELECT * FROM main.mcp_oauth",
+    "SELECT * FROM (WITH app_tokens AS (SELECT 1) SELECT * FROM app_tokens), app_tokens",
+    "WITH x AS (SELECT 1) SELECT * FROM main.x",
+    "SELECT count(*) FROM accounts WHERE 'x' IN app_tokens",
+    "SELECT count(*) FROM accounts WHERE 1 NOT IN pragma_table_info('mcp_oauth')",
+    "SELECT * FROM '  '",
   ]) await recusa(sql);
 });
 

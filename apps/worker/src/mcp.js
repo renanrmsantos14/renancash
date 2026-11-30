@@ -324,17 +324,21 @@ const TOKENS = new RegExp(`--[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|'(?:[^']|'')*'?|${
 const CTE = new RegExp(`(?:\\bwith\\s+(?:recursive\\s+)?|,\\s*)(${NOME})\\s*(?:\\([^()]*\\))?\\s*as\\s*(?:not\\s+)?(?:materialized\\s*)?\\(`, "gi");
 const FIM_DE_FONTES = new Set(["SELECT", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "WINDOW"]);
 const semAspas = (id) => (/^["`\[]/.test(id) ? id.slice(1, -1).replace(/""/g, '"').replace(/``/g, "`") : id);
+// { nome, qualificado }: `main.x` vira x com qualificado=true (CTE nunca tem esquema, então main.x é sempre a tabela real).
 const nomeDaTabela = (token) => {
-  const partes = token.match(new RegExp(ID, "g")).map(semAspas);
-  return (partes.length === 2 && partes[0].toLowerCase() === "main" ? partes[1] : partes.length === 1 ? partes[0] : token).toLowerCase();
+  const partes = (token.match(new RegExp(ID, "g")) || [token]).map(semAspas);
+  if (partes.length === 2 && partes[0].toLowerCase() === "main") return { nome: partes[1].toLowerCase(), qualificado: true };
+  return { nome: (partes.length === 1 ? partes[0] : token).toLowerCase(), qualificado: partes.length > 1 };
 };
 
-function conferirTabelas(sql) {
+// reais: nomes (minúsculos) das tabelas e views do banco. Um CTE com o nome de uma tabela real fora da lista é recusado: senão ele
+// "liberaria" esse nome fora do próprio escopo (subselect irmão) ou pelo prefixo main.
+function conferirTabelas(sql, reais = new Set()) {
   const tokens = [...sql.matchAll(TOKENS)].map((m) => m[0]).filter((x) => !/^(--|\/\*)/.test(x));
   const texto = tokens.map((x) => (x[0] === "'" ? "''" : x)).join(" ");
-  const ctes = new Set([...texto.matchAll(CTE)].map((m) => nomeDaTabela(m[1])));
-  const permitidas = [...TABELAS_SQL, ...ctes];
+  const ctes = new Set([...texto.matchAll(CTE)].map((m) => nomeDaTabela(m[1]).nome));
   const recusar = (nome) => falhar(`Tabela não permitida no consultar_sql: ${nome}. Tabelas aceitas: ${TABELAS_SQL.join(", ")}${ctes.size ? " e os CTEs do comando" : ""}`);
+  for (const nome of ctes) if (nome.startsWith("sqlite_") || (reais.has(nome) && !TABELAS_SQL.includes(nome))) recusar(nome);
   const emFontes = [false]; // por nível de parêntese: estamos numa lista de fontes (FROM a, b JOIN c)?
   let espera = false;
   tokens.forEach((tk, i) => {
@@ -345,8 +349,8 @@ function conferirTabelas(sql) {
       if (tk === "(") {
         if (!["SELECT", "WITH", "VALUES"].includes(tokens[i + 1]?.toUpperCase())) recusar("(…) depois de FROM/JOIN");
       } else {
-        const nome = nomeDaTabela(tk);
-        if (nome.startsWith("sqlite_") || !permitidas.includes(nome)) recusar(tk);
+        const { nome, qualificado } = nomeDaTabela(tk);
+        if (nome.startsWith("sqlite_") || !(TABELAS_SQL.includes(nome) || (!qualificado && ctes.has(nome)))) recusar(tk);
         return;
       }
     }
@@ -354,6 +358,7 @@ function conferirTabelas(sql) {
     else if (tk === ")") { if (emFontes.length > 1) emFontes.pop(); }
     else if (kw === "FROM" && tokens[i - 1]?.toUpperCase() !== "DISTINCT") { emFontes[d] = true; espera = true; }
     else if (kw === "JOIN") { emFontes[d] = true; espera = true; }
+    else if (kw === "IN" && tokens[i + 1] !== "(") espera = true; // `x IN tabela` e `x IN funcao_de_tabela(...)` leem uma fonte sem FROM
     else if (tk === "," && emFontes[d]) espera = true;
     else if (kw && FIM_DE_FONTES.has(kw)) emFontes[d] = false;
   });
@@ -584,7 +589,8 @@ const EXECUTAR = {
     if (!/^(select|with)\b/i.test(sql)) falhar("Só SELECT ou WITH");
     if (sql.includes(";")) falhar("Um comando só");
     if (SQL_PROIBIDO.test(sql)) falhar("Só leitura: o comando tem palavra de escrita");
-    conferirTabelas(sql);
+    const { results: tabelas } = await c.env.DB.prepare("SELECT lower(name) AS n FROM sqlite_master WHERE type IN ('table', 'view')").all();
+    conferirTabelas(sql, new Set(tabelas.map((t) => t.n)));
     const { results } = await c.env.DB.prepare(`SELECT * FROM (${sql}\n) LIMIT ${MAX_LINHAS_SQL + 1}`).all();
     return { linhas: results.slice(0, MAX_LINHAS_SQL), cortado: results.length > MAX_LINHAS_SQL };
   },
@@ -694,7 +700,7 @@ async function chamar(msg, c) {
     const inicio = Date.now();
     let erro = null;
     try {
-      const f = EXECUTAR[nome];
+      const f = Object.hasOwn(EXECUTAR, nome) ? EXECUTAR[nome] : null; // sem herdar constructor/toString do Object
       if (!f) {
         erro = "Ferramenta desconhecida";
         return erroRpc(id, -32602, "Ferramenta desconhecida: " + nome);
@@ -716,7 +722,7 @@ async function chamar(msg, c) {
   return erroRpc(id, -32601, "Método não suportado: " + method);
 }
 
-// deps: { baseCiclo(), atualizar(), enviarPendentes() } vindos do index.js (evita import circular).
+// deps: { baseCiclo(), atualizar(), enviarPendentes(), limitar()? } vindos do index.js (evita import circular).
 // perfil: "completo" (/mcp) ou "revisao" (/mcp/revisao); cliente: id do cliente OAuth (para o registro de chamadas).
 export async function tratarMcp(request, env, ctx, deps, perfil = "completo", cliente = null) {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
@@ -725,9 +731,15 @@ export async function tratarMcp(request, env, ctx, deps, perfil = "completo", cl
   const c = { env, ctx, deps, perfil, cliente };
   const lote = Array.isArray(corpo) ? corpo : [corpo];
   const respostas = [];
+  let chamadas = 0;
   for (const msg of lote) {
     if (msg?.jsonrpc !== "2.0" || typeof msg.method !== "string") { if (msg?.id != null) respostas.push(erroRpc(msg.id, -32600, "Pedido inválido")); continue; }
     if (msg.id == null) continue; // notificação (notifications/initialized etc.)
+    // O pedido HTTP já gastou 1 do limite; num lote, cada tools/call a mais gasta outro (senão um lote furaria as 120 por minuto).
+    if (msg.method === "tools/call" && chamadas++ > 0 && deps.limitar && !(await deps.limitar())) {
+      respostas.push(erroRpc(msg.id, -32000, "Muitas chamadas ao conector. Espere 1 minuto."));
+      continue;
+    }
     respostas.push(await chamar(msg, c));
   }
   if (!respostas.length) return new Response(null, { status: 202 });
