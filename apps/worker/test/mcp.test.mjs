@@ -266,3 +266,27 @@ test("instruções do MCP dizem que o app liga sozinho e que o Claude só confir
   assert.match(i, /exatamente 1 transação compatível \(status automatica\)/);
   assert.match(i, /Com 0 ou 2\+/);
 });
+
+test("paginação: buscar_transacoes e ler_linhas devolvem total, cortado e proximo_offset", async () => {
+  const { pedir, linha } = await preparar();
+  const { ferramenta } = cliente(pedir, (await conectar(pedir)).access_token);
+  for (let i = 1; i <= 5; i++) await linha("transactions", "t" + i, { transaction_pk: "t" + i, name: "Gasto " + i, amount: -i, note: "", category_fk: "c-lazer", wallet_fk: "w-nu", date_created: epoch(hoje) + i, income: 0, paid: 1 });
+
+  const p1 = await ferramenta("buscar_transacoes", { limite: 2 });
+  assert.deepEqual([p1.transacoes.length, p1.total, p1.cortado, p1.proximo_offset], [2, 5, true, 2]);
+  const p2 = await ferramenta("buscar_transacoes", { limite: 2, offset: p1.proximo_offset });
+  const p3 = await ferramenta("buscar_transacoes", { limite: 2, offset: p2.proximo_offset });
+  assert.deepEqual([p3.transacoes.length, p3.total, p3.cortado, p3.proximo_offset], [1, 5, false, null]);
+  const todas = [...p1.transacoes, ...p2.transacoes, ...p3.transacoes].map((t) => t.pk);
+  assert.equal(new Set(todas).size, 5, "sem repetir nem pular");
+  assert.equal((await ferramenta("buscar_transacoes", { texto: "Gasto 3", limite: 1 })).total, 1, "total respeita os filtros");
+  assert.deepEqual((await ferramenta("buscar_transacoes", { offset: 99 })).transacoes, []);
+  await assert.rejects(ferramenta("buscar_transacoes", { offset: -1 }), /offset/);
+  await assert.rejects(ferramenta("ler_linhas", { tabela: "transactions", offset: 1.5 }), /offset/);
+
+  const l1 = await ferramenta("ler_linhas", { tabela: "transactions", limite: 3 });
+  assert.deepEqual([l1.linhas.length, l1.total, l1.cortado, l1.proximo_offset], [3, 5, true, 3]);
+  const l2 = await ferramenta("ler_linhas", { tabela: "transactions", limite: 3, offset: l1.proximo_offset });
+  assert.deepEqual([l2.linhas.length, l2.cortado, l2.proximo_offset], [2, false, null]);
+  assert.equal(new Set([...l1.linhas, ...l2.linhas].map((l) => l.pk)).size, 5);
+});

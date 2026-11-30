@@ -23,6 +23,9 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const chave = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const reais = (v) => Math.round(Number(v) * 100) / 100;
 const limite = (v, padrao, max) => Math.min(Math.max(Number(v) || padrao, 1), max);
+const deslocamento = (v) => (v == null ? 0 : Number.isInteger(v) && v >= 0 ? v : falhar("offset deve ser um inteiro >= 0"));
+// Campos de paginação: `cortado` diz se há mais; `proximo_offset` é o offset da próxima chamada (null quando acabou).
+const pagina = (offset, n, total) => ({ total, cortado: offset + n < total, proximo_offset: offset + n < total ? offset + n : null });
 
 class ErroFerramenta extends ErroGravacao {}
 const gravar = (c, linhas) => gravarEspelho(c, linhas, APARELHO);
@@ -202,12 +205,12 @@ const FERRAMENTAS = [
   {
     name: "buscar_transacoes",
     title: "Buscar transações",
-    description: "Transações do app (como aparecem nele), mais recentes primeiro. Valor negativo = saída. pk 'mb:<id>' = veio do banco.",
+    description: "Transações do app (como aparecem nele), mais recentes primeiro. Valor negativo = saída. pk 'mb:<id>' = veio do banco. Devolve total, cortado e proximo_offset: se cortado, chame de novo com offset = proximo_offset.",
     inputSchema: obj({
       de: s("string", "AAAA-MM-DD inicial (padrão: 30 dias atrás)"), ate: s("string", "AAAA-MM-DD final (padrão: hoje)"),
       texto: s("string", "Busca no título, nota e texto do banco"), categoria: s("string", "Nome da categoria ou subcategoria"),
       carteira: s("string", "Nome da carteira"), valor_min: s("number", "Valor absoluto mínimo"), valor_max: s("number", "Valor absoluto máximo"),
-      limite: s("integer", "Máximo (padrão 50, até 300)"),
+      limite: s("integer", "Máximo (padrão 50, até 300)"), offset: s("integer", "Quantas transações pular (padrão 0); use o proximo_offset da resposta anterior", { minimum: 0 }),
     }),
     annotations: LEITURA,
   },
@@ -241,8 +244,8 @@ const FERRAMENTAS = [
   {
     name: "ler_linhas",
     title: "Ler tabela do app",
-    description: `Linhas cruas do banco do app (JSON com os nomes de coluna do Drift). Tabelas: ${TABELAS_ESPELHO.join(", ")}. Use para orçamentos (budgets, category_budget_limits), metas (objectives), configurações (_config) e para ver o formato antes de escrever_linha.`,
-    inputSchema: obj({ tabela: s("string", "Tabela", { enum: [...TABELAS_ESPELHO] }), pk: s("string", "pk de uma linha"), texto: s("string", "Filtro por texto no JSON"), limite: s("integer", "Máximo (padrão 50, até 500)"), incluir_apagadas: s("boolean", "Inclui apagadas") }, ["tabela"]),
+    description: `Linhas cruas do banco do app (JSON com os nomes de coluna do Drift). Tabelas: ${TABELAS_ESPELHO.join(", ")}. Use para orçamentos (budgets, category_budget_limits), metas (objectives), configurações (_config) e para ver o formato antes de escrever_linha. Devolve total, cortado e proximo_offset: se cortado, chame de novo com offset = proximo_offset.`,
+    inputSchema: obj({ tabela: s("string", "Tabela", { enum: [...TABELAS_ESPELHO] }), pk: s("string", "pk de uma linha"), texto: s("string", "Filtro por texto no JSON"), limite: s("integer", "Máximo (padrão 50, até 500)"), offset: s("integer", "Quantas linhas pular (padrão 0); use o proximo_offset da resposta anterior", { minimum: 0 }), incluir_apagadas: s("boolean", "Inclui apagadas") }, ["tabela"]),
     annotations: LEITURA,
   },
   {
@@ -429,6 +432,7 @@ const EXECUTAR = {
     const ate = exigirData(a.ate, hojeSP());
     const de = exigirData(a.de, somarDias(ate, -30));
     const lim = limite(a.limite, 50, 300);
+    const offset = deslocamento(a.offset);
     let catPk = null;
     if (texto(a.categoria)) {
       const r = resolverCategoria(cat, a.categoria);
@@ -436,18 +440,20 @@ const EXECUTAR = {
     }
     const carteira = texto(a.carteira) ? resolverCarteira(cat, a.carteira).pk : null;
     const busca = texto(a.texto) ? `%${a.texto.trim()}%` : null;
-    const { results } = await db.prepare(
-      `SELECT e.pk, e.dados, t.description, t.merchant, t.contraparte, ac.name AS conta
-       FROM espelho e LEFT JOIN transactions t ON e.pk = 'mb:' || t.id LEFT JOIN accounts ac ON ac.id = t.account_id
+    const filtros = [epochDe(de), epochDe(somarDias(ate, 1)), busca, catPk, carteira, a.valor_min ?? null, a.valor_max ?? null];
+    const de_onde = `FROM espelho e LEFT JOIN transactions t ON e.pk = 'mb:' || t.id LEFT JOIN accounts ac ON ac.id = t.account_id
        WHERE e.tabela = 'transactions' AND e.deleted_at IS NULL
          AND json_extract(e.dados, '$.date_created') >= ?1 AND json_extract(e.dados, '$.date_created') < ?2
          AND (?3 IS NULL OR json_extract(e.dados, '$.name') LIKE ?3 OR json_extract(e.dados, '$.note') LIKE ?3 OR t.description LIKE ?3 OR t.merchant LIKE ?3 OR t.contraparte LIKE ?3)
          AND (?4 IS NULL OR json_extract(e.dados, '$.category_fk') = ?4 OR json_extract(e.dados, '$.sub_category_fk') = ?4)
          AND (?5 IS NULL OR json_extract(e.dados, '$.wallet_fk') = ?5)
-         AND (?6 IS NULL OR abs(json_extract(e.dados, '$.amount')) >= ?6) AND (?7 IS NULL OR abs(json_extract(e.dados, '$.amount')) <= ?7)
-       ORDER BY json_extract(e.dados, '$.date_created') DESC, e.pk LIMIT ?8`
-    ).bind(epochDe(de), epochDe(somarDias(ate, 1)), busca, catPk, carteira, a.valor_min ?? null, a.valor_max ?? null, lim).all();
-    return { de, ate, transacoes: results.map((r) => transacaoLegivel(r.pk, JSON.parse(r.dados), cat, r)) };
+         AND (?6 IS NULL OR abs(json_extract(e.dados, '$.amount')) >= ?6) AND (?7 IS NULL OR abs(json_extract(e.dados, '$.amount')) <= ?7)`;
+    const [{ results }, total] = await Promise.all([
+      db.prepare(`SELECT e.pk, e.dados, t.description, t.merchant, t.contraparte, ac.name AS conta ${de_onde}
+       ORDER BY json_extract(e.dados, '$.date_created') DESC, e.pk LIMIT ?8 OFFSET ?9`).bind(...filtros, lim, offset).all(),
+      db.prepare(`SELECT count(*) AS n ${de_onde}`).bind(...filtros).first("n"),
+    ]);
+    return { de, ate, transacoes: results.map((r) => transacaoLegivel(r.pk, JSON.parse(r.dados), cat, r)), ...pagina(offset, results.length, total) };
   },
 
   async editar_transacao(a, c) {
@@ -500,10 +506,14 @@ const EXECUTAR = {
   async ler_linhas(a, c) {
     if (!TABELAS_ESPELHO.includes(a.tabela)) falhar("Tabela desconhecida");
     const lim = limite(a.limite, 50, 500);
-    const { results } = await c.env.DB.prepare(
-      `SELECT pk, dados, updated_at, deleted_at, aparelho FROM espelho WHERE tabela = ?1 AND (?2 IS NULL OR pk = ?2) AND (?3 IS NULL OR dados LIKE ?3) ${a.incluir_apagadas ? "" : "AND deleted_at IS NULL"} ORDER BY server_at DESC LIMIT ?4`
-    ).bind(a.tabela, a.pk ?? null, texto(a.texto) ? `%${a.texto.trim()}%` : null, lim).all();
-    return { linhas: results.map((r) => ({ ...r, dados: r.dados == null ? null : JSON.parse(r.dados) })) };
+    const offset = deslocamento(a.offset);
+    const filtro = `FROM espelho WHERE tabela = ?1 AND (?2 IS NULL OR pk = ?2) AND (?3 IS NULL OR dados LIKE ?3) ${a.incluir_apagadas ? "" : "AND deleted_at IS NULL"}`;
+    const args = [a.tabela, a.pk ?? null, texto(a.texto) ? `%${a.texto.trim()}%` : null];
+    const [{ results }, total] = await Promise.all([
+      c.env.DB.prepare(`SELECT pk, dados, updated_at, deleted_at, aparelho ${filtro} ORDER BY server_at DESC, pk LIMIT ?4 OFFSET ?5`).bind(...args, lim, offset).all(),
+      c.env.DB.prepare(`SELECT count(*) AS n ${filtro}`).bind(...args).first("n"),
+    ]);
+    return { linhas: results.map((r) => ({ ...r, dados: r.dados == null ? null : JSON.parse(r.dados) })), ...pagina(offset, results.length, total) };
   },
 
   async escrever_linha(a, c) {
