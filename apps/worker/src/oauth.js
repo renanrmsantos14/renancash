@@ -16,7 +16,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // Dois conectores no mesmo Worker: /mcp (completo) e /mcp/revisao (só o que a rotina das 21h precisa). O `resource` pedido na autorização
 // amarra o token ao perfil: um token de revisão não abre o /mcp.
 const CAMINHO_REVISAO = "/mcp/revisao";
-const ehRevisao = (v) => typeof v === "string" && v.replace(/\/+$/, "").endsWith(CAMINHO_REVISAO);
+const ehRevisao = (v) => !!v?.replace(/\/+$/, "").endsWith(CAMINHO_REVISAO);
 
 export const metadadosRecurso = (origem, caminho = "") => {
   const revisao = ehRevisao(caminho);
@@ -106,7 +106,7 @@ export async function autorizar(request, db, url, conferirSenha) {
   if (negada) return html(pagina({ cliente: v.cliente, params, erro: negada.erro }), negada.status);
   const codigo = gerarToken("mcpc_");
   await db.prepare("INSERT INTO mcp_oauth (hash, tipo, cliente, dados, expira, criado) VALUES (?1, 'codigo', ?2, ?3, ?4, ?5)")
-    .bind(await hashToken(codigo), v.cliente.id, JSON.stringify({ destino: v.destino, desafio: params.get("code_challenge"), ...(ehRevisao(params.get("resource")) ? { perfil: "revisao" } : {}) }), agoraS() + CODIGO_S, agoraS()).run();
+    .bind(await hashToken(codigo), v.cliente.id, JSON.stringify({ destino: v.destino, desafio: params.get("code_challenge"), perfil: ehRevisao(params.get("resource")) ? "revisao" : undefined }), agoraS() + CODIGO_S, agoraS()).run();
   const volta = new URL(v.destino);
   volta.searchParams.set("code", codigo);
   if (params.get("state") != null) volta.searchParams.set("state", params.get("state"));

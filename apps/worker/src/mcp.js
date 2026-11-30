@@ -14,8 +14,7 @@ import { somarDias } from "./ciclo.js";
 const APARELHO = "claude";
 const VERSOES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_LINHAS_SQL = 200;
-const TABELAS_SECRETAS = /\b(app_tokens|mcp_oauth|mcp_clientes|push_inscricoes)\b/i;
-const TABELAS_SQL = ["transactions", "accounts", "espelho", "anotacoes", "snapshots", "sync_log", "notificacoes", "ia_aplicacoes", "ia_memoria", "saude_ia", "transacoes_removidas", "registros", "pluggy_items", "config"];
+export const TABELAS_SQL = ["transactions", "accounts", "espelho", "anotacoes", "snapshots", "sync_log", "notificacoes", "ia_aplicacoes", "ia_memoria", "saude_ia", "transacoes_removidas", "registros", "pluggy_items", "config"];
 const SQL_PROIBIDO = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|analyze|replace\s+into)\b/i;
 
 const dataDe = (s) => (s == null ? null : DIA.format(new Date(Number(s) * 1000)));
@@ -26,7 +25,10 @@ const reais = (v) => Math.round(Number(v) * 100) / 100;
 const limite = (v, padrao, max) => Math.min(Math.max(Number(v) || padrao, 1), max);
 const deslocamento = (v) => (v == null ? 0 : Number.isInteger(v) && v >= 0 ? v : falhar("offset deve ser um inteiro >= 0"));
 // Campos de paginação: `cortado` diz se há mais; `proximo_offset` é o offset da próxima chamada (null quando acabou).
-const pagina = (offset, n, total) => ({ total, cortado: offset + n < total, proximo_offset: offset + n < total ? offset + n : null });
+const pagina = (offset, n, total) => {
+  const prox = offset + n;
+  return { total, cortado: prox < total, proximo_offset: prox < total ? prox : null };
+};
 
 class ErroFerramenta extends ErroGravacao {}
 const gravar = (c, linhas) => gravarEspelho(c, linhas, APARELHO);
@@ -134,9 +136,6 @@ const dicas = (readOnlyHint, destructiveHint, idempotentHint, openWorldHint = fa
 const LEITURA = dicas(true, false, true);
 const CRIA = dicas(false, false, false); // cada chamada cria algo novo
 const EDITA = dicas(false, true, true); // sobrescreve campos; repetir com os mesmos valores dá o mesmo estado
-const APLICA = dicas(false, true, false); // aplicar_ia: grava decisões do Claude com Desfazer, mas muda dados existentes
-const ENVIA = dicas(false, false, true); // enviar_resumo: 1 por dia, o segundo envio é recusado
-const ATUALIZA = dicas(false, false, true, true); // fala com o Pluggy (mundo aberto); o limite de 5 min torna repetir inofensivo
 const APAGA = dicas(false, true, true);
 
 const FERRAMENTAS = [
@@ -275,7 +274,7 @@ const FERRAMENTAS = [
     title: "Atualizar do banco",
     description: "Pede ao Pluggy os dados mais novos dos bancos e sincroniza (no máximo a cada 5 min).",
     inputSchema: obj({}),
-    annotations: ATUALIZA,
+    annotations: dicas(false, false, true, true), // fala com o Pluggy (mundo aberto); o limite de 5 min torna repetir inofensivo
   },
   {
     name: "fila_revisao",
@@ -305,14 +304,14 @@ const FERRAMENTAS = [
         }, ["tipo", "tx_id", "motivo"]),
       },
     }, ["itens"]),
-    annotations: APLICA,
+    annotations: dicas(false, true, false), // muda dados existentes (com Desfazer); repetir aplica de novo
   },
   {
     name: "enviar_resumo",
     title: "Enviar resumo da revisão",
     description: `Push no celular do Renan (abre "Feito pela IA"). Uma vez por dia; das 22h às 7h sai às 7h. titulo até ${MAX_TITULO_RESUMO} e texto até ${MAX_TEXTO_RESUMO} caracteres.`,
     inputSchema: obj({ titulo: s("string", "Título"), texto: s("string", "O que foi feito e o que ficou para ele") }, ["titulo", "texto"]),
-    annotations: ENVIA,
+    annotations: dicas(false, false, true), // 1 por dia: o segundo envio é recusado
   },
 ];
 
@@ -585,7 +584,6 @@ const EXECUTAR = {
     if (!/^(select|with)\b/i.test(sql)) falhar("Só SELECT ou WITH");
     if (sql.includes(";")) falhar("Um comando só");
     if (SQL_PROIBIDO.test(sql)) falhar("Só leitura: o comando tem palavra de escrita");
-    if (TABELAS_SECRETAS.test(sql)) falhar("Tabela de credenciais fora do alcance");
     conferirTabelas(sql);
     const { results } = await c.env.DB.prepare(`SELECT * FROM (${sql}\n) LIMIT ${MAX_LINHAS_SQL + 1}`).all();
     return { linhas: results.slice(0, MAX_LINHAS_SQL), cortado: results.length > MAX_LINHAS_SQL };
@@ -657,13 +655,14 @@ fila_revisao, aplicar_ia e enviar_resumo são da revisão diária agendada (prom
 
 // Conector de revisão (/mcp/revisao): a rotina das 21h só lê, aplica a revisão, manda o resumo e atualiza o banco. Sem SQL livre nem escrita genérica.
 const PERMITIDAS_REVISAO = new Set(["aplicar_ia", "enviar_resumo", "atualizar_banco"]);
-const naRevisao = (f) => (f.annotations.readOnlyHint && f.name !== "consultar_sql") || PERMITIDAS_REVISAO.has(f.name);
 const INSTRUCOES_REVISAO = `RenanCash, conector da revisão diária (BRL, America/Sao_Paulo). Siga o roteiro da rotina: fila_revisao, aplicar_ia só com certeza, enviar_resumo uma vez e atualizar_banco quando precisar. Só leitura e essas três ações; qualquer outra mudança é no conector completo.`;
 
 const resultado = (id, result) => ({ jsonrpc: "2.0", id, result });
 const erroRpc = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
 const RETENCAO_CHAMADAS_DIAS = 90;
+const NA_REVISAO = FERRAMENTAS.filter((f) => (f.annotations.readOnlyHint && f.name !== "consultar_sql") || PERMITIDAS_REVISAO.has(f.name));
+const NOMES_REVISAO = new Set(NA_REVISAO.map((f) => f.name));
 
 // Uma linha por tools/call, em segundo plano e sem os argumentos. Falha ao gravar nunca derruba a resposta.
 function registrarChamada(c, ferramenta, ok, ms, erro) {
@@ -689,27 +688,29 @@ async function chamar(msg, c) {
     });
   }
   if (method === "ping") return resultado(id, {});
-  if (method === "tools/list") return resultado(id, { tools: c.perfil === "revisao" ? FERRAMENTAS.filter(naRevisao) : FERRAMENTAS });
+  if (method === "tools/list") return resultado(id, { tools: c.perfil === "revisao" ? NA_REVISAO : FERRAMENTAS });
   if (method === "tools/call") {
-    const f = EXECUTAR[params?.name];
+    const nome = params?.name;
     const inicio = Date.now();
-    if (!f) {
-      registrarChamada(c, params?.name, false, 0, "Ferramenta desconhecida");
-      return erroRpc(id, -32602, "Ferramenta desconhecida: " + params?.name);
-    }
-    if (c.perfil === "revisao" && !naRevisao(FERRAMENTAS.find((x) => x.name === params.name))) {
-      const aviso = `Este conector (revisão) não permite ${params.name}; use o conector completo`;
-      registrarChamada(c, params.name, false, 0, aviso);
-      return resultado(id, { content: [{ type: "text", text: aviso }], isError: true });
-    }
+    let erro = null;
     try {
+      const f = EXECUTAR[nome];
+      if (!f) {
+        erro = "Ferramenta desconhecida";
+        return erroRpc(id, -32602, "Ferramenta desconhecida: " + nome);
+      }
+      if (c.perfil === "revisao" && !NOMES_REVISAO.has(nome)) {
+        erro = `Este conector (revisão) não permite ${nome}; use o conector completo`;
+        return resultado(id, { content: [{ type: "text", text: erro }], isError: true });
+      }
       const r = await f(params.arguments ?? {}, c);
-      registrarChamada(c, params.name, true, Date.now() - inicio);
       return resultado(id, { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r });
     } catch (e) {
-      if (!(e instanceof ErroGravacao)) console.error("MCP", params?.name, e?.stack || e);
-      registrarChamada(c, params.name, false, Date.now() - inicio, e?.message || e);
-      return resultado(id, { content: [{ type: "text", text: "Erro: " + (e?.message || e) }], isError: true });
+      if (!(e instanceof ErroGravacao)) console.error("MCP", nome, e?.stack || e);
+      erro = e?.message || String(e);
+      return resultado(id, { content: [{ type: "text", text: "Erro: " + erro }], isError: true });
+    } finally {
+      registrarChamada(c, nome, !erro, Date.now() - inicio, erro);
     }
   }
   return erroRpc(id, -32601, "Método não suportado: " + method);
