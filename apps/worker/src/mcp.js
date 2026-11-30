@@ -332,14 +332,14 @@ const nomeDaTabela = (token) => {
   return { nome: (partes.length === 1 ? partes[0] : token).toLowerCase(), qualificado: partes.length > 1 };
 };
 
-// reais: nomes (minúsculos) das tabelas e views do banco. Um CTE com o nome de uma tabela real fora da lista é recusado: senão ele
+// existentes: nomes (minúsculos) das tabelas e views do banco. Um CTE com o nome de uma tabela real fora da lista é recusado: senão ele
 // "liberaria" esse nome fora do próprio escopo (subselect irmão) ou pelo prefixo main.
-function conferirTabelas(sql, reais = new Set()) {
+function conferirTabelas(sql, existentes) {
   const tokens = [...sql.matchAll(TOKENS)].map((m) => m[0]).filter((x) => !/^(--|\/\*)/.test(x));
-  const texto = tokens.map((x) => (x[0] === "'" ? "''" : x)).join(" ");
-  const ctes = new Set([...texto.matchAll(CTE)].map((m) => nomeDaTabela(m[1]).nome));
+  const plano = tokens.map((x) => (x[0] === "'" ? "''" : x)).join(" ");
+  const ctes = new Set([...plano.matchAll(CTE)].map((m) => nomeDaTabela(m[1]).nome));
   const recusar = (nome) => falhar(`Tabela não permitida no consultar_sql: ${nome}. Tabelas aceitas: ${TABELAS_SQL.join(", ")}${ctes.size ? " e os CTEs do comando" : ""}`);
-  for (const nome of ctes) if (nome.startsWith("sqlite_") || (reais.has(nome) && !TABELAS_SQL.includes(nome))) recusar(nome);
+  for (const nome of ctes) if (nome.startsWith("sqlite_") || (existentes.has(nome) && !TABELAS_SQL.includes(nome))) recusar(nome);
   const emFontes = [false]; // por nível de parêntese: estamos numa lista de fontes (FROM a, b JOIN c)?
   let espera = false;
   tokens.forEach((tk, i) => {
