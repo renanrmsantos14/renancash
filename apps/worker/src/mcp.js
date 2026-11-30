@@ -12,7 +12,7 @@ import { candidatas } from "./anotacoes.js";
 import { somarDias } from "./ciclo.js";
 
 const APARELHO = "claude";
-const VERSOES = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const VERSOES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_LINHAS_SQL = 200;
 const TABELAS_SECRETAS = /\b(app_tokens|mcp_oauth|mcp_clientes|push_inscricoes)\b/i;
 const SQL_PROIBIDO = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|analyze|replace\s+into)\b/i;
@@ -125,9 +125,15 @@ export async function alertasAnotacoes(db) {
 
 const s = (type, description, extra = {}) => ({ type, description, ...extra });
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
-const LEITURA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-const ESCRITA = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-const APAGA = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+// Os 4 hints sempre explícitos (o cliente não deve assumir o padrão da spec, que é destrutivo e não idempotente).
+const dicas = (readOnlyHint, destructiveHint, idempotentHint, openWorldHint = false) => ({ readOnlyHint, destructiveHint, idempotentHint, openWorldHint });
+const LEITURA = dicas(true, false, true);
+const CRIA = dicas(false, false, false); // cada chamada cria algo novo
+const EDITA = dicas(false, true, true); // sobrescreve campos; repetir com os mesmos valores dá o mesmo estado
+const APLICA = dicas(false, true, false); // aplicar_ia: grava decisões do Claude com Desfazer, mas muda dados existentes
+const ENVIA = dicas(false, false, true); // enviar_resumo: 1 por dia, o segundo envio é recusado
+const ATUALIZA = dicas(false, false, true, true); // fala com o Pluggy (mundo aberto); o limite de 5 min torna repetir inofensivo
+const APAGA = dicas(false, true, true);
 
 const FERRAMENTAS = [
   {
@@ -145,7 +151,7 @@ const FERRAMENTAS = [
       conta: s("string", "Cartão ou conta usada, se o Renan disse (só ajuda a escolher a candidata)"),
       receita: s("boolean", "true se for dinheiro recebido (padrão false = gasto)"),
     }, ["valor", "descricao"]),
-    annotations: ESCRITA,
+    annotations: CRIA,
   },
   {
     name: "listar_anotacoes",
@@ -159,7 +165,7 @@ const FERRAMENTAS = [
     title: "Confirmar anotação",
     description: "Liga a anotação a uma transação do banco (transacao_id de listar_anotacoes) e grava título, categoria e nota nela. Se o app ainda não importou a transação, fica 'vinculada' e é aplicada sozinha quando chegar. Só chame depois de o Renan confirmar.",
     inputSchema: obj({ anotacao_id: s("string", "Id da anotação"), transacao_id: s("string", "Id da transação do banco") }, ["anotacao_id", "transacao_id"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "editar_anotacao",
@@ -170,7 +176,7 @@ const FERRAMENTAS = [
       titulo: s("string", "Título"), categoria: s("string", "Categoria ('' remove)"), subcategoria: s("string", "Subcategoria"), nota: s("string", "Nota"),
       conta: s("string", "Conta"), receita: s("boolean", "Recebimento"), desvincular: s("boolean", "Volta para pendente"), descartar: s("boolean", "Descarta a anotação"),
     }, ["id"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "resumo",
@@ -213,7 +219,7 @@ const FERRAMENTAS = [
       pk: s("string", "pk da transação"), titulo: s("string", "Título"), categoria: s("string", "Categoria"), subcategoria: s("string", "Subcategoria ('' remove)"),
       nota: s("string", "Nota"), valor: s("number", "Valor com sinal (negativo = gasto)"), data: s("string", "AAAA-MM-DD"), carteira: s("string", "Carteira"), pago: s("boolean", "Pago"),
     }, ["pk"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "criar_transacao",
@@ -223,7 +229,7 @@ const FERRAMENTAS = [
       titulo: s("string", "Título"), valor: s("number", "Valor positivo"), receita: s("boolean", "true = entrada (padrão gasto)"), data: s("string", "AAAA-MM-DD (padrão hoje)"),
       categoria: s("string", "Categoria"), subcategoria: s("string", "Subcategoria"), carteira: s("string", "Carteira"), nota: s("string", "Nota"), pago: s("boolean", "Pago (padrão true)"),
     }, ["titulo", "valor", "categoria", "carteira"]),
-    annotations: ESCRITA,
+    annotations: CRIA,
   },
   {
     name: "apagar_transacao",
@@ -244,7 +250,7 @@ const FERRAMENTAS = [
     title: "Escrever linha do app",
     description: "Altera campos de uma linha de qualquer tabela do app (merge: só os campos enviados mudam) ou cria uma linha nova com nova=true (mande todas as colunas, copiando o formato de uma linha existente). Datas são epoch em segundos.",
     inputSchema: obj({ tabela: s("string", "Tabela", { enum: [...TABELAS_ESPELHO] }), pk: s("string", "pk"), campos: s("object", "Colunas e valores"), nova: s("boolean", "Cria a linha se não existir") }, ["tabela", "pk", "campos"]),
-    annotations: ESCRITA,
+    annotations: EDITA,
   },
   {
     name: "apagar_linha",
@@ -265,7 +271,7 @@ const FERRAMENTAS = [
     title: "Atualizar do banco",
     description: "Pede ao Pluggy os dados mais novos dos bancos e sincroniza (no máximo a cada 5 min).",
     inputSchema: obj({}),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: ATUALIZA,
   },
   {
     name: "fila_revisao",
@@ -295,14 +301,14 @@ const FERRAMENTAS = [
         }, ["tipo", "tx_id", "motivo"]),
       },
     }, ["itens"]),
-    annotations: ESCRITA,
+    annotations: APLICA,
   },
   {
     name: "enviar_resumo",
     title: "Enviar resumo da revisão",
     description: `Push no celular do Renan (abre "Feito pela IA"). Uma vez por dia; das 22h às 7h sai às 7h. titulo até ${MAX_TITULO_RESUMO} e texto até ${MAX_TEXTO_RESUMO} caracteres.`,
     inputSchema: obj({ titulo: s("string", "Título"), texto: s("string", "O que foi feito e o que ficou para ele") }, ["titulo", "texto"]),
-    annotations: ESCRITA,
+    annotations: ENVIA,
   },
 ];
 
