@@ -161,6 +161,7 @@ const FERRAMENTAS = [
     title: "Listar anotações",
     description: "Lista anotações. As pendentes vêm com as transações do banco compatíveis (valor e data). Mostre as candidatas ao Renan e confirme antes de chamar confirmar_anotacao. 'automatica' = o app ligou sozinho (1 transação compatível) e aplica/aplicou; o Renan pode desfazer em Feito pela IA.",
     inputSchema: obj({ status: s("string", "pendente (padrão), vinculada, automatica, aplicada, descartada ou todas", { enum: ["pendente", "vinculada", "automatica", "aplicada", "descartada", "todas"] }), limite: s("integer", "Máximo (padrão 30)") }),
+    // Leitura para o cliente: só termina vínculos que o Renan já confirmou (aplicarVinculadas), sem decisão nova.
     annotations: LEITURA,
   },
   {
@@ -713,8 +714,9 @@ async function chamar(msg, c) {
       return resultado(id, { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r });
     } catch (e) {
       if (!(e instanceof ErroGravacao)) console.error("MCP", nome, e?.stack || e);
-      erro = e?.message || String(e);
-      return resultado(id, { content: [{ type: "text", text: "Erro: " + erro }], isError: true });
+      const msg = e?.message || String(e);
+      erro = nome === "consultar_sql" ? "Erro no consultar_sql" : msg; // a mensagem do D1 pode repetir o comando, e o registro não guarda argumentos
+      return resultado(id, { content: [{ type: "text", text: "Erro: " + msg }], isError: true });
     } finally {
       registrarChamada(c, nome, !erro, Date.now() - inicio, erro);
     }

@@ -434,18 +434,20 @@ test("registro de chamadas: uma linha por tools/call, sem argumentos, com ok/err
   await rpc("tools/call", { name: "listar_categorias", arguments: {} });
   await rpc("tools/call", { name: "anotar_gasto", arguments: { valor: -1, descricao: "SEGREDO-NO-ARGUMENTO" } });
   await rpc("tools/call", { name: "nao_existe" });
+  await rpc("tools/call", { name: "consultar_sql", arguments: { sql: "SELECT coluna_secreta FROM accounts" } });
   await rpc("tools/list");
   const rev = cliente(pedir, (await conectar(pedir, REVISAO)).access_token, "/mcp/revisao");
   await rev.rpc("tools/call", { name: "consultar_sql", arguments: { sql: "SELECT 1" } });
   await esperar();
 
   const { results } = await db.prepare("SELECT * FROM mcp_chamadas ORDER BY id").all();
-  assert.deepEqual(results.map((r) => [r.perfil, r.ferramenta, r.ok]), [["completo", "listar_categorias", 1], ["completo", "anotar_gasto", 0], ["completo", "nao_existe", 0], ["revisao", "consultar_sql", 0]]);
+  assert.deepEqual(results.map((r) => [r.perfil, r.ferramenta, r.ok]), [["completo", "listar_categorias", 1], ["completo", "anotar_gasto", 0], ["completo", "nao_existe", 0], ["completo", "consultar_sql", 0], ["revisao", "consultar_sql", 0]]);
   assert.ok(results.every((r) => r.cliente?.startsWith("mcp_") && Number.isInteger(r.ms) && r.ms >= 0 && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(r.em)));
   assert.equal(results[0].erro, null);
   assert.match(results[1].erro, /Valor deve ser um número positivo/);
-  assert.match(results[3].erro, /não permite consultar_sql/);
-  assert.ok(!JSON.stringify(results).includes("SEGREDO-NO-ARGUMENTO"), "argumentos nunca são gravados");
+  assert.equal(results[3].erro, "Erro no consultar_sql");
+  assert.match(results[4].erro, /não permite consultar_sql/);
+  assert.ok(!/SEGREDO-NO-ARGUMENTO|coluna_secreta/.test(JSON.stringify(results)), "argumentos nunca são gravados");
   assert.ok(results.every((r) => (r.erro?.length ?? 0) <= 200));
 });
 
