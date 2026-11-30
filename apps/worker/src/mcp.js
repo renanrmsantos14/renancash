@@ -485,7 +485,7 @@ const EXECUTAR = {
     const carteira = texto(a.carteira) ? resolverCarteira(cat, a.carteira).pk : null;
     const busca = texto(a.texto) ? `%${a.texto.trim()}%` : null;
     const filtros = [epochDe(de), epochDe(somarDias(ate, 1)), busca, catPk, carteira, a.valor_min ?? null, a.valor_max ?? null];
-    const de_onde = `FROM espelho e LEFT JOIN transactions t ON e.pk = 'mb:' || t.id LEFT JOIN accounts ac ON ac.id = t.account_id
+    const fonte = `FROM espelho e LEFT JOIN transactions t ON e.pk = 'mb:' || t.id LEFT JOIN accounts ac ON ac.id = t.account_id
        WHERE e.tabela = 'transactions' AND e.deleted_at IS NULL
          AND json_extract(e.dados, '$.date_created') >= ?1 AND json_extract(e.dados, '$.date_created') < ?2
          AND (?3 IS NULL OR json_extract(e.dados, '$.name') LIKE ?3 OR json_extract(e.dados, '$.note') LIKE ?3 OR t.description LIKE ?3 OR t.merchant LIKE ?3 OR t.contraparte LIKE ?3)
@@ -493,9 +493,9 @@ const EXECUTAR = {
          AND (?5 IS NULL OR json_extract(e.dados, '$.wallet_fk') = ?5)
          AND (?6 IS NULL OR abs(json_extract(e.dados, '$.amount')) >= ?6) AND (?7 IS NULL OR abs(json_extract(e.dados, '$.amount')) <= ?7)`;
     const [{ results }, total] = await Promise.all([
-      db.prepare(`SELECT e.pk, e.dados, t.description, t.merchant, t.contraparte, ac.name AS conta ${de_onde}
+      db.prepare(`SELECT e.pk, e.dados, t.description, t.merchant, t.contraparte, ac.name AS conta ${fonte}
        ORDER BY json_extract(e.dados, '$.date_created') DESC, e.pk LIMIT ?8 OFFSET ?9`).bind(...filtros, lim, offset).all(),
-      db.prepare(`SELECT count(*) AS n ${de_onde}`).bind(...filtros).first("n"),
+      db.prepare(`SELECT count(*) AS n ${fonte}`).bind(...filtros).first("n"),
     ]);
     return { de, ate, transacoes: results.map((r) => transacaoLegivel(r.pk, JSON.parse(r.dados), cat, r)), ...pagina(offset, results.length, total) };
   },
