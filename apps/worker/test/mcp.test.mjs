@@ -39,10 +39,10 @@ const pkce = async () => {
 };
 const form = (o) => ({ method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(o).toString() });
 
-async function conectar(pedir) {
+async function conectar(pedir, resource) {
   const reg = await (await pedir("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [CALLBACK] }) })).json();
   const { verificador, desafio } = await pkce();
-  const campos = { response_type: "code", client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: desafio, code_challenge_method: "S256", state: "xyz" };
+  const campos = { response_type: "code", client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: desafio, code_challenge_method: "S256", state: "xyz", ...(resource ? { resource } : {}) };
   const r = await pedir("/oauth/authorize", form({ ...campos, senha: "senha" }));
   assert.equal(r.status, 302);
   const volta = new URL(r.headers.get("location"));
@@ -51,9 +51,9 @@ async function conectar(pedir) {
   return { ...tok, client_id: reg.client_id, campos };
 }
 
-function cliente(pedir, token) {
+function cliente(pedir, token, caminho = "/mcp") {
   let n = 0;
-  const rpc = async (method, params) => (await pedir("/mcp", { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) })).json();
+  const rpc = async (method, params) => (await pedir(caminho, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) })).json();
   const ferramenta = async (name, args = {}) => {
     const r = await rpc("tools/call", { name, arguments: args });
     if (r.result.isError) throw new Error(r.result.content[0].text);
@@ -339,4 +339,82 @@ test("consultar_sql: lista branca de tabelas (FROM, JOIN, vírgula, subselect, C
     "SELECT a FROM accounts UNION SELECT name FROM sqlite_master",
     "SELECT * FROM a.b.c",
   ]) await recusa(sql);
+});
+
+const REVISAO = ORIGEM + "/mcp/revisao";
+const DA_REVISAO = ["listar_anotacoes", "resumo", "listar_contas", "listar_categorias", "buscar_transacoes", "ler_linhas", "fila_revisao", "saude", "aplicar_ia", "enviar_resumo", "atualizar_banco"];
+const rpcSimples = (pedir, token, caminho, method = "tools/list", params) => pedir(caminho, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+
+test("perfil revisão: tools/list filtrado, instruções curtas e recusa de outra ferramenta", async () => {
+  const { pedir } = await preparar();
+  const t = await conectar(pedir, REVISAO);
+  const { rpc, ferramenta } = cliente(pedir, t.access_token, "/mcp/revisao");
+  const nomes = (await rpc("tools/list")).result.tools.map((x) => x.name);
+  assert.deepEqual([...nomes].sort(), [...DA_REVISAO].sort());
+  assert.ok(!nomes.includes("consultar_sql") && !nomes.includes("apagar_linha") && !nomes.includes("escrever_linha"));
+  const ini = (await rpc("initialize", { protocolVersion: "2025-11-25" })).result;
+  assert.match(ini.instructions, /revisão diária/);
+  assert.ok(ini.instructions.length < 400);
+
+  for (const nome of ["consultar_sql", "apagar_transacao", "escrever_linha", "anotar_gasto"]) {
+    const r = (await rpc("tools/call", { name: nome, arguments: { sql: "SELECT 1" } })).result;
+    assert.equal(r.isError, true);
+    assert.equal(r.content[0].text, `Este conector (revisão) não permite ${nome}; use o conector completo`);
+  }
+  assert.equal((await rpc("tools/call", { name: "inexistente" })).error.code, -32602);
+  assert.ok((await ferramenta("listar_categorias")).categorias, "leitura passa");
+});
+
+test("perfil revisão: token amarrado ao resource, 403 em /mcp e perfil preservado no refresh", async () => {
+  const { pedir, db } = await preparar();
+  const t = await conectar(pedir, REVISAO);
+  const dadosDe = async (tipo) => (await db.prepare("SELECT dados FROM mcp_oauth WHERE tipo = ?1").bind(tipo).first("dados"));
+  assert.equal(await dadosDe("acesso"), '{"perfil":"revisao"}');
+  assert.equal(await dadosDe("refresh"), '{"perfil":"revisao"}');
+
+  const negado = await rpcSimples(pedir, t.access_token, "/mcp");
+  assert.equal(negado.status, 403);
+  assert.match((await negado.json()).erro, /revisão/);
+  assert.equal((await rpcSimples(pedir, t.access_token, "/mcp/revisao")).status, 200);
+
+  const novo = await (await pedir("/oauth/token", form({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client_id }))).json();
+  assert.equal((await rpcSimples(pedir, novo.access_token, "/mcp")).status, 403, "o perfil sobrevive ao refresh");
+  assert.equal((await rpcSimples(pedir, novo.access_token, "/mcp/revisao")).status, 200);
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM mcp_oauth WHERE tipo IN ('acesso', 'refresh') AND dados = '{\"perfil\":\"revisao\"}'").first("n"), 3, "acesso antigo + acesso e refresh novos (o refresh antigo foi consumido)");
+});
+
+test("perfil completo: token sem perfil funciona em /mcp e, filtrado, em /mcp/revisao; resource /mcp não amarra", async () => {
+  const { pedir, db } = await preparar();
+  for (const resource of [undefined, ORIGEM + "/mcp"]) {
+    const t = await conectar(pedir, resource);
+    assert.equal(await db.prepare("SELECT dados FROM mcp_oauth WHERE hash IS NOT NULL AND tipo = 'acesso' ORDER BY criado DESC, rowid DESC LIMIT 1").first("dados"), null);
+    const completo = (await cliente(pedir, t.access_token).rpc("tools/list")).result.tools.length;
+    const filtrado = (await cliente(pedir, t.access_token, "/mcp/revisao").rpc("tools/list")).result.tools.map((x) => x.name);
+    assert.ok(completo > filtrado.length);
+    assert.deepEqual([...filtrado].sort(), [...DA_REVISAO].sort());
+  }
+});
+
+test("perfil revisão: metadados do recurso, 401 com resource_metadata certo e tela de autorização", async () => {
+  const { pedir } = await preparar();
+  const meta = await (await pedir("/.well-known/oauth-protected-resource/mcp/revisao")).json();
+  assert.equal(meta.resource, REVISAO);
+  assert.equal(meta.resource_name, "RenanCash (revisão diária)");
+  assert.equal((await (await pedir("/.well-known/oauth-protected-resource/mcp")).json()).resource, ORIGEM + "/mcp");
+  assert.equal((await (await pedir("/.well-known/oauth-protected-resource")).json()).resource_name, "RenanCash");
+
+  const sem = await pedir("/mcp/revisao", { method: "POST", body: "{}" });
+  assert.equal(sem.status, 401);
+  assert.match(sem.headers.get("www-authenticate"), /resource_metadata="https:\/\/meu-banco\.test\/\.well-known\/oauth-protected-resource\/mcp\/revisao"/);
+  assert.match((await pedir("/mcp", { method: "POST", body: "{}" })).headers.get("www-authenticate"), /oauth-protected-resource"$/);
+
+  const reg = await (await pedir("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [CALLBACK] }) })).json();
+  const { desafio } = await pkce();
+  const tela = async (resource) => (await pedir("/oauth/authorize?" + new URLSearchParams({ response_type: "code", client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: desafio, code_challenge_method: "S256", resource }))).text();
+  const rev = await tela(REVISAO);
+  assert.match(rev, /Este conector poderá ler os dados, aplicar classificações da revisão diária, enviar o resumo e atualizar o banco\./);
+  assert.ok(!rev.includes("alterar todos os dados"));
+  assert.match(await tela(ORIGEM + "/mcp"), /ler e alterar todos os dados/);
+  const hostil = await tela('https://x/"><script>alert(1)</script>/mcp/revisao');
+  assert.ok(!hostil.includes("<script>alert") && hostil.includes("&lt;script&gt;"), "resource é escapado");
 });

@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS mcp_oauth (
   hash    TEXT PRIMARY KEY,
   tipo    TEXT NOT NULL,                  -- codigo | acesso | refresh
   cliente TEXT NOT NULL,
-  dados   TEXT,                           -- código: { destino, desafio }
+  dados   TEXT,                           -- código: { destino, desafio, perfil? }; acesso e refresh: { perfil? } (perfil "revisao" = conector /mcp/revisao)
   expira  INTEGER NOT NULL,
   criado  INTEGER NOT NULL
 );

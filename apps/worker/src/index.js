@@ -186,11 +186,11 @@ async function senhaErrada(request, env, senha) {
 
 // ---------- Conector MCP (claude.ai) ----------
 
-const ROTAS_MCP = new Set(["/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/authorize", "/oauth/token"]);
+const ROTAS_MCP = new Set(["/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/mcp/revisao", "/mcp/revisao", "/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/authorize", "/oauth/token"]);
 
 async function rotaMcp(request, env, url, caminho, ctx) {
   const rota = `${request.method} ${caminho}`;
-  if (caminho.startsWith("/.well-known/oauth-protected-resource")) return json(metadadosRecurso(url.origin));
+  if (caminho.startsWith("/.well-known/oauth-protected-resource")) return json(metadadosRecurso(url.origin, caminho));
   if (rota === "GET /.well-known/oauth-authorization-server") return json(metadadosServidor(url.origin));
   if (rota === "POST /oauth/register") {
     // Registro é público: o limite por IP (chave própria, não gasta as tentativas de senha) evita encher mcp_clientes.
@@ -200,15 +200,18 @@ async function rotaMcp(request, env, url, caminho, ctx) {
   }
   if (caminho === "/oauth/authorize") return autorizar(request, env.DB, url, (senha) => senhaErrada(request, env, senha));
   if (rota === "POST /oauth/token") return trocarToken(request, env.DB);
-  if (caminho !== "/mcp") return json({ erro: "Método não permitido" }, 405);
-  if (!(await acessoValido(request, env.DB))) {
-    return json({ erro: "Token necessário" }, 401, { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"` });
+  if (caminho !== "/mcp" && caminho !== "/mcp/revisao") return json({ erro: "Método não permitido" }, 405);
+  const revisao = caminho === "/mcp/revisao";
+  const acesso = await acessoValido(request, env.DB);
+  if (!acesso) {
+    return json({ erro: "Token necessário" }, 401, { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource${revisao ? "/mcp/revisao" : ""}"` });
   }
+  if (acesso.perfil === "revisao" && !revisao) return json({ erro: "Este token é do conector de revisão: use /mcp/revisao ou adicione o conector completo." }, 403);
   return tratarMcp(request, env, ctx, {
     baseCiclo: () => baseCiclo(env),
     atualizar: async () => (await atualizarAgora(env, "app", ctx)).json(), // mesmo limite de 5 min do botão do app
     enviarPendentes: () => enviarPendentes(env), // resumo da revisão diária (respeita o silêncio)
-  });
+  }, revisao ? "revisao" : "completo", acesso.cliente);
 }
 
 // Comparação em tempo constante (compara os hashes, que têm o mesmo tamanho).

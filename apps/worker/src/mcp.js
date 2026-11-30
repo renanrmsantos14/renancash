@@ -655,6 +655,11 @@ O app liga sozinho a anotação quando há exatamente 1 transação compatível 
 Antes de apagar qualquer coisa, confirme com ele.
 fila_revisao, aplicar_ia e enviar_resumo são da revisão diária agendada (prompt em docs/ia-revisao-diaria.md). Numa conversa, só chame aplicar_ia ou enviar_resumo com o ok do Renan.`;
 
+// Conector de revisão (/mcp/revisao): a rotina das 21h só lê, aplica a revisão, manda o resumo e atualiza o banco. Sem SQL livre nem escrita genérica.
+const PERMITIDAS_REVISAO = new Set(["aplicar_ia", "enviar_resumo", "atualizar_banco"]);
+const naRevisao = (f) => (f.annotations.readOnlyHint && f.name !== "consultar_sql") || PERMITIDAS_REVISAO.has(f.name);
+const INSTRUCOES_REVISAO = `RenanCash, conector da revisão diária (BRL, America/Sao_Paulo). Siga o roteiro da rotina: fila_revisao, aplicar_ia só com certeza, enviar_resumo uma vez e atualizar_banco quando precisar. Só leitura e essas três ações; qualquer outra mudança é no conector completo.`;
+
 const resultado = (id, result) => ({ jsonrpc: "2.0", id, result });
 const erroRpc = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
@@ -666,14 +671,17 @@ async function chamar(msg, c) {
       protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: "renancash", title: "RenanCash", version: "1.0.0" },
-      instructions: INSTRUCOES,
+      instructions: c.perfil === "revisao" ? INSTRUCOES_REVISAO : INSTRUCOES,
     });
   }
   if (method === "ping") return resultado(id, {});
-  if (method === "tools/list") return resultado(id, { tools: FERRAMENTAS });
+  if (method === "tools/list") return resultado(id, { tools: c.perfil === "revisao" ? FERRAMENTAS.filter(naRevisao) : FERRAMENTAS });
   if (method === "tools/call") {
     const f = EXECUTAR[params?.name];
     if (!f) return erroRpc(id, -32602, "Ferramenta desconhecida: " + params?.name);
+    if (c.perfil === "revisao" && !naRevisao(FERRAMENTAS.find((x) => x.name === params.name))) {
+      return resultado(id, { content: [{ type: "text", text: `Este conector (revisão) não permite ${params.name}; use o conector completo` }], isError: true });
+    }
     try {
       const r = await f(params.arguments ?? {}, c);
       return resultado(id, { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r });
@@ -686,11 +694,12 @@ async function chamar(msg, c) {
 }
 
 // deps: { baseCiclo(), atualizar(), enviarPendentes() } vindos do index.js (evita import circular).
-export async function tratarMcp(request, env, ctx, deps) {
+// perfil: "completo" (/mcp) ou "revisao" (/mcp/revisao); cliente: id do cliente OAuth (para o registro de chamadas).
+export async function tratarMcp(request, env, ctx, deps, perfil = "completo", cliente = null) {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   let corpo;
   try { corpo = await request.json(); } catch { return Response.json(erroRpc(null, -32700, "JSON inválido"), { status: 400 }); }
-  const c = { env, ctx, deps };
+  const c = { env, ctx, deps, perfil, cliente };
   const lote = Array.isArray(corpo) ? corpo : [corpo];
   const respostas = [];
   for (const msg of lote) {

@@ -13,12 +13,20 @@ const erroOAuth = (erro, descricao, status = 400) => json({ error: erro, error_d
 const html = (corpo, status = 200) => new Response(corpo, { status, headers: { "content-type": "text/html; charset=utf-8" } });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-export const metadadosRecurso = (origem) => ({
-  resource: origem + "/mcp",
-  authorization_servers: [origem],
-  bearer_methods_supported: ["header"],
-  resource_name: "RenanCash",
-});
+// Dois conectores no mesmo Worker: /mcp (completo) e /mcp/revisao (só o que a rotina das 21h precisa). O `resource` pedido na autorização
+// amarra o token ao perfil: um token de revisão não abre o /mcp.
+const CAMINHO_REVISAO = "/mcp/revisao";
+const ehRevisao = (v) => typeof v === "string" && v.replace(/\/+$/, "").endsWith(CAMINHO_REVISAO);
+
+export const metadadosRecurso = (origem, caminho = "") => {
+  const revisao = ehRevisao(caminho);
+  return {
+    resource: origem + (revisao ? CAMINHO_REVISAO : "/mcp"),
+    authorization_servers: [origem],
+    bearer_methods_supported: ["header"],
+    resource_name: revisao ? "RenanCash (revisão diária)" : "RenanCash",
+  };
+};
 
 export const metadadosServidor = (origem) => ({
   issuer: origem,
@@ -67,6 +75,9 @@ async function pedidoValido(db, p) {
 const CAMPOS = ["response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "state", "scope", "resource"];
 
 function pagina({ cliente, params, erro }) {
+  const permissao = ehRevisao(params.get("resource"))
+    ? "Este conector poderá ler os dados, aplicar classificações da revisão diária, enviar o resumo e atualizar o banco."
+    : "Este conector poderá ler e alterar todos os dados do RenanCash.";
   const escondidos = CAMPOS.filter((k) => params.get(k) != null).map((k) => `<input type="hidden" name="${k}" value="${esc(params.get(k))}">`).join("");
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Autorizar acesso · RenanCash</title><style>
@@ -78,7 +89,7 @@ h1{font-size:20px;margin:0 0 8px}p{color:var(--sub);margin:0 0 20px}.er{color:va
 input[type=password]{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #8885;background:transparent;color:inherit;font:inherit}
 button{margin-top:14px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:600 16px system-ui;cursor:pointer}
 </style></head><body><main><h1>Autorizar ${esc(cliente.nome)}</h1>
-<p>Este conector poderá ler e alterar todos os dados do RenanCash. Digite a senha do painel para liberar.</p>
+<p>${esc(permissao)} Digite a senha do painel para liberar.</p>
 ${erro ? `<p class="er" role="alert">${esc(erro)}</p>` : ""}
 <form method="post" action="/oauth/authorize">${escondidos}
 <label for="s">Senha</label><input id="s" type="password" name="senha" autocomplete="current-password" required autofocus>
@@ -95,7 +106,7 @@ export async function autorizar(request, db, url, conferirSenha) {
   if (negada) return html(pagina({ cliente: v.cliente, params, erro: negada.erro }), negada.status);
   const codigo = gerarToken("mcpc_");
   await db.prepare("INSERT INTO mcp_oauth (hash, tipo, cliente, dados, expira, criado) VALUES (?1, 'codigo', ?2, ?3, ?4, ?5)")
-    .bind(await hashToken(codigo), v.cliente.id, JSON.stringify({ destino: v.destino, desafio: params.get("code_challenge") }), agoraS() + CODIGO_S, agoraS()).run();
+    .bind(await hashToken(codigo), v.cliente.id, JSON.stringify({ destino: v.destino, desafio: params.get("code_challenge"), ...(ehRevisao(params.get("resource")) ? { perfil: "revisao" } : {}) }), agoraS() + CODIGO_S, agoraS()).run();
   const volta = new URL(v.destino);
   volta.searchParams.set("code", codigo);
   if (params.get("state") != null) volta.searchParams.set("state", params.get("state"));
@@ -113,13 +124,14 @@ async function consumir(db, valor, tipo) {
   return r && r.expira > agoraS() ? { cliente: r.cliente, dados: JSON.parse(r.dados || "{}") } : null;
 }
 
-async function emitir(db, cliente) {
+async function emitir(db, cliente, perfil) {
+  const dados = perfil ? JSON.stringify({ perfil }) : null;
   const acesso = gerarToken("mcpa_");
   const refresh = gerarToken("mcpr_");
   const t = agoraS();
   await db.batch([
-    db.prepare("INSERT INTO mcp_oauth (hash, tipo, cliente, dados, expira, criado) VALUES (?1, 'acesso', ?2, NULL, ?3, ?4)").bind(await hashToken(acesso), cliente, t + ACESSO_S, t),
-    db.prepare("INSERT INTO mcp_oauth (hash, tipo, cliente, dados, expira, criado) VALUES (?1, 'refresh', ?2, NULL, ?3, ?4)").bind(await hashToken(refresh), cliente, t + REFRESH_S, t),
+    db.prepare("INSERT INTO mcp_oauth (hash, tipo, cliente, dados, expira, criado) VALUES (?1, 'acesso', ?2, ?5, ?3, ?4)").bind(await hashToken(acesso), cliente, t + ACESSO_S, t, dados),
+    db.prepare("INSERT INTO mcp_oauth (hash, tipo, cliente, dados, expira, criado) VALUES (?1, 'refresh', ?2, ?5, ?3, ?4)").bind(await hashToken(refresh), cliente, t + REFRESH_S, t, dados),
     db.prepare("DELETE FROM mcp_oauth WHERE expira < ?1").bind(t), // faxina
   ]);
   return json({ access_token: acesso, token_type: "Bearer", expires_in: ACESSO_S, refresh_token: refresh, scope: "renancash" });
@@ -132,20 +144,20 @@ export async function trocarToken(request, db) {
     const c = await consumir(db, p.get("code"), "codigo");
     if (!c || c.cliente !== p.get("client_id") || c.dados.destino !== p.get("redirect_uri")) return erroOAuth("invalid_grant", "Código inválido, vencido ou já usado");
     if ((await desafioDe(p.get("code_verifier") || "")) !== c.dados.desafio) return erroOAuth("invalid_grant", "code_verifier não confere");
-    return emitir(db, c.cliente);
+    return emitir(db, c.cliente, c.dados.perfil);
   }
   if (tipo === "refresh_token") {
     const r = await consumir(db, p.get("refresh_token"), "refresh");
     if (!r || r.cliente !== p.get("client_id")) return erroOAuth("invalid_grant", "Refresh token inválido ou vencido");
-    return emitir(db, r.cliente);
+    return emitir(db, r.cliente, r.dados.perfil); // o refresh mantém o perfil do token original
   }
   return erroOAuth("unsupported_grant_type", "Use authorization_code ou refresh_token");
 }
 
-// Bearer do MCP: devolve o id do cliente ou null.
+// Bearer do MCP: devolve { cliente, perfil } (perfil null = completo) ou null.
 export async function acessoValido(request, db) {
   const m = /^Bearer (mcpa_[\w-]{43})$/.exec(request.headers.get("authorization") || "");
   if (!m) return null;
-  const r = await db.prepare("SELECT cliente, expira FROM mcp_oauth WHERE hash = ?1 AND tipo = 'acesso'").bind(await hashToken(m[1])).first();
-  return r && r.expira > agoraS() ? r.cliente : null;
+  const r = await db.prepare("SELECT cliente, dados, expira FROM mcp_oauth WHERE hash = ?1 AND tipo = 'acesso'").bind(await hashToken(m[1])).first();
+  return r && r.expira > agoraS() ? { cliente: r.cliente, perfil: JSON.parse(r.dados || "{}").perfil ?? null } : null;
 }
