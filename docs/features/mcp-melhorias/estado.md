@@ -28,6 +28,7 @@
 | 4 | Perfil `/mcp/revisao` e token amarrado | 1 | 6, 7, 8 | `node --test` e o `wrangler dev` local com curl | 4 | passou (local): testes + fluxo OAuth real no `wrangler dev` (5717): metadata, tela, `tools/list` filtrado, 403 do token de revisão em `/mcp` (`.verificacao/2026-11-29-t3-mcp-melhorias/ao-vivo.txt`) |
 | 5 | Registro das chamadas, faxina e rate limit | 4 | 3, 4 | `node --test` e o `wrangler dev` com D1 local | 4 | passou (local): 4 testes (registro, corte em 200, faxina, 429); D1 local recebeu o schema sem erro; 429 só provado no teste (binding simulado) |
 | 6 | Docs (README e `ia-revisao-diaria.md`) | 4 | — | leitura | 2 | passou (local): lido e conferido |
+| 6b | Revisão do PR: `mcp_chamadas` no `TABELAS` do `migrar.mjs` e relógio do cron injetado no `enviarPendentes` | 5 | 3 | `node --test` às 00:52 BRT (no silêncio) | 4 | passou (local): 363/363; o teste do `migrar` agora cobre toda tabela e índice do `schema.sql` fora da base original e reprova sem a linha nova |
 | 7 | Deploy e conferência em PROD (só leitura): discovery, 401 e `tools/list` | PR mergeado | 6, 8 | curl na URL real | 5 | não provado (depende do merge) |
 
 ## Ações críticas (só nível 3)

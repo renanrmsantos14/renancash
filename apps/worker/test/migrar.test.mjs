@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { COLUNAS, TABELAS, alteracoes } from "../scripts/migrar.mjs";
 
+// Tabelas que já existiam no D1 antes do migrar.mjs: ganham colunas por COLUNAS, nunca por TABELAS.
+const BASE_ORIGINAL = ["accounts", "transactions", "snapshots", "sync_log", "registros", "pluggy_items", "config", "push_inscricoes", "notificacoes", "app_tokens"];
 const colunasDe = (db, t) => db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all().map((c) => c.name);
 
 test("migrar cria só as colunas que faltam e o schema novo já tem todas", () => {
@@ -27,5 +29,11 @@ test("TABELAS cria toda tabela do schema.sql que não existia na base original",
   novo.exec(schema);
   const migrado = new DatabaseSync(":memory:");
   migrado.exec(TABELAS.join(" "));
-  for (const t of ["transacoes_removidas", "espelho", "espelho_meta", "ia_memoria", "ia_aplicacoes", "emprestimos_migracao"]) assert.deepEqual(colunasDe(migrado, t), colunasDe(novo, t), t);
+  // Toda tabela (e índice) do schema.sql fora da base original precisa sair do TABELAS: o deploy só roda o migrar.mjs.
+  const objetos = (db, tipo) => db.prepare("SELECT name, tbl_name FROM sqlite_master WHERE type = ?1 AND name NOT LIKE 'sqlite_%'").all(tipo);
+  const novas = objetos(novo, "table").map((o) => o.name).filter((t) => !BASE_ORIGINAL.includes(t));
+  assert.ok(novas.length > 0);
+  for (const t of novas) assert.deepEqual(colunasDe(migrado, t), colunasDe(novo, t), t);
+  const indicesMigrados = objetos(migrado, "index").map((o) => o.name);
+  for (const i of objetos(novo, "index").filter((o) => !BASE_ORIGINAL.includes(o.tbl_name))) assert.ok(indicesMigrados.includes(i.name), i.name);
 });

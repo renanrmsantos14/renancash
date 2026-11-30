@@ -38,6 +38,8 @@ export const TABELAS = [
   "CREATE TABLE IF NOT EXISTS mcp_clientes (id TEXT PRIMARY KEY, nome TEXT NOT NULL, destinos TEXT NOT NULL, criado INTEGER NOT NULL);",
   "CREATE TABLE IF NOT EXISTS mcp_oauth (hash TEXT PRIMARY KEY, tipo TEXT NOT NULL, cliente TEXT NOT NULL, dados TEXT, expira INTEGER NOT NULL, criado INTEGER NOT NULL);",
   "CREATE INDEX IF NOT EXISTS idx_mcp_oauth_expira ON mcp_oauth(expira);",
+  "CREATE TABLE IF NOT EXISTS mcp_chamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, em TEXT NOT NULL, cliente TEXT, perfil TEXT NOT NULL, ferramenta TEXT NOT NULL, ok INTEGER NOT NULL, ms INTEGER NOT NULL, erro TEXT);",
+  "CREATE INDEX IF NOT EXISTS idx_mcp_chamadas_em ON mcp_chamadas(em);",
   "CREATE TABLE IF NOT EXISTS anotacoes (id TEXT PRIMARY KEY, valor REAL NOT NULL, data TEXT NOT NULL, receita INTEGER NOT NULL DEFAULT 0, descricao TEXT NOT NULL, titulo TEXT, categoria TEXT, subcategoria TEXT, nota TEXT, conta TEXT, status TEXT NOT NULL DEFAULT 'pendente', transacao_id TEXT, criada TEXT NOT NULL, atualizada TEXT NOT NULL);",
   "CREATE INDEX IF NOT EXISTS idx_anotacoes_status ON anotacoes(status, data);",
   "CREATE TABLE IF NOT EXISTS ia_memoria (chave TEXT PRIMARY KEY, category_fk TEXT NOT NULL, sub_category_fk TEXT, nome TEXT, confirmacoes INTEGER NOT NULL DEFAULT 1, atualizado_em TEXT NOT NULL);",

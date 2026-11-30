@@ -115,7 +115,7 @@ export default {
       // O backup nunca derruba a sincronização: em falha, só registra o erro (sem segredos).
       if (t.getUTCHours() === 7) await limparChamadas(env.DB, t).catch((e) => console.error("Faxina do registro MCP falhou", e?.message || e)); // mesmo tick do backup (04h07 BRT)
       if (backup) await salvarBackup(env, t).then((k) => console.log("Backup salvo", k), (e) => console.error("Backup falhou", e?.message || e));
-      if (saude) await rodarSaude(env, { enviarPendentes: () => enviarPendentes(env) }).catch((e) => console.error("Check de saúde falhou", e?.stack || e));
+      if (saude) await rodarSaude(env, { enviarPendentes: () => enviarPendentes(env, false, t) }).catch((e) => console.error("Check de saúde falhou", e?.stack || e));
     }));
   },
 };
@@ -433,8 +433,9 @@ async function inscreverPush(request, env, url) {
 const validadeAlerta = () => new Date(Date.now() - VALIDADE_ALERTA_MS).toISOString();
 
 // Um push (sem conteúdo) por inscrição quando há alerta não enviado. Respeita o silêncio das 22h às 7h.
-async function enviarPendentes(env, ignorarSilencio = false) {
-  if (!env.VAPID_PRIVADA || (!ignorarSilencio && emSilencio(new Date()))) return 0;
+// `agora`: no cron é o horário agendado do tick (não o relógio real), o que também deixa os testes independentes da hora em que rodam.
+async function enviarPendentes(env, ignorarSilencio = false, agora = new Date()) {
+  if (!env.VAPID_PRIVADA || (!ignorarSilencio && emSilencio(agora))) return 0;
   const pend = await env.DB.prepare("SELECT COUNT(*) n FROM notificacoes WHERE enviada_em IS NULL AND criada > ?1").bind(validadeAlerta()).first();
   if (!pend.n) return 0;
   const { results } = await env.DB.prepare("SELECT endpoint FROM push_inscricoes").all();
