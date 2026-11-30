@@ -663,6 +663,20 @@ const INSTRUCOES_REVISAO = `RenanCash, conector da revisão diária (BRL, Americ
 const resultado = (id, result) => ({ jsonrpc: "2.0", id, result });
 const erroRpc = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
+const RETENCAO_CHAMADAS_DIAS = 90;
+
+// Uma linha por tools/call, em segundo plano e sem os argumentos. Falha ao gravar nunca derruba a resposta.
+function registrarChamada(c, ferramenta, ok, ms, erro) {
+  const grava = c.env.DB.prepare("INSERT INTO mcp_chamadas (em, cliente, perfil, ferramenta, ok, ms, erro) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+    .bind(new Date().toISOString(), c.cliente, c.perfil, String(ferramenta ?? "?").slice(0, 80), ok ? 1 : 0, ms, erro ? String(erro).slice(0, 200) : null)
+    .run().catch((e) => console.error("MCP: registro da chamada falhou", e?.message || e));
+  c.ctx.waitUntil(grava);
+}
+
+// Faxina do registro (tick do backup): apaga o que passou de 90 dias.
+export const limparChamadas = (db, agora = new Date()) =>
+  db.prepare("DELETE FROM mcp_chamadas WHERE em < ?1").bind(new Date(agora.getTime() - RETENCAO_CHAMADAS_DIAS * 86400000).toISOString()).run();
+
 async function chamar(msg, c) {
   const { id, method, params } = msg;
   if (method === "initialize") {
@@ -678,15 +692,23 @@ async function chamar(msg, c) {
   if (method === "tools/list") return resultado(id, { tools: c.perfil === "revisao" ? FERRAMENTAS.filter(naRevisao) : FERRAMENTAS });
   if (method === "tools/call") {
     const f = EXECUTAR[params?.name];
-    if (!f) return erroRpc(id, -32602, "Ferramenta desconhecida: " + params?.name);
+    const inicio = Date.now();
+    if (!f) {
+      registrarChamada(c, params?.name, false, 0, "Ferramenta desconhecida");
+      return erroRpc(id, -32602, "Ferramenta desconhecida: " + params?.name);
+    }
     if (c.perfil === "revisao" && !naRevisao(FERRAMENTAS.find((x) => x.name === params.name))) {
-      return resultado(id, { content: [{ type: "text", text: `Este conector (revisão) não permite ${params.name}; use o conector completo` }], isError: true });
+      const aviso = `Este conector (revisão) não permite ${params.name}; use o conector completo`;
+      registrarChamada(c, params.name, false, 0, aviso);
+      return resultado(id, { content: [{ type: "text", text: aviso }], isError: true });
     }
     try {
       const r = await f(params.arguments ?? {}, c);
+      registrarChamada(c, params.name, true, Date.now() - inicio);
       return resultado(id, { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r });
     } catch (e) {
       if (!(e instanceof ErroGravacao)) console.error("MCP", params?.name, e?.stack || e);
+      registrarChamada(c, params.name, false, Date.now() - inicio, e?.message || e);
       return resultado(id, { content: [{ type: "text", text: "Erro: " + (e?.message || e) }], isError: true });
     }
   }

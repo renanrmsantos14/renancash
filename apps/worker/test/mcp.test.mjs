@@ -418,3 +418,82 @@ test("perfil revisão: metadados do recurso, 401 com resource_metadata certo e t
   const hostil = await tela('https://x/"><script>alert(1)</script>/mcp/revisao');
   assert.ok(!hostil.includes("<script>alert") && hostil.includes("&lt;script&gt;"), "resource é escapado");
 });
+
+test("registro de chamadas: uma linha por tools/call, sem argumentos, com ok/erro, perfil e cliente", async () => {
+  const { pedir, db, esperar } = await preparar();
+  const t = await conectar(pedir);
+  const { rpc } = cliente(pedir, t.access_token);
+  await rpc("tools/call", { name: "listar_categorias", arguments: {} });
+  await rpc("tools/call", { name: "anotar_gasto", arguments: { valor: -1, descricao: "SEGREDO-NO-ARGUMENTO" } });
+  await rpc("tools/call", { name: "nao_existe" });
+  await rpc("tools/list");
+  const rev = cliente(pedir, (await conectar(pedir, REVISAO)).access_token, "/mcp/revisao");
+  await rev.rpc("tools/call", { name: "consultar_sql", arguments: { sql: "SELECT 1" } });
+  await esperar();
+
+  const { results } = await db.prepare("SELECT * FROM mcp_chamadas ORDER BY id").all();
+  assert.deepEqual(results.map((r) => [r.perfil, r.ferramenta, r.ok]), [["completo", "listar_categorias", 1], ["completo", "anotar_gasto", 0], ["completo", "nao_existe", 0], ["revisao", "consultar_sql", 0]]);
+  assert.ok(results.every((r) => r.cliente?.startsWith("mcp_") && Number.isInteger(r.ms) && r.ms >= 0 && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(r.em)));
+  assert.equal(results[0].erro, null);
+  assert.match(results[1].erro, /Valor deve ser um número positivo/);
+  assert.match(results[3].erro, /não permite consultar_sql/);
+  assert.ok(!JSON.stringify(results).includes("SEGREDO-NO-ARGUMENTO"), "argumentos nunca são gravados");
+  assert.ok(results.every((r) => (r.erro?.length ?? 0) <= 200));
+});
+
+test("registro de chamadas: erro longo é cortado em 200 e falha ao gravar não derruba a resposta", async () => {
+  const { pedir, env, db, esperar } = await preparar();
+  const { rpc } = cliente(pedir, (await conectar(pedir)).access_token);
+  await rpc("tools/call", { name: "anotar_gasto", arguments: { valor: 1, descricao: "x", categoria: "Y".repeat(500) } });
+  await esperar();
+  assert.equal(await db.prepare("SELECT length(erro) AS n FROM mcp_chamadas").first("n"), 200);
+
+  const prepare = env.DB.prepare.bind(env.DB);
+  env.DB = { ...env.DB, prepare: (sql) => (sql.includes("INSERT INTO mcp_chamadas") ? { bind: () => ({ run: async () => { throw new Error("D1 fora"); } }) } : prepare(sql)), batch: (c) => db.batch(c) };
+  const erros = [];
+  const original = console.error;
+  console.error = (...a) => erros.push(a.join(" "));
+  try {
+    const r = await rpc("tools/call", { name: "listar_categorias", arguments: {} });
+    assert.ok(r.result.structuredContent.categorias);
+    await esperar();
+  } finally { console.error = original; }
+  assert.ok(erros.some((e) => e.includes("registro da chamada falhou") && e.includes("D1 fora")));
+});
+
+test("registro de chamadas: o tick das 07h UTC apaga o que tem mais de 90 dias", async () => {
+  const { env, ctx, worker, esperar, db } = await (async () => { const a = criarAmbiente({}); return { ...a, db: a.env.DB }; })();
+  const t = Date.UTC(2026, 10, 9, 7, 7);
+  const ha = (d) => new Date(t - d * 86400000).toISOString();
+  for (const [em, f] of [[ha(91), "velha"], [ha(89), "recente"]]) await db.prepare("INSERT INTO mcp_chamadas (em, cliente, perfil, ferramenta, ok, ms) VALUES (?1, 'c', 'completo', ?2, 1, 1)").bind(em, f).run();
+  await worker.scheduled({ scheduledTime: Date.UTC(2026, 10, 9, 10, 7) }, env, ctx);
+  await esperar();
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM mcp_chamadas").first("n"), 2, "fora das 07h UTC não faz faxina");
+  await worker.scheduled({ scheduledTime: t }, env, ctx);
+  await esperar();
+  assert.deepEqual((await db.prepare("SELECT ferramenta FROM mcp_chamadas").all()).results.map((r) => r.ferramenta), ["recente"]);
+});
+
+test("rate limit: estourou o LIMITE_MCP dá 429 com retry-after; chave por cliente; sem binding não limita", async () => {
+  const chaves = [];
+  let liberado = true;
+  const { pedir } = await preparar();
+  const amb = criarAmbiente({ LIMITE_MCP: { limit: async ({ key }) => { chaves.push(key); return { success: liberado }; } } });
+  const t = await conectar(amb.pedir);
+  const { rpc } = cliente(amb.pedir, t.access_token);
+  assert.ok((await rpc("tools/list")).result.tools);
+  assert.deepEqual(chaves, ["mcp:" + t.client_id]);
+
+  liberado = false;
+  for (const caminho of ["/mcp", "/mcp/revisao"]) {
+    const r = await rpcSimples(amb.pedir, t.access_token, caminho);
+    assert.equal(r.status, 429);
+    assert.equal(r.headers.get("retry-after"), "60");
+    assert.deepEqual(await r.json(), { erro: "Muitas chamadas ao conector. Espere 1 minuto." });
+  }
+  assert.equal((await amb.pedir("/mcp", { method: "POST", body: "{}" })).status, 401, "sem token não gasta o limite");
+  assert.equal(chaves.length, 3);
+
+  const livre = cliente(pedir, (await conectar(pedir)).access_token);
+  assert.ok((await livre.rpc("tools/list")).result.tools, "sem binding: sem limite");
+});

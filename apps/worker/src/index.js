@@ -15,7 +15,7 @@ import { sugerir, entender } from "./ia.js";
 import { EspelhoHub as HubBase } from "./hub.js";
 import { registrarCliente, autorizar, trocarToken, acessoValido, metadadosRecurso, metadadosServidor } from "./oauth.js";
 import { rodarSaude, lerSaude, HORA_SAUDE_UTC } from "./saude.js";
-import { tratarMcp, aplicarVinculadas, alertasAnotacoes } from "./mcp.js";
+import { tratarMcp, aplicarVinculadas, alertasAnotacoes, limparChamadas } from "./mcp.js";
 import { decidirIa, aplicarPendentesIa, aprenderIa, estadoMb, listarAplicadas, desfazerIa, importarMemoria, relatorioIa, naoAvisadasIa, stmtAvisadasIa } from "./iaAuto.js";
 import { aplicar as aplicarMigracao, desfazer as desfazerMigracao, previa as previaMigracao } from "./migracaoEmprestimos.js";
 import { avisar, configDe, editadaNoApp, enviarEspelho, ajuste, deTx, espelhoLigado, espelhoPronto, hubDo, puxarEspelho, registrosDoEspelho, semear } from "./espelho.js";
@@ -113,6 +113,7 @@ export default {
     ctx.waitUntil(sincronizar(env, "cron", ctx).finally(async () => {
       if (resumo) await alertaSemanal(env);
       // O backup nunca derruba a sincronização: em falha, só registra o erro (sem segredos).
+      if (t.getUTCHours() === 7) await limparChamadas(env.DB, t).catch((e) => console.error("Faxina do registro MCP falhou", e?.message || e)); // mesmo tick do backup (04h07 BRT)
       if (backup) await salvarBackup(env, t).then((k) => console.log("Backup salvo", k), (e) => console.error("Backup falhou", e?.message || e));
       if (saude) await rodarSaude(env, { enviarPendentes: () => enviarPendentes(env) }).catch((e) => console.error("Check de saúde falhou", e?.stack || e));
     }));
@@ -205,6 +206,10 @@ async function rotaMcp(request, env, url, caminho, ctx) {
   const acesso = await acessoValido(request, env.DB);
   if (!acesso) {
     return json({ erro: "Token necessário" }, 401, { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource${revisao ? "/mcp/revisao" : ""}"` });
+  }
+  // Limite por cliente (binding opcional, como o LIMITE_LOGIN): a rotina das 21h faz poucas dezenas de chamadas, 120 por minuto sobra.
+  if (env.LIMITE_MCP && !(await env.LIMITE_MCP.limit({ key: "mcp:" + acesso.cliente })).success) {
+    return json({ erro: "Muitas chamadas ao conector. Espere 1 minuto." }, 429, { "retry-after": "60" });
   }
   if (acesso.perfil === "revisao" && !revisao) return json({ erro: "Este token é do conector de revisão: use /mcp/revisao ou adicione o conector completo." }, 403);
   return tratarMcp(request, env, ctx, {

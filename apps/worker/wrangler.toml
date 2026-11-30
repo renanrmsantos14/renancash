@@ -61,3 +61,9 @@ binding = "AI"
 name = "LIMITE_LOGIN"
 namespace_id = "1001"
 simple = { limit = 5, period = 60 }
+
+# Limite de chamadas do conector MCP por cliente OAuth (120 por minuto). Sem o binding, não há limite.
+[[ratelimits]]
+name = "LIMITE_MCP"
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }
