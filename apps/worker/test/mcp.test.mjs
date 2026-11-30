@@ -290,3 +290,53 @@ test("paginação: buscar_transacoes e ler_linhas devolvem total, cortado e prox
   assert.deepEqual([l2.linhas.length, l2.cortado, l2.proximo_offset], [2, false, null]);
   assert.equal(new Set([...l1.linhas, ...l2.linhas].map((l) => l.pk)).size, 5);
 });
+
+test("consultar_sql: lista branca de tabelas (FROM, JOIN, vírgula, subselect, CTE, aspas, sqlite_*)", async () => {
+  const { pedir, tx } = await preparar();
+  const { ferramenta } = cliente(pedir, (await conectar(pedir)).access_token);
+  await tx("s1", "acc-b", -10, hoje, "PIX");
+  const n = async (sql) => (await ferramenta("consultar_sql", { sql })).linhas[0]?.n;
+
+  for (const sql of [
+    "SELECT count(*) AS n FROM transactions t JOIN accounts a ON a.id = t.account_id",
+    "SELECT count(*) AS n FROM transactions, accounts WHERE transactions.account_id = accounts.id",
+    "SELECT count(*) AS n FROM (SELECT * FROM accounts) x",
+    "SELECT count(*) AS n FROM accounts WHERE id IN (SELECT account_id FROM transactions)",
+    "WITH a AS (SELECT * FROM accounts), b AS (SELECT * FROM a) SELECT count(*) AS n FROM b",
+    "WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM r WHERE x < 3) SELECT count(*) AS n FROM r",
+    'SELECT count(*) AS n FROM "accounts"',
+    "SELECT count(*) AS n FROM [accounts]",
+    "SELECT count(*) AS n FROM `accounts` AS c",
+    "SELECT count(*) AS n FROM main.accounts",
+    "SELECT count(*) AS n FROM ACCOUNTS",
+    "SELECT count(*) AS n FROM accounts /* FROM sqlite_master */ -- JOIN sqlite_master",
+    "SELECT type AS n FROM accounts GROUP BY type, name ORDER BY type, name LIMIT 1, 1",
+    "SELECT 'FROM sqlite_master' AS n",
+  ]) assert.ok((await ferramenta("consultar_sql", { sql })).linhas, sql);
+  assert.equal(await n("SELECT count(*) AS n FROM transactions, accounts"), 2);
+
+  const recusa = (sql) => assert.rejects(ferramenta("consultar_sql", { sql }), /Tabela não permitida.*Tabelas aceitas: transactions, accounts, espelho, anotacoes/, sql);
+  for (const sql of [
+    "SELECT * FROM sqlite_master",
+    "SELECT * FROM SQLITE_SCHEMA",
+    "SELECT * FROM sqlite_sequence",
+    'SELECT * FROM "sqlite_master"',
+    "SELECT * FROM [sqlite_master]",
+    "SELECT * FROM `sqlite_master`",
+    "SELECT * FROM main.sqlite_master",
+    'SELECT * FROM "main"."sqlite_master"',
+    "SELECT * FROM temp.sqlite_master",
+    "SELECT * FROM/**/sqlite_master",
+    "SELECT * FROM accounts, sqlite_master",
+    "SELECT * FROM accounts a JOIN sqlite_master m ON 1",
+    "SELECT * FROM accounts a LEFT JOIN espelho_meta m ON 1",
+    "SELECT * FROM accounts WHERE id IN (SELECT name FROM sqlite_master)",
+    "SELECT * FROM (SELECT * FROM sqlite_master)",
+    "SELECT * FROM (accounts JOIN sqlite_master)",
+    "SELECT * FROM pragma_table_info('accounts')",
+    "SELECT * FROM json_each('[1]')",
+    "WITH x AS (SELECT 1) SELECT * FROM x, sqlite_master",
+    "SELECT a FROM accounts UNION SELECT name FROM sqlite_master",
+    "SELECT * FROM a.b.c",
+  ]) await recusa(sql);
+});

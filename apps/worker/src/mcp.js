@@ -15,6 +15,7 @@ const APARELHO = "claude";
 const VERSOES = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_LINHAS_SQL = 200;
 const TABELAS_SECRETAS = /\b(app_tokens|mcp_oauth|mcp_clientes|push_inscricoes)\b/i;
+const TABELAS_SQL = ["transactions", "accounts", "espelho", "anotacoes", "snapshots", "sync_log", "notificacoes", "ia_aplicacoes", "ia_memoria", "saude_ia", "transacoes_removidas", "registros", "pluggy_items", "config"];
 const SQL_PROIBIDO = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|analyze|replace\s+into)\b/i;
 
 const dataDe = (s) => (s == null ? null : DIA.format(new Date(Number(s) * 1000)));
@@ -265,7 +266,7 @@ const FERRAMENTAS = [
   {
     name: "consultar_sql",
     title: "Consulta SQL (leitura)",
-    description: "SELECT no D1 (SQLite), só leitura, até 200 linhas. Tabelas úteis: transactions (do banco: id, account_id, date, description, amount, status, merchant, contraparte; em cartão gasto é positivo, em conta é negativo), accounts, espelho (tabela, pk, dados JSON, deleted_at: dados do app), anotacoes, snapshots, sync_log, notificacoes.",
+    description: `SELECT no D1 (SQLite), só leitura, até 200 linhas. Só aceita as tabelas ${TABELAS_SQL.join(", ")} (e CTEs do próprio comando); qualquer outra, inclusive sqlite_*, é recusada. Tabelas úteis: transactions (do banco: id, account_id, date, description, amount, status, merchant, contraparte; em cartão gasto é positivo, em conta é negativo), accounts, espelho (tabela, pk, dados JSON, deleted_at: dados do app), anotacoes, snapshots, sync_log, notificacoes.`,
     inputSchema: obj({ sql: s("string", "Comando SELECT ou WITH") }, ["sql"]),
     annotations: LEITURA,
   },
@@ -314,6 +315,50 @@ const FERRAMENTAS = [
     annotations: ENVIA,
   },
 ];
+
+// Lista branca do consultar_sql: toda fonte depois de FROM/JOIN (inclusive "a, b") tem de ser uma tabela permitida ou um CTE
+// definido no próprio comando. Pega subselect, JOIN, aspas/colchetes/crases e o prefixo main.; `sqlite_*` e funções de tabela
+// (pragma_*, json_each) caem por não estarem na lista. Quem manda é a lista, não uma lista de proibidos.
+const ID = '"(?:[^"]|"")*"|`(?:[^`]|``)*`|\\[[^\\]]*\\]|[A-Za-z_][\\w$]*|\\d[\\w$]*';
+const NOME = `(?:${ID})(?:\\s*\\.\\s*(?:${ID}))*`;
+const TOKENS = new RegExp(`--[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|'(?:[^']|'')*'?|${NOME}|[(),]|\\S`, "g");
+const CTE = new RegExp(`(?:\\bwith\\s+(?:recursive\\s+)?|,\\s*)(${NOME})\\s*(?:\\([^()]*\\))?\\s*as\\s*(?:not\\s+)?(?:materialized\\s*)?\\(`, "gi");
+const FIM_DE_FONTES = new Set(["SELECT", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "WINDOW"]);
+const semAspas = (id) => (/^["`\[]/.test(id) ? id.slice(1, -1).replace(/""/g, '"').replace(/``/g, "`") : id);
+const nomeDaTabela = (token) => {
+  const partes = token.match(new RegExp(ID, "g")).map(semAspas);
+  return (partes.length === 2 && partes[0].toLowerCase() === "main" ? partes[1] : partes.length === 1 ? partes[0] : token).toLowerCase();
+};
+
+function conferirTabelas(sql) {
+  const tokens = [...sql.matchAll(TOKENS)].map((m) => m[0]).filter((x) => !/^(--|\/\*)/.test(x));
+  const texto = tokens.map((x) => (x[0] === "'" ? "''" : x)).join(" ");
+  const ctes = new Set([...texto.matchAll(CTE)].map((m) => nomeDaTabela(m[1])));
+  const permitidas = [...TABELAS_SQL, ...ctes];
+  const recusar = (nome) => falhar(`Tabela não permitida no consultar_sql: ${nome}. Tabelas aceitas: ${TABELAS_SQL.join(", ")}${ctes.size ? " e os CTEs do comando" : ""}`);
+  const emFontes = [false]; // por nível de parêntese: estamos numa lista de fontes (FROM a, b JOIN c)?
+  let espera = false;
+  tokens.forEach((tk, i) => {
+    const kw = /^[A-Za-z]+$/.test(tk) ? tk.toUpperCase() : null;
+    const d = emFontes.length - 1;
+    if (espera) {
+      espera = false;
+      if (tk === "(") {
+        if (!["SELECT", "WITH", "VALUES"].includes(tokens[i + 1]?.toUpperCase())) recusar("(…) depois de FROM/JOIN");
+      } else {
+        const nome = nomeDaTabela(tk);
+        if (nome.startsWith("sqlite_") || !permitidas.includes(nome)) recusar(tk);
+        return;
+      }
+    }
+    if (tk === "(") emFontes.push(false);
+    else if (tk === ")") { if (emFontes.length > 1) emFontes.pop(); }
+    else if (kw === "FROM" && tokens[i - 1]?.toUpperCase() !== "DISTINCT") { emFontes[d] = true; espera = true; }
+    else if (kw === "JOIN") { emFontes[d] = true; espera = true; }
+    else if (tk === "," && emFontes[d]) espera = true;
+    else if (kw && FIM_DE_FONTES.has(kw)) emFontes[d] = false;
+  });
+}
 
 const texto = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 function exigirData(d, padrao) {
@@ -541,6 +586,7 @@ const EXECUTAR = {
     if (sql.includes(";")) falhar("Um comando só");
     if (SQL_PROIBIDO.test(sql)) falhar("Só leitura: o comando tem palavra de escrita");
     if (TABELAS_SECRETAS.test(sql)) falhar("Tabela de credenciais fora do alcance");
+    conferirTabelas(sql);
     const { results } = await c.env.DB.prepare(`SELECT * FROM (${sql}\n) LIMIT ${MAX_LINHAS_SQL + 1}`).all();
     return { linhas: results.slice(0, MAX_LINHAS_SQL), cortado: results.length > MAX_LINHAS_SQL };
   },
