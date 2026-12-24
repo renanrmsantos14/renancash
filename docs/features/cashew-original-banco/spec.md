@@ -27,7 +27,7 @@ Uma linha por cenário. O ID nunca muda nem é reaproveitado; cenário que sai v
 | C9 | Compra pendente ou parcela futura → não entra; entra uma vez quando é efetivada | pendente | — |
 | C10 | Pago a fatura ou transfiro entre minhas contas → entra como ajuste de saldo, fora do gasto e da receita | pendente | — |
 | C11 | Recebo um Pix de outra pessoa → entra como entrada simples, sem ligar a compra nenhuma | pendente | — |
-| C12 | Compra em lugar novo → entra em "A classificar"; corrijo uma vez e as próximas do mesmo lugar entram na categoria certa | pendente | — |
+| C12 | Compra em lugar novo → entra em "A classificar" (decisão do Renan no card do Go); corrijo uma vez e as próximas do mesmo lugar entram na categoria certa | pendente | — |
 | C13 | Sem internet ou servidor fora → o app abre normal; Configurações › Banco mostra a última sincronização e o erro; nada é apagado | pendente | — |
 | C14 | O app novo é publicado → o RenanCash atual não oferece atualização para ele | pendente | — |
 | C15 | No celular do Renan, 3 dias de compras do Inter → todas aparecem, sem digitar e sem duplicar | pendente | — |

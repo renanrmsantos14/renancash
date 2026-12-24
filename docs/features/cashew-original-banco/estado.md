@@ -4,13 +4,13 @@
 - Pronto quando: no celular do Renan, as compras do Inter aparecem no app com a cara do Cashew original, sem digitar e sem duplicar.
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
-- Etapa: 4 de 7 Go
-- Próximo passo: card do Go · com você
+- Etapa: 5 de 7 Construir
+- Próximo passo: tarefa 1 (cópia fiel do Cashew em app/ e Checks do app) · sozinho
 - Branch e PR: claude/focused-newton-9ygfku · ainda não
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
-- Go: pendente
+- Go: 24/12/2026 19:18 por Renan (card)
 - PROD: ainda não
-- Atualizado: 24/12/2026 19:01
+- Atualizado: 24/12/2026 19:18
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
