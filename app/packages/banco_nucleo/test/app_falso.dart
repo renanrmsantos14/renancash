@@ -76,6 +76,14 @@ class AppFalso {
       ];
 
   void perderRegistro() => _registro = jsonEncode(const Registro().toJson());
+
+  /// O usuário escolhe mais uma conta; `carteira` quando ela continua uma carteira que já existe.
+  void escolher(Map<String, dynamic> conta, {String? carteira}) =>
+      _contas = jsonEncode([
+        for (final c in contas) c.toJson(),
+        ContaEscolhida.deConta(ContaBanco.fromJson(conta), carteira: carteira)
+            .toJson(),
+      ]);
   void apagar(String chave) => locais.remove(chave);
 
   void editar(

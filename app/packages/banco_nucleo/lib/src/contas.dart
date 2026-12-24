@@ -16,9 +16,7 @@ ContasResolvidas resolverContas(
     for (final c in doBanco)
       if (!c.removida) c.id: c,
   };
-  final conhecidas = {
-    for (final e in escolhidas) ...[e.id, ...e.idsAnteriores],
-  };
+  final conhecidas = {for (final e in escolhidas) ...e.ids};
   final novas = [
     for (final c in ativas.values)
       if (!conhecidas.contains(c.id)) c,
@@ -54,7 +52,10 @@ ContasResolvidas resolverContas(
   );
 }
 
+// Sem nome ou sem banco não há o que comparar: a escolha fica com o usuário.
 bool _mesmaConta(ContaEscolhida e, ContaBanco c) =>
+    c.name != null &&
+    c.bank != null &&
     e.bank == c.bank &&
     e.type == c.type &&
     e.subtype == c.subtype &&

@@ -1,4 +1,4 @@
-/// Conta como o servidor manda (só os campos que o importador usa).
+/// Conta como o servidor manda: o que o importador usa, mais o saldo para a tela de contas.
 class ContaBanco {
   const ContaBanco({
     required this.id,

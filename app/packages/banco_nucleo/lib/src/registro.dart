@@ -38,6 +38,11 @@ class Conteudo {
   final int centavos;
   final String descricao;
 
+  bool igualA(Conteudo outro) =>
+      data == outro.data &&
+      centavos == outro.centavos &&
+      descricao == outro.descricao;
+
   Map<String, dynamic> toJson() =>
       {'data': data, 'centavos': centavos, 'descricao': descricao};
 }
@@ -53,17 +58,21 @@ class Importada {
     required this.vinculos,
   });
 
-  factory Importada.fromJson(Map<String, dynamic> json) => Importada(
-        chave: json['chave'] as String,
-        carteira: json['carteira'] as String,
-        lancado: Conteudo.fromJson(json['lancado'] as Map<String, dynamic>),
-        atual: Conteudo.fromJson(json['atual'] as Map<String, dynamic>),
-        categoria: json['categoria'] as String?,
-        vinculos: [
-          for (final v in json['vinculos'] as List<dynamic>)
-            Vinculo.fromJson(v as Map<String, dynamic>),
-        ],
-      );
+  factory Importada.fromJson(Map<String, dynamic> json) {
+    final lancado = Conteudo.fromJson(json['lancado'] as Map<String, dynamic>);
+    final atual = json['atual'] as Map<String, dynamic>?;
+    return Importada(
+      chave: json['chave'] as String,
+      carteira: json['carteira'] as String,
+      lancado: lancado,
+      atual: atual == null ? lancado : Conteudo.fromJson(atual),
+      categoria: json['categoria'] as String?,
+      vinculos: [
+        for (final v in json['vinculos'] as List<dynamic>)
+          Vinculo.fromJson(v as Map<String, dynamic>),
+      ],
+    );
+  }
 
   /// Chave da transação no app. Não muda quando o id do banco muda.
   final String chave;
@@ -83,7 +92,8 @@ class Importada {
         'chave': chave,
         'carteira': carteira,
         'lancado': lancado.toJson(),
-        'atual': atual.toJson(),
+        // Quase sempre igual ao lançado: fora do arquivo, ele fica um quarto menor.
+        if (!atual.igualA(lancado)) 'atual': atual.toJson(),
         'categoria': categoria,
         'vinculos': [for (final v in vinculos) v.toJson()],
       };
@@ -91,8 +101,9 @@ class Importada {
 
 /// Memória do importador, que o app guarda em arquivo.
 ///
-/// Grave primeiro o banco local e só depois este registro: o que está aqui e não está no banco local conta como apagado
-/// pelo usuário e não volta. Pelo mesmo motivo, ao restaurar um backup ou zerar o app, descarte o registro e o cursor.
+/// O que está aqui e não está no banco local conta como apagado pelo usuário e não volta. Por isso: grave o plano inteiro
+/// no banco local e só depois este registro (se uma gravação falhar, não guarde o registro nem o cursor); e, ao restaurar
+/// um backup ou zerar o app, descarte o registro e o cursor.
 class Registro {
   const Registro([this.importadas = const []]);
 

@@ -5,12 +5,12 @@
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
 - Etapa: 5 de 7 Construir
-- Próximo passo: tarefa 1 (cópia fiel do Cashew em app/ e Checks do app) · sozinho
-- Branch e PR: claude/focused-newton-9ygfku · ainda não
+- Próximo passo: tarefa 3 (ligação do importador com o app) · sozinho
+- Branch e PR: claude/focused-newton-9ygfku · https://github.com/renanrmsantos14/renancash/pull/133
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
 - Go: 24/12/2026 19:18 por Renan (card)
 - PROD: ainda não
-- Atualizado: 24/12/2026 19:18
+- Atualizado: 24/12/2026 20:30
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -25,6 +25,11 @@
 | 24/12/2026 | App novo com outro applicationId, em pré-release com tag `app-v*` | o atualizador do app atual pega o 1º `.apk` da "latest" | Claude (técnica) |
 | 24/12/2026 | Trava "original intacto": o CI falha se mudar arquivo do original fora da lista permitida | mudança espalhada pelas telas foi a origem da confusão | Claude (técnica) |
 | 24/12/2026 | Um PR só, em commits por tarefa | a sessão cloud publica numa branch só; a cópia do original não é código nosso | Claude (técnica) |
+| 24/12/2026 | Recursos Pro liberados no app novo | a loja não tem produto para o id novo; a tela de compra travaria o uso | Claude (técnica) |
+| 24/12/2026 | Conta desconectada não lança, só reconhece | a cópia que ela guarda no servidor trazia de volta o que o banco apagou | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Leitura incremental (`desde`) continua; ler sempre completo foi descartado | a resposta completa traz tudo do servidor a cada abertura do app; tamanho não medido (sem acesso ao D1) | Claude (técnica) |
+| 24/12/2026 | Token, contas, data de início, cursor e memória do importador em arquivos próprios, fora das configurações do Cashew | as configurações do Cashew vão para o backup e a exportação | Claude (técnica) |
+| 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; **assumido, a confirmar no card** | Claude (assumido) |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
 - Duplicada: pendente e parcela futura são apagadas e regravadas a cada sincronização, e o id pode mudar; reconexão do banco traz ids novos para as mesmas transações.
@@ -36,8 +41,8 @@
 ## Tarefas e provas
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |
 |---|---|---|---|---|---|
-| 1 | Cópia fiel do Cashew em `app/`, ajustes de build, id, nome e ícone, "Checks do app" no CI e trava "original intacto" | — | C1 | Sonnet | |
-| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | |
+| 1 | Cópia fiel do Cashew em `app/`, ajustes de build, id, nome e ícone, "Checks do app" no CI e trava "original intacto" | — | C1 | Sonnet | 24/12: "Checks do app" verde, APK no artefato |
+| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 51 testes |
 | 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | |
 | 4 | Tela Configurações › Banco (tela: skill escolhida em `ui-regras`) | 3 | C2, C3, C13 | Sonnet | |
 | 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | |
@@ -54,6 +59,9 @@ Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e
 - Retirar `budget/`, o espelho, a IA e o MCP do Worker: só com o app novo em uso e a pedido.
 - PR #132 (Mapa do dinheiro) fica parado.
 - Login Google e backup no Drive não funcionam sem Firebase próprio (inferência; igual ao fork de hoje).
+- Tarefa 4 precisa oferecer, para conta nova sem sucessão automática, "continua a carteira X": escolhida como conta à parte, repete na carteira nova o que já entrou (teste no núcleo).
+- Saldo da carteira começa em zero na data de início e não bate com o do banco; conferência de saldo segue como candidato a voltar.
+- Projeto sem `CLAUDE.md` com "Ambiente cloud": criar (Flutter 3.24.5 roda na VM: `pub get`, `analyze`, `dart test`; APK só no CI).
 
 ## Retro
 -

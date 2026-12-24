@@ -88,6 +88,20 @@ void main() {
       );
       expect(app.locais, isEmpty);
     });
+
+    test('limite conhecido: volta uma vez se o id troca antes do aviso', () {
+      final x = tx('x', 'c1', '2026-12-10', 'LOJA', -30);
+      final y = tx('y', 'c1', '2026-12-10', 'LOJA', -30);
+      final app = AppFalso([inter])..sincronizar([inter], [x]);
+      app.apagar('mb:x');
+      // Sem o aviso de remoção de x, y é uma segunda compra igual, e essa precisa entrar.
+      app.sincronizar([inter], [y], completa: false);
+      app.sincronizar([inter], [], removidas: ['x'], completa: false);
+      expect(app.locais.keys, ['mb:y']);
+      app.apagar('mb:y');
+      app.sincronizar([inter], [y]);
+      expect(app.locais, isEmpty);
+    });
   });
 
   group('C8', () {
@@ -434,6 +448,46 @@ void main() {
           ['mb:t1']);
     });
 
+    test('depois da reconexão, a cópia da conta antiga não traz de volta', () {
+      final antiga = conta('c1', removida: 1);
+      final nova = conta('c2');
+      final t1 = tx('t1', 'c1', '2026-12-10', 'LOJA', -30);
+      final n1 = tx('n1', 'c2', '2026-12-10', 'LOJA', -30);
+      final app = AppFalso([inter])
+        ..sincronizar([inter], [t1])
+        ..sincronizar([antiga, nova], [t1, n1]);
+      for (var i = 0; i < 2; i++) {
+        app.sincronizar([antiga, nova], [t1], removidas: ['n1']);
+        expect(app.locais, isEmpty);
+      }
+    });
+
+    test('data de início adiantada: id trocado de antes dela não some', () {
+      final app = AppFalso([inter])
+        ..sincronizar([inter], [tx('x', 'c1', '2026-12-10', 'LOJA', -30)]);
+      app.dataInicio = '2026-12-20';
+      final plano = app.sincronizar(
+        [inter],
+        [tx('y', 'c1', '2026-12-10', 'LOJA', -30)],
+        removidas: ['x'],
+        completa: false,
+      );
+      expect(plano.remover, isEmpty);
+      expect(app.locais.keys, ['mb:x']);
+    });
+
+    test('data de início adiantada: aviso atrasado também não some', () {
+      final x = tx('x', 'c1', '2026-12-10', 'LOJA', -30);
+      final y = tx('y', 'c1', '2026-12-10', 'LOJA', -30);
+      final app = AppFalso([inter])..sincronizar([inter], [x]);
+      app.dataInicio = '2026-12-20';
+      app.sincronizar([inter], [x]);
+      app.sincronizar([inter], [y], completa: false);
+      app.sincronizar([inter], [], removidas: ['x'], completa: false);
+      app.sincronizar([inter], [y], removidas: ['x']);
+      expect(app.locais.keys, ['mb:x']);
+    });
+
     test('id que nunca entrou é ignorado', () {
       final app = AppFalso([inter])..sincronizar([inter], [t1]);
       final plano = app.sincronizar([inter], [t1], removidas: ['desconhecido']);
@@ -479,6 +533,23 @@ void main() {
       expect([for (final c in plano.contas) c.id], ['c1', 'c9']);
     });
 
+    test('conta sem nome nem banco: não assume', () {
+      Map<String, dynamic> semNome(String id) =>
+          {'id': id, 'type': 'BANK', 'removida': 0};
+      final plano = AppFalso([semNome('c1')]).sincronizar([semNome('c2')], []);
+      expect(plano.contas.single.id, 'c1');
+      expect(plano.contasNovas.single.id, 'c2');
+    });
+
+    test('conta desconectada não lança o que o app ainda não tinha', () {
+      final app = AppFalso([inter]);
+      final plano = app.sincronizar(
+        [conta('c1', removida: 1)],
+        [tx('t1', 'c1', '2026-12-10', 'LOJA', -30)],
+      );
+      expect(plano.inserir, isEmpty);
+    });
+
     test('nome, banco, tipo ou subtipo diferente, ou antiga ativa: não assume',
         () {
       for (final contas in [
@@ -492,6 +563,52 @@ void main() {
         expect(plano.contas.single.id, 'c1');
         expect(plano.contasNovas.single.id, 'c2');
       }
+    });
+  });
+
+  group('Conta nova que continua uma carteira', () {
+    final t1 = tx('t1', 'c1', '2026-12-10', 'LOJA', -30);
+    final nova = conta('c2', name: 'Conta Inter');
+    final contas = [conta('c1', removida: 1), nova];
+    final txs = [
+      t1,
+      tx('n1', 'c2', '2026-12-10', 'LOJA', -30),
+      tx('n2', 'c2', '2026-12-15', 'BAR', -20),
+    ];
+
+    test('o que já entrou não entra de novo e o novo vai para a carteira', () {
+      final app = AppFalso([inter])..sincronizar([inter], [t1]);
+      expect(app.sincronizar(contas, txs).contasNovas.single.id, 'c2');
+      app.escolher(nova, carteira: 'mb:c1');
+      final plano = app.sincronizar(contas, txs);
+      expect(
+        [for (final l in plano.inserir) (l.chave, l.carteira)],
+        [('mb:n2', 'mb:c1')],
+      );
+      expect(app.locais.keys, ['mb:t1', 'mb:n2']);
+    });
+
+    test('duas contas ativas na mesma carteira: a mesma entra uma vez', () {
+      final outra = conta('c2', name: 'Conta Inter 2');
+      final app = AppFalso([inter])..escolher(outra, carteira: 'mb:c1');
+      app.sincronizar([
+        inter,
+        outra
+      ], [
+        tx('a', 'c1', '2026-12-10', 'LOJA', -30),
+        tx('b', 'c2', '2026-12-10', 'LOJA', -30),
+      ]);
+      expect(app.locais.keys, ['mb:a']);
+    });
+
+    test('escolhida como conta à parte, repete na carteira nova', () {
+      final app = AppFalso([inter])..sincronizar([inter], [t1]);
+      app.escolher(nova);
+      app.sincronizar(contas, txs);
+      expect(
+        [for (final l in app.locais.values) (l.chave, l.carteira)],
+        [('mb:t1', 'mb:c1'), ('mb:n1', 'mb:c2'), ('mb:n2', 'mb:c2')],
+      );
     });
   });
 
@@ -516,6 +633,16 @@ void main() {
       expect(app.sincronizar([inter], [], removidas: ['t2']).remover, isEmpty);
     });
 
+    test('id que sumiu e voltou não entra por cima do que está no app', () {
+      final x = tx('x', 'c1', '2026-12-10', 'LOJA', -30);
+      final app = AppFalso([inter])..sincronizar([inter], [x]);
+      app.editar('mb:x', nome: 'Presente');
+      app.perderRegistro();
+      app.sincronizar([inter], []);
+      expect(app.sincronizar([inter], [x]).inserir, isEmpty);
+      expect(app.locais['mb:x']!.nome, 'Presente');
+    });
+
     test('numa leitura parcial não faz nada e pede a completa', () {
       final app = AppFalso([inter])..sincronizar([inter], txs);
       app.perderRegistro();
@@ -525,6 +652,20 @@ void main() {
         completa: false,
       );
       expect(plano.inserir, isEmpty);
+      expect(plano.proximoDesde, isNull);
+    });
+
+    test('leitura parcial com reconexão: a sucessora assume e pede a completa',
+        () {
+      final app = AppFalso([inter])..sincronizar([inter], txs);
+      app.perderRegistro();
+      final plano = app.sincronizar(
+        [conta('c1', removida: 1), conta('c2')],
+        [],
+        completa: false,
+      );
+      expect(plano.contas.single.id, 'c2');
+      expect(plano.contasNovas, isEmpty);
       expect(plano.proximoDesde, isNull);
     });
 
@@ -578,6 +719,18 @@ void main() {
       expect(app.sincronizar([inter], [t]).inserir.single.nome, 'a' * 249);
       // O corte não conta como edição do usuário.
       expect(app.sincronizar([inter], [], removidas: ['t']).remover, ['mb:t']);
+    });
+
+    test('registro só guarda o conteúdo atual quando o banco mudou', () {
+      final app = AppFalso([inter]);
+      final plano =
+          app.sincronizar([inter], [tx('t1', 'c1', '2026-12-10', 'LOJA', -30)]);
+      final importada = plano.registro.toJson()['importadas'] as List<dynamic>;
+      expect((importada.single as Map).containsKey('atual'), isFalse);
+      final depois = app
+          .sincronizar([inter], [tx('t1', 'c1', '2026-12-10', 'LOJA 2', -30)]);
+      expect(depois.registro.importadas.single.atual.descricao, 'LOJA 2');
+      expect(depois.registro.importadas.single.lancado.descricao, 'LOJA');
     });
 
     test('registro de versão desconhecida é recusado', () {

@@ -1,7 +1,10 @@
 import 'resposta.dart';
 
+/// Prefixo das chaves que o importador cria no app (carteira, transação e a categoria "A classificar").
+const prefixoBanco = 'mb:';
+
 /// Chave da carteira de uma conta do banco.
-String carteiraDaConta(String contaId) => 'mb:$contaId';
+String carteiraDaConta(String contaId) => '$prefixoBanco$contaId';
 
 /// Conta do banco que o usuário escolheu, com a carteira onde ela lança. O app guarda e devolve a cada plano.
 class ContaEscolhida {
@@ -48,6 +51,8 @@ class ContaEscolhida {
 
   /// Ids que esta conta já teve, antes de reconectar o banco.
   final List<String> idsAnteriores;
+
+  List<String> get ids => [id, ...idsAnteriores];
 
   Map<String, dynamic> toJson() => {
         'id': id,

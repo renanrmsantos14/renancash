@@ -38,12 +38,12 @@ class PlanoImportacao {
 }
 
 /// Chave da transação importada no app.
-String chaveDaTransacao(String idBanco) => 'mb:$idBanco';
+String chaveDaTransacao(String idBanco) => '$prefixoBanco$idBanco';
 
 /// Decide o que lançar e o que remover. Pura: a mesma entrada dá sempre o mesmo plano.
 ///
-/// `locais` são todas as transações do app com chave `mb:`; as demais são ignoradas. `dataInicio` é `AAAA-MM-DD`. Ao mudar a data de início ou as
-/// contas escolhidas, a leitura seguinte precisa ser completa (sem `desde`).
+/// `locais` são todas as transações do app com chave `mb:`; as demais são ignoradas. `dataInicio` é `AAAA-MM-DD`.
+/// Ao mudar a data de início ou as contas escolhidas, a leitura seguinte precisa ser completa (sem `desde`).
 PlanoImportacao planejarImportacao({
   required RespostaBanco resposta,
   required List<ContaEscolhida> contas,
@@ -61,24 +61,21 @@ PlanoImportacao planejarImportacao({
   final transacoes = {for (final t in resposta.transacoes) t.id: t};
   final locaisPorChave = {
     for (final l in locais)
-      if (l.chave.startsWith('mb:')) l.chave: l,
+      if (l.chave.startsWith(prefixoBanco)) l.chave: l,
   };
 
   final semRegistro = [
     for (final l in locaisPorChave.values)
       if (!memoria.temChave(l.chave)) l,
   ];
-  final perdidas = [
-    for (final l in semRegistro)
-      if (!transacoes.containsKey(_idDaChave(l.chave))) l,
-  ];
-  if (perdidas.isNotEmpty && !resposta.completa) {
+  if (!resposta.completa &&
+      semRegistro.any((l) => !transacoes.containsKey(_idDaChave(l.chave)))) {
     // Registro perdido: numa leitura parcial não dá para saber se estas ainda estão no banco. Melhor esperar que duplicar.
     return PlanoImportacao(
       inserir: const [],
       remover: const [],
       registro: registro,
-      contas: contas,
+      contas: resolvidas.escolhidas,
       contasNovas: resolvidas.novas,
       proximoDesde: null,
     );
@@ -86,7 +83,7 @@ PlanoImportacao planejarImportacao({
 
   final escolhidaPorConta = {
     for (final e in resolvidas.escolhidas)
-      for (final id in [e.id, ...e.idsAnteriores]) id: e,
+      for (final id in e.ids) id: e,
   };
   final tipoPorConta = {
     for (final MapEntry(:key, :value) in escolhidaPorConta.entries)
@@ -120,9 +117,7 @@ PlanoImportacao planejarImportacao({
       lancado: conteudo,
       atual: conteudo,
       categoria: null,
-      vinculos: [
-        if (t != null) Vinculo(id: t.id, conta: t.contaId, noBanco: true),
-      ],
+      vinculos: [if (t != null) _vinculoDe(t)],
     ));
   }
 
@@ -140,14 +135,18 @@ PlanoImportacao planejarImportacao({
     ];
   }
 
+  // Conta desconectada não lança nem apaga: as transações dela continuam no servidor e só servem para reconhecer
+  // o que já entrou.
+  final contasAtivas = {
+    for (final c in resposta.contas)
+      if (!c.removida && escolhidaPorConta[c.id]?.id == c.id) c.id,
+  };
   final aceitas = <TransacaoBanco>[];
   for (final t in transacoes.values) {
     final item = memoria.porId(t.id);
     if (item != null) {
       item.atual = conteudoDe(t);
-    } else if (t.efetivada &&
-        t.data.compareTo(dataInicio) >= 0 &&
-        escolhidaPorConta.containsKey(t.contaId)) {
+    } else if (t.efetivada && contasAtivas.contains(t.contaId)) {
       aceitas.add(t);
     }
   }
@@ -162,6 +161,7 @@ PlanoImportacao planejarImportacao({
     (_Item i) => i.atual,
     (_Item i) => i.lancado,
   ]) {
+    if (restantes.isEmpty) break;
     final indice = _Indice(memoria.itens, conteudoDoItem);
     restantes = [
       for (final t in restantes)
@@ -169,65 +169,68 @@ PlanoImportacao planejarImportacao({
     ];
   }
 
-  // O que sobrou é novo. O índice das novas evita lançar duas vezes a que veio pela conta antiga e pela sucessora.
+  // O que sobrou é novo. O índice das novas vale a mesma regra dentro da resposta: a que veio por duas contas da
+  // mesma carteira entra uma vez.
   final inserir = <Lancamento>[];
   final novas = _Indice(const [], (i) => i.atual);
+  final titulosProntos = normalizarTitulos(titulos);
   for (final t in restantes) {
+    // A data de início só barra o que é novo: id trocado de transação que já entrou casa em qualquer data.
+    if (t.data.compareTo(dataInicio) < 0) continue;
     final carteira = carteiraDe(t.contaId);
     final conteudo = conteudoDe(t);
     if (novas.casar(t, carteira, conteudo)) continue;
-    final categoria = categoriaPara(t, titulos);
+    final categoria = categoriaPara(t, titulosProntos);
     final item = _Item(
       chave: chaveDaTransacao(t.id),
       carteira: carteira,
       lancado: conteudo,
       atual: conteudo,
       categoria: categoria,
-      vinculos: [Vinculo(id: t.id, conta: t.contaId, noBanco: true)],
+      vinculos: [_vinculoDe(t)],
     );
     memoria.incluir(item);
     novas.incluir(item);
     inserir.add(Lancamento(
       chave: item.chave,
       carteira: carteira,
-      nome: cortar(t.descricao, _limiteNome),
+      nome: _nomeDe(t.descricao),
       centavos: conteudo.centavos,
       data: t.data,
       categoria: categoria,
     ));
   }
 
-  // Só o que sumiu de uma conta que continua conectada. Banco desconectado não apaga histórico.
-  final contasAtivas = {
-    for (final c in resposta.contas)
-      if (!c.removida && escolhidaPorConta[c.id]?.id == c.id) c.id,
-  };
+  bool viva(_Item i) =>
+      i.vinculos.any((v) => v.noBanco && contasAtivas.contains(v.conta));
+  bool intocada(_Item i) {
+    final local = locaisPorChave[i.chave];
+    return local != null && _intocada(i, local);
+  }
+
   final remover = <String>[];
   for (final item in memoria.itens.toList()) {
-    if (remover.contains(item.chave)) continue;
-    final local = locaisPorChave[item.chave];
     final apagada = item.vinculos
         .any((v) => removidas.contains(v.id) && contasAtivas.contains(v.conta));
-    final continua =
-        item.vinculos.any((v) => v.noBanco && contasAtivas.contains(v.conta));
-    if (local == null || !apagada || continua) continue;
-    if (_intocada(item, local)) {
+    if (!locaisPorChave.containsKey(item.chave) || !apagada || viva(item)) {
+      continue;
+    }
+    // Antes da data de início a substituta não entra: melhor uma sobra à vista que uma transação sumida.
+    if (item.atual.data.compareTo(dataInicio) < 0) continue;
+    if (intocada(item)) {
       remover.add(item.chave);
       memoria.excluir(item);
       continue;
     }
     // Editada fica. Se a substituta chegou antes do aviso de remoção, ela entrou como outra igual: sai a intocada e a
     // editada herda o id que continua no banco.
-    final substituta = memoria.itens.where((outro) {
-      final localDoOutro = locaisPorChave[outro.chave];
-      return outro != item &&
-          outro.carteira == item.carteira &&
-          _mesmoConteudo(outro.atual, item.atual) &&
-          outro.vinculos
-              .any((v) => v.noBanco && contasAtivas.contains(v.conta)) &&
-          localDoOutro != null &&
-          _intocada(outro, localDoOutro);
-    }).firstOrNull;
+    final identidade = _identidade(item.carteira, item.atual);
+    final substituta = memoria.itens
+        .where((outro) =>
+            viva(outro) &&
+            intocada(outro) &&
+            _identidade(outro.carteira, outro.atual) == identidade)
+        .firstOrNull;
     if (substituta != null) {
       remover.add(substituta.chave);
       memoria.excluir(substituta);
@@ -247,7 +250,7 @@ PlanoImportacao planejarImportacao({
   );
 }
 
-String _idDaChave(String chave) => chave.substring('mb:'.length);
+String _idDaChave(String chave) => chave.substring(prefixoBanco.length);
 
 bool _intocada(_Item item, TransacaoLocal local) =>
     !local.outraEdicao &&
@@ -255,12 +258,17 @@ bool _intocada(_Item item, TransacaoLocal local) =>
     local.carteira == item.carteira &&
     local.centavos == item.lancado.centavos &&
     local.data == item.lancado.data &&
-    local.nome == cortar(item.lancado.descricao, _limiteNome);
+    local.nome == _nomeDe(item.lancado.descricao);
 
-bool _mesmoConteudo(Conteudo a, Conteudo b) =>
-    a.data == b.data &&
-    a.centavos == b.centavos &&
-    normalizar(a.descricao) == normalizar(b.descricao);
+/// Nome com que a transação é lançada; `_intocada` compara com o mesmo corte.
+String _nomeDe(String descricao) => cortar(descricao, _limiteNome);
+
+Vinculo _vinculoDe(TransacaoBanco t) =>
+    Vinculo(id: t.id, conta: t.contaId, noBanco: true);
+
+/// O que faz duas transações de ids diferentes serem a mesma.
+String _identidade(String carteira, Conteudo c) =>
+    '$carteira|${c.data}|${c.centavos}|${normalizar(c.descricao)}';
 
 /// Versão mutável de `Importada`, só durante o plano.
 class _Item {
@@ -310,7 +318,7 @@ class _Memoria {
 
   Iterable<_Item> get itens => _porChave.values;
   bool temChave(String chave) => _porChave.containsKey(chave);
-  _Item? porId(String id) => _porId[id];
+  _Item? porId(String id) => _porId[id] ?? _porChave[chaveDaTransacao(id)];
   Registro get registro => Registro([for (final i in itens) i.importada]);
 
   void incluir(_Item item) {
@@ -333,24 +341,19 @@ class _Indice {
   final _itens = <String, List<_Item>>{};
 
   void incluir(_Item item) =>
-      (_itens[_chave(item.carteira, _conteudo(item))] ??= []).add(item);
+      (_itens[_identidade(item.carteira, _conteudo(item))] ??= []).add(item);
 
   /// Vincula `t` à primeira importada igual que não tenha outro id presente na mesma conta: dois ids ao mesmo tempo na
   /// mesma conta são duas compras; ids em contas diferentes, ou no lugar de um apagado, são a mesma.
   bool casar(TransacaoBanco t, String carteira, Conteudo conteudo) {
-    for (final item in _itens[_chave(carteira, conteudo)] ?? const <_Item>[]) {
+    for (final item
+        in _itens[_identidade(carteira, conteudo)] ?? const <_Item>[]) {
       if (item.vinculos.any((v) => v.noBanco && v.conta == t.contaId)) continue;
       item
-        ..vinculos = [
-          ...item.vinculos,
-          Vinculo(id: t.id, conta: t.contaId, noBanco: true),
-        ]
+        ..vinculos = [...item.vinculos, _vinculoDe(t)]
         ..atual = conteudo;
       return true;
     }
     return false;
   }
-
-  static String _chave(String carteira, Conteudo c) =>
-      '$carteira|${c.data}|${c.centavos}|${normalizar(c.descricao)}';
 }

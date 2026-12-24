@@ -6,28 +6,38 @@
 
 ## Regras do importador
 - Mão única: o banco só acrescenta. Nunca altera nem recria o que o Renan editou ou apagou.
+- Única remoção (assumido; confirmar com o Renan no card): transação que o banco apagou e que o Renan não tocou sai do app. Sem isso, id trocado pelo banco com aviso atrasado vira duplicada. Editada nunca sai.
 - Nunca presume: nada de reembolso, rachar conta, empréstimo ou vínculo entre transações. Só usa o que o banco informa.
-- Só entra transação efetivada (`status != PENDING` e `scheduled = 0`), das contas escolhidas, com data igual ou posterior à data de início.
+- Só entra transação efetivada (`status != PENDING` e `scheduled = 0`), das contas escolhidas, com data igual ou posterior à data de início. A data de início só barra o que é novo: o que já entrou continua reconhecido em qualquer data.
+- Conta desconectada (banco reconectado) não lança nem apaga: só serve para reconhecer o que já entrou. A conta nova assume a carteira da antiga quando é a única igual (banco, tipo, subtipo e nome); senão aparece como conta nova e o Renan diz na tela se ela continua uma carteira.
 - Fora do app novo: carteira `mb:<id da conta>`, transação `mb:<id do Pluggy>`. Cartão inverte o sinal (no servidor compra é positiva).
-- Pagamento de fatura e transferência com `entre_minhas = 1` entram na categoria de ajuste de saldo do Cashew (não contam como gasto nem receita).
+- Pagamento de fatura e transferência com `entre_minhas = 1` entram na categoria de ajuste de saldo do Cashew (não contam como gasto nem receita). Também as categorias do banco de transferência entre contas do mesmo titular, investimento, renda fixa e variável, fundos, poupança, previdência e margem (a lista do servidor, menos imposto sobre investimento, que é gasto). Título ensinado não vence essa regra.
+
+## Limites conhecidos
+- Compra pendente só aparece quando o banco efetiva; no cartão isso pode levar dias (inferência; medir no QA).
+- Apagada pelo Renan pode voltar uma vez se o banco trocar o id e o aviso de remoção só chegar depois: até o aviso, para o importador são duas compras iguais, e essa precisa entrar (teste "limite conhecido").
+- Banco apaga uma transação e é reconectado antes de o app sincronizar: ela fica no app (sobra visível, nada some).
+- Backup restaurado ou memória do importador perdida: ele reconstrói pelo que está no app. Nessas transações a remoção pelo banco deixa de valer, e o que foi apagado antes pode voltar uma vez.
+- A conta nova que assume a carteira é reconhecida pela descrição (banco, tipo, subtipo e nome); o servidor não manda o número da conta.
+- Não confirmados com dado real: data da parcela no cartão e compra em moeda estrangeira.
 
 ## Cenários de aceite
 Uma linha por cenário. O ID nunca muda nem é reaproveitado; cenário que sai vira `retirado`.
 
 | ID | Cenário (ação → resultado) | Estado | Prova |
 |---|---|---|---|
-| C1 | Instalo o app novo → abre com as telas do Cashew original, em português, ao lado do RenanCash atual, que continua igual | pendente | — |
+| C1 | Instalo o app novo → abre com as telas do Cashew original, em português, ao lado do RenanCash atual, que continua igual | em andamento | APK compilado e assinado no [Checks do app](https://github.com/renanrmsantos14/renancash/actions/runs/51680691554) (artefato `renancash2-apk`); falta abrir no celular |
 | C2 | Configurações › Banco, informo a senha do painel → app conectado e as contas do banco listadas | pendente | — |
 | C3 | Escolho as contas e a data de início → cada conta escolhida vira uma carteira; nada anterior à data entra | pendente | — |
-| C4 | Compro no cartão ou faço um Pix → ao abrir o app a transação efetivada está na carteira certa, com data, valor e sinal certos, sem digitar | pendente | — |
-| C5 | Abro o app várias vezes e o servidor reenvia a mesma transação → continua uma só | pendente | — |
-| C6 | Edito categoria, título ou valor de uma transação do banco → a próxima sincronização não desfaz | pendente | — |
-| C7 | Apago uma transação do banco → ela não volta | pendente | — |
-| C8 | Reconecto o banco (contas e transações chegam com ids novos) → nada do que já entrou entra de novo; duas compras iguais no mesmo dia continuam duas | pendente | — |
-| C9 | Compra pendente ou parcela futura → não entra; entra uma vez quando é efetivada | pendente | — |
-| C10 | Pago a fatura ou transfiro entre minhas contas → entra como ajuste de saldo, fora do gasto e da receita | pendente | — |
-| C11 | Recebo um Pix de outra pessoa → entra como entrada simples, sem ligar a compra nenhuma | pendente | — |
-| C12 | Compra em lugar novo → entra em "A classificar" (decisão do Renan no card do Go); corrijo uma vez e as próximas do mesmo lugar entram na categoria certa | pendente | — |
+| C4 | Compro no cartão ou faço um Pix → ao abrir o app a transação efetivada está na carteira certa, com data, valor e sinal certos, sem digitar | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C5 | Abro o app várias vezes e o servidor reenvia a mesma transação → continua uma só | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C6 | Edito categoria, título ou valor de uma transação do banco → a próxima sincronização não desfaz | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C7 | Apago uma transação do banco → ela não volta | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C8 | Reconecto o banco (contas e transações chegam com ids novos) → nada do que já entrou entra de novo; duas compras iguais no mesmo dia continuam duas | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C9 | Compra pendente ou parcela futura → não entra; entra uma vez quando é efetivada | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C10 | Pago a fatura ou transfiro entre minhas contas → entra como ajuste de saldo, fora do gasto e da receita | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C11 | Recebo um Pix de outra pessoa → entra como entrada simples, sem ligar a compra nenhuma | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
+| C12 | Compra em lugar novo → entra em "A classificar" (decisão do Renan no card do Go); corrijo uma vez e as próximas do mesmo lugar entram na categoria certa | em andamento | regras no núcleo: `dart test` em `app/packages/banco_nucleo` (51 testes); falta a ligação com o app |
 | C13 | Sem internet ou servidor fora → o app abre normal; Configurações › Banco mostra a última sincronização e o erro; nada é apagado | pendente | — |
 | C14 | O app novo é publicado → o RenanCash atual não oferece atualização para ele | pendente | — |
 | C15 | No celular do Renan, 3 dias de compras do Inter → todas aparecem, sem digitar e sem duplicar | pendente | — |
@@ -37,7 +47,7 @@ Estados: `pendente` · `em andamento` · `passou` · `passou (local)` · `falhou
 
 ## Dados e schema
 - Servidor (Worker `renancash`, D1 `meu-banco`): nada muda. O app usa `POST /api/app/parear` (senha → token do aparelho) e `GET /api/sync?desde=` e lê só `contas`, `transacoes`, `removidas`, `agora`.
-- App: schema do Cashew sem alteração (Drift, versão 46). Chaves com prefixo `mb:`. Token, endereço, contas escolhidas, data de início e cursor ficam nas preferências do app.
+- App: schema do Cashew sem alteração (Drift, versão 46). Chaves com prefixo `mb:`. Token, endereço, contas escolhidas, data de início, cursor e a memória do importador ficam em arquivos próprios na pasta do app, fora das configurações do Cashew: assim o token não entra no backup nem na exportação.
 - Base: cópia fiel de `jameskokoska/Cashew` no commit `9cfbe50` (v5.4.3+416), em `app/`.
 
 ## Quem depende do que muda
