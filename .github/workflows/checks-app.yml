@@ -1,0 +1,108 @@
+name: Checks do app
+
+# App novo (app/, Cashew original com o banco): trava "original intacto",
+# analyze, testes e APK de teste assinado como artefato.
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'scripts/conferir-original.sh'
+      - 'scripts/original/**'
+      - '.github/workflows/checks-app.yml'
+  # Commit direto na main também passa pela trava.
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'scripts/conferir-original.sh'
+      - 'scripts/original/**'
+      - '.github/workflows/checks-app.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: checks-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # Antes de tudo, sobre o checkout limpo (nada gerado pelo Flutter ainda).
+      - name: Trava do original
+        run: bash scripts/conferir-original.sh
+        working-directory: .
+
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@f2c4f6686ca8e8d6e6d0f28410eeef506ed66aff # v2.18.0
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      # O pubspec.lock é versionado: o CI usa exatamente as versões dele.
+      - run: flutter pub get --enforce-lockfile
+
+      # Avisos herdados do Cashew não reprovam; erros sim.
+      - name: Analyze (só erros reprovam)
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
+      - name: Testes
+        run: |
+          if [ -n "$(find test -name '*_test.dart' -print -quit 2>/dev/null)" ]; then
+            flutter test
+          else
+            echo "Sem testes em app/test."
+          fi
+
+      # Pacotes novos em app/packages têm testes próprios, que o `flutter test` de app/ não roda.
+      - name: Testes do núcleo do banco
+        run: |
+          if [ -d packages/banco_nucleo/test ]; then
+            cd packages/banco_nucleo
+            dart pub get
+            dart test
+          else
+            echo "Sem testes em app/packages/banco_nucleo."
+          fi
+
+      # Mesma chave em toda execução: um APK de teste instala por cima do anterior.
+      - name: Chave de assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KS_PASS"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > android/key.properties
+
+      - name: APK de teste
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: renancash2-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

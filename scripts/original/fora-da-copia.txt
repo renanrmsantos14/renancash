@@ -1,4 +1,7 @@
 # Arquivos do Cashew original (commit 9cfbe50, v5.4.3+416) que ficaram fora da cópia em app/.
-# Motivo: trazem a chave do Firebase do projeto do autor, que o RenanCash não usa.
+# São a configuração do Firebase do projeto do autor para Android e web, que o RenanCash não usa:
+# sem o google-services.json o plugin do Google fica desligado, e a web não faz parte do app novo.
+# (As mesmas chaves públicas seguem em app/lib/firebase_options.dart e google-services-old.json,
+# que o código do original importa e que já existiam em budget/.)
 android/app/google-services.json
 web/index.html

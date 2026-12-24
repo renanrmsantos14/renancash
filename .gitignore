@@ -15,3 +15,4 @@ vapid-*.json
 apps/worker/public/app/
 apps/worker/.prints/
 .verificacao/
+.claude/worktrees/

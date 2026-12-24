@@ -145,15 +145,19 @@ Future updateWidgetColorsAndText(BuildContext context) async {
     );
     await HomeWidget.updateWidget(
       name: 'NetWorthWidgetProvider',
+      qualifiedAndroidName: 'com.budget.tracker_app.NetWorthWidgetProvider',
     );
     await HomeWidget.updateWidget(
       name: 'NetWorthPlusWidgetProvider',
+      qualifiedAndroidName: 'com.budget.tracker_app.NetWorthPlusWidgetProvider',
     );
     await HomeWidget.updateWidget(
       name: 'PlusWidgetProvider',
+      qualifiedAndroidName: 'com.budget.tracker_app.PlusWidgetProvider',
     );
     await HomeWidget.updateWidget(
       name: 'TransferWidgetProvider',
+      qualifiedAndroidName: 'com.budget.tracker_app.TransferWidgetProvider',
     );
   });
 
@@ -214,9 +218,11 @@ class RenderHomePageWidgetsState extends State<RenderHomePageWidgets> {
                 );
                 await HomeWidget.updateWidget(
                   name: 'NetWorthWidgetProvider',
+                  qualifiedAndroidName: 'com.budget.tracker_app.NetWorthWidgetProvider',
                 );
                 await HomeWidget.updateWidget(
                   name: 'NetWorthPlusWidgetProvider',
+                  qualifiedAndroidName: 'com.budget.tracker_app.NetWorthPlusWidgetProvider',
                 );
               });
 

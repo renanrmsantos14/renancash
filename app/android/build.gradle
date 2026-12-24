@@ -9,7 +9,6 @@ buildscript {
     dependencies {
         classpath 'com.android.tools.build:gradle:7.3.1'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
-        classpath 'com.google.gms:google-services:4.3.14'
     }
 }
 
@@ -24,6 +23,14 @@ allprojects {
 rootProject.buildDir = '../build'
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
+    // Plugins antigos compilam com SDK < 31 e falham em 'android:attr/lStar' no release.
+    afterEvaluate { p ->
+        if (p.name != 'app' && p.hasProperty('android')) {
+            p.android {
+                compileSdkVersion 34
+            }
+        }
+    }
     project.evaluationDependsOn(':app')
 }
 

@@ -1,0 +1,33 @@
+# Arquivos do Cashew original (commit 9cfbe50) que mudamos, um por linha:
+#   <sha256 do estado aprovado, ou a palavra removido>  <caminho>  # por quê
+# Mudou de novo? Atualize o hash aqui (a trava mostra o hash atual) e diga por quê.
+229c362a72971b330dbfb05732f3bd1303c8fd5d7788f290fa915942d269e25c  app/pubspec.yaml  # versões que resolvem no Flutter 3.24.5
+6e79858addf3d3e0b9357d002322990d87d87feb1749d19d499ced1142937c0d  app/android/build.gradle  # sem google-services; compileSdk 34 nos plugins
+ed7c163688b8d4a0ea4b5ec97509bfc5dcb1270f8c194b2f69ab85a3c18c941c  app/android/app/build.gradle  # sem google-services; applicationId próprio
+cb2daca25e5a27922de7eea1d4faa35e17ae141474190d54dbc83d1b5dec8370  app/android/app/src/main/AndroidManifest.xml  # nome "RenanCash 2"
+e699d5d460d347c24216d17f4fd9e91adfb7e1623e338843cf636b343380ab62  app/lib/main.dart  # sem Firebase.initializeApp (não há projeto Firebase)
+b35c9467c9d5e44d7ca5286e1d500644be4c575ed19802fbcbd884304cf3a58b  app/lib/pages/premiumPage.dart  # recursos Pro liberados: a loja não tem produtos para o id novo
+376a79678ae72806f0c62f177dbba5c6989fc08002c6b82dae5989654b48c304  app/lib/widgets/util/checkWidgetLaunch.dart  # widgets: classe no pacote Kotlin, não no applicationId
+removido  app/test/widget_test.dart  # removido: teste modelo do Flutter, já falha no original
+
+# Ícone próprio do RenanCash (copiado de budget/)
+2579e382a3f941a4c08cc41e07bf2a0a4035193267273761e8ac5bfa7856ae3c  app/android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+2e781cb189f21f54d4a3267b275c4904320fed91e32a9e0755d464ee48854976  app/android/app/src/main/res/mipmap-hdpi/ic_launcher_background.png
+a26eb22b3c41d05a38254afb1dd62d30d1ba7769bf758b41e59865e02b9e73a0  app/android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png
+d3644be9f3747752018b4a43628c665b04564e5f0086ddc66e6b87b7a9f544ff  app/android/app/src/main/res/mipmap-hdpi/ic_launcher_monochrome.png
+6532a0dfb9033b46324acd4c0cabb8321cf8f1516b98a6e7e4fcfa1340f962af  app/android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+1ac78811f86d9a3f63126719b62b0369b7c81946129d844788742d4decc07a5d  app/android/app/src/main/res/mipmap-mdpi/ic_launcher_background.png
+a54ba1d18853f73ad056d660ed1e338b28226d8ec803bf90c2c5cdfbaf53a9e0  app/android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png
+187aed7ef68111d92e520fc05d398c6942fa736386218dfc59f9509e967e30e2  app/android/app/src/main/res/mipmap-mdpi/ic_launcher_monochrome.png
+e8b754b59319de66bb47502dcb547d8924666974cc555256c82f9ab8851c0788  app/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+b0f5a2b04d9fd0ff1ab1541454532c5c201da2747b668f9e83ab8e57363d4191  app/android/app/src/main/res/mipmap-xhdpi/ic_launcher_background.png
+adfdbc3a1163c920fa5f266bfb59e70a0a051c8031821796ddcb27a4bf111d38  app/android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png
+c58a7be85fe622126a8811beb69fc0db0beb5fc8734c83a0b42870af014dee41  app/android/app/src/main/res/mipmap-xhdpi/ic_launcher_monochrome.png
+890434fe1d4b36b53ffa7cffedc654fda207818ed19339e0629cb722164e0af9  app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+68f8ab907712f3cb6b904ea9e509ce18e839f7346a1f3c3397a065970e0f5b47  app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_background.png
+13d444308362f46505a1b91622fe70e0d1fd298df262c2089e50aaa4a5ab93f4  app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png
+481194a4b9d11edf02bf06596e145138bf77be398ff93cdd4d51caba076cc31a  app/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_monochrome.png
+372050bff41f37a34f6b63079b788e072cfbc8fe92490ebcf7d86d6bac72a636  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+65675a17e6ae1a325b07f8be2c3951aa58e704d431117e77d84d77551a5a3950  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_background.png
+a1a967b61665ee255afb0ec0bc249b9f504b5534da0915e20a7d4075f73cb1fb  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+0b388842827ea09a51164991446f171b52f4a5ddf79e5698ab0f7d6d63959256  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png
