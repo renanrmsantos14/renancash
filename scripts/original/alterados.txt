@@ -1,13 +1,14 @@
 # Arquivos do Cashew original (commit 9cfbe50) que mudamos, um por linha:
 #   <sha256 do estado aprovado, ou a palavra removido>  <caminho>  # por quê
 # Mudou de novo? Atualize o hash aqui (a trava mostra o hash atual) e diga por quê.
-229c362a72971b330dbfb05732f3bd1303c8fd5d7788f290fa915942d269e25c  app/pubspec.yaml  # versões que resolvem no Flutter 3.24.5
+930333704ca6bc8142db997d6c3bc694b7a4a8f18299997d5427c9d28f523350  app/pubspec.yaml  # versões que resolvem no Flutter 3.24.5; banco_nucleo, flutter_test e test
 6e79858addf3d3e0b9357d002322990d87d87feb1749d19d499ced1142937c0d  app/android/build.gradle  # sem google-services; compileSdk 34 nos plugins
 ed7c163688b8d4a0ea4b5ec97509bfc5dcb1270f8c194b2f69ab85a3c18c941c  app/android/app/build.gradle  # sem google-services; applicationId próprio
 cb2daca25e5a27922de7eea1d4faa35e17ae141474190d54dbc83d1b5dec8370  app/android/app/src/main/AndroidManifest.xml  # nome "RenanCash 2"
-e699d5d460d347c24216d17f4fd9e91adfb7e1623e338843cf636b343380ab62  app/lib/main.dart  # sem Firebase.initializeApp (não há projeto Firebase)
+91baf74cde608d0faea8af9ae99efac0a4c88b7fd3beb96d0839da7168f7e812  app/lib/main.dart  # sem Firebase.initializeApp (não há projeto Firebase); ganchos do banco ao iniciar e ao voltar ao app
 b35c9467c9d5e44d7ca5286e1d500644be4c575ed19802fbcbd884304cf3a58b  app/lib/pages/premiumPage.dart  # recursos Pro liberados: a loja não tem produtos para o id novo
 376a79678ae72806f0c62f177dbba5c6989fc08002c6b82dae5989654b48c304  app/lib/widgets/util/checkWidgetLaunch.dart  # widgets: classe no pacote Kotlin, não no applicationId
+7afa6360742111120841315e6a69bd748d995d8162fcebc829051617ddf5ca09  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir
 removido  app/test/widget_test.dart  # removido: teste modelo do Flutter, já falha no original
 
 # Ícone próprio do RenanCash (copiado de budget/)

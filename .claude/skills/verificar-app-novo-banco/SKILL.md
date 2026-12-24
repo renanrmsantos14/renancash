@@ -1,0 +1,28 @@
+---
+name: verificar-app-novo-banco
+description: "Verifica o importador de banco do app novo (RenanCash 2): parear, ler o servidor, gravar no banco local do Cashew, registro e cursor. Use ao mexer em app/lib/banco/**, app/test/banco/** ou app/packages/banco_nucleo/**."
+---
+# Verificar o importador do app novo
+
+## Cobre
+- `app/packages/banco_nucleo/`: regras puras (o que lançar e o que remover).
+- `app/lib/banco/`: `banco.dart` (API da tela e ganchos), `cliente.dart` (HTTP), `cashew.dart` (banco local), `dados.dart` (arquivo `banco.json`).
+- Ganchos em `main.dart` (`prepararBanco`, `sincronizarBanco` ao voltar) e `navigationFramework.dart` (ao abrir).
+
+## Regras que precisam valer
+- Banco local primeiro, numa transação só; `banco.json` depois. O que está no registro e falta no banco local conta como apagado pelo usuário.
+- Token só em `banco.json` (pasta de suporte do app), nunca em `appStateSettings` nem em log.
+- Backup restaurado ou app zerado: registro e cursor saem antes de qualquer leitura.
+- A sincronização nunca recria carteira apagada; só `escolherContas` cria.
+
+## Roteiro
+1. Em `app/`: `flutter pub get`, `flutter test test/banco` → `All tests passed!`. Usa servidor falso em loopback e Drift em memória (precisa de `libsqlite3.so` no sistema).
+2. Em `app/packages/banco_nucleo/`: `dart pub get && dart test`.
+3. `flutter analyze --no-fatal-warnings --no-fatal-infos` sem `error` e, na raiz, `bash scripts/conferir-original.sh`.
+
+## Armadilhas
+- Não chame `TestWidgetsFlutterBinding.ensureInitialized()` nesses testes: ele troca o `HttpClient` e toda chamada volta 400.
+- `test` está no `app/pubspec.yaml` só para o analyze enxergar os testes do núcleo.
+
+## Não verificado aqui
+- Servidor real, celular real e APK.

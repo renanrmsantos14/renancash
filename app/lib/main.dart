@@ -1,3 +1,4 @@
+import 'package:budget/banco/banco.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/accountsPage.dart';
 import 'package:budget/pages/autoTransactionsPageEmail.dart';
@@ -50,6 +51,7 @@ void main() async {
     await loadCurrencyJSON();
     await loadLanguageNamesJSON();
     await initializeSettings();
+    await prepararBanco();
     tz.initializeTimeZones();
     final String? locationName = await FlutterTimezone.getLocalTimezone();
     tz.setLocalLocation(tz.getLocation(locationName ?? "America/New_York"));
@@ -144,6 +146,7 @@ class App extends StatelessWidget {
         Widget mainWidget = OnAppResume(
           updateGlobalAppLifecycleState: true,
           onAppResume: () async {
+            sincronizarBanco();
             await setHighRefreshRate();
           },
           child: InitializeBiometrics(

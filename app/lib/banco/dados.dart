@@ -1,0 +1,131 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:banco_nucleo/banco_nucleo.dart';
+
+/// Tudo o que o importador guarda, num arquivo só: contas, registro e cursor precisam mudar juntos.
+class DadosBanco {
+  const DadosBanco({
+    this.endereco,
+    this.token,
+    this.contas = const [],
+    this.escolhidas = const [],
+    this.semCarteira = const {},
+    this.dataInicio,
+    this.registro = const Registro(),
+    this.cursor,
+    this.ultimaSincronizacao,
+  });
+
+  factory DadosBanco.fromJson(Map<String, dynamic> json) {
+    var registro = const Registro();
+    var cursor = json['cursor'] as String?;
+    try {
+      registro = Registro.fromJson(json['registro'] as Map<String, dynamic>);
+    } on FormatException {
+      // Versão desconhecida: o registro é refeito pelo que está no app, e isso pede leitura completa.
+      cursor = null;
+    }
+    final ultima = json['ultimaSincronizacao'] as String?;
+    return DadosBanco(
+      endereco: json['endereco'] as String?,
+      token: json['token'] as String?,
+      contas: (json['contas'] as List<dynamic>).cast<Map<String, dynamic>>(),
+      escolhidas: [
+        for (final e in json['escolhidas'] as List<dynamic>)
+          ContaEscolhida.fromJson(e as Map<String, dynamic>),
+      ],
+      semCarteira:
+          (json['semCarteira'] as List<dynamic>).cast<String>().toSet(),
+      dataInicio: json['dataInicio'] as String?,
+      registro: registro,
+      cursor: cursor,
+      ultimaSincronizacao: ultima == null ? null : DateTime.parse(ultima),
+    );
+  }
+
+  final String? endereco;
+  final String? token;
+
+  /// Contas como o servidor mandou na última leitura.
+  final List<Map<String, dynamic>> contas;
+  final List<ContaEscolhida> escolhidas;
+
+  /// Ids de contas escolhidas cuja carteira não existe mais no app.
+  final Set<String> semCarteira;
+
+  /// `AAAA-MM-DD`.
+  final String? dataInicio;
+  final Registro registro;
+
+  /// `desde` da próxima leitura; nulo = completa.
+  final String? cursor;
+  final DateTime? ultimaSincronizacao;
+
+  /// `token` e `cursor` vêm como função para poderem voltar a nulo.
+  DadosBanco copyWith({
+    String? endereco,
+    String? Function()? token,
+    List<Map<String, dynamic>>? contas,
+    List<ContaEscolhida>? escolhidas,
+    Set<String>? semCarteira,
+    String? dataInicio,
+    Registro? registro,
+    String? Function()? cursor,
+    DateTime? ultimaSincronizacao,
+  }) =>
+      DadosBanco(
+        endereco: endereco ?? this.endereco,
+        token: token == null ? this.token : token(),
+        contas: contas ?? this.contas,
+        escolhidas: escolhidas ?? this.escolhidas,
+        semCarteira: semCarteira ?? this.semCarteira,
+        dataInicio: dataInicio ?? this.dataInicio,
+        registro: registro ?? this.registro,
+        cursor: cursor == null ? this.cursor : cursor(),
+        ultimaSincronizacao: ultimaSincronizacao ?? this.ultimaSincronizacao,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'endereco': endereco,
+        'token': token,
+        'contas': contas,
+        'escolhidas': [for (final e in escolhidas) e.toJson()],
+        'semCarteira': semCarteira.toList(),
+        'dataInicio': dataInicio,
+        'registro': registro.toJson(),
+        'cursor': cursor,
+        'ultimaSincronizacao': ultimaSincronizacao?.toIso8601String(),
+      };
+}
+
+/// Arquivo na pasta privada do app. Fica fora das configurações do Cashew porque elas vão para o backup e a exportação.
+class ArquivoBanco {
+  const ArquivoBanco(this._pasta);
+
+  final Future<Directory> Function() _pasta;
+
+  Future<File> get _arquivo async =>
+      File('${(await _pasta()).path}/banco.json');
+
+  Future<DadosBanco> ler() async {
+    final arquivo = await _arquivo;
+    if (!await arquivo.exists()) return const DadosBanco();
+    final texto = await arquivo.readAsString();
+    try {
+      return DadosBanco.fromJson(jsonDecode(texto) as Map<String, dynamic>);
+    } catch (_) {
+      // Ilegível: volta a "não conectado". Reconectar relê tudo e reconhece o que já está no app.
+      return const DadosBanco();
+    }
+  }
+
+  Future<void> gravar(DadosBanco dados) async {
+    final arquivo = await _arquivo;
+    await arquivo.parent.create(recursive: true);
+    // A troca de nome é atômica: um corte no meio da escrita deixa o arquivo anterior inteiro.
+    final novo = File('${arquivo.path}.novo');
+    await novo.writeAsString(jsonEncode(dados), flush: true);
+    await novo.rename(arquivo.path);
+  }
+}

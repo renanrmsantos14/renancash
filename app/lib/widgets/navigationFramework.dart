@@ -1,3 +1,4 @@
+import 'package:budget/banco/banco.dart';
 import 'package:animations/animations.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/initializeDefaultDatabase.dart';
@@ -426,6 +427,7 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
 
       await setDailyNotifications(context);
       await initializeDefaultDatabase();
+      sincronizarBanco();
       runNotificationPayLoads(context);
       runQuickActionsPayLoads(context);
       initializeLocalizedMonthNames();
