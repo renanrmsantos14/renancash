@@ -1,0 +1,4 @@
+# Arquivos do Cashew original (commit 9cfbe50, v5.4.3+416) que ficaram fora da cópia em app/.
+# Motivo: trazem a chave do Firebase do projeto do autor, que o RenanCash não usa.
+android/app/google-services.json
+web/index.html
