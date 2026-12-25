@@ -312,7 +312,7 @@ void main() {
           ));
       expect(find.textContaining('Saiu'), findsOneWidget);
       expect(
-          find.textContaining(RegExp(r'^170\S* a mais que')), findsOneWidget);
+          find.textContaining(RegExp(r'^170\b.* a mais que')), findsOneWidget);
 
       final area = tester.getRect(find.descendant(
           of: find.byType(CurvaMes), matching: find.byType(CustomPaint)));
@@ -321,7 +321,7 @@ void main() {
       await dedo.moveTo(Offset(area.left, area.center.dy));
       await tester.pump();
       expect(find.textContaining('Até dia 1 saiu'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^5\S* a mais que')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^5\b.* a mais que')), findsOneWidget);
       await dedo.up();
       await tester.pump();
       expect(find.textContaining('Até dia'), findsNothing);
