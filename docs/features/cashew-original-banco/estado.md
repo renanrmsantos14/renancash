@@ -4,8 +4,8 @@
 - Pronto quando: no celular do Renan, as compras do Inter aparecem no app com a cara do Cashew original, sem digitar e sem duplicar.
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
-- Etapa: 6 de 7 Revisar e verificar
-- Próximo passo: QA no celular do Renan por 3 dias (tarefa 6) · com você
+- Etapa: 7 de 7 Entregar e retro
+- Próximo passo: QA no celular do Renan por 3 dias (tarefa 6) com o APK da pré-release `app-teste`; depois, card do merge · com você
 - Branch e PR: claude/focused-newton-9ygfku · https://github.com/renanrmsantos14/renancash/pull/133
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
 - Go: 24/12/2026 19:18 por Renan (card)
@@ -89,4 +89,8 @@ Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e
 - Saldo da carteira começa em zero na data de início e não bate com o do banco; conferência de saldo segue como candidato a voltar.
 
 ## Retro
--
+- A regra conta ↔ carteira (apagar, juntar, mover, trocar a moeda) foi escrita caso a caso. Três revisões por leitura não acharam o que 38 sondas e 400 sequências aleatórias acharam: 11 defeitos e duas voltas no serviço.
+- A fronteira tela ↔ serviço (quem mantém a conta que a tela não manda) deu achado em três revisões seguidas: conta desconectada, conta parada sem aviso, conta parada ao salvar outra mudança. A regra mudou de lado sem um teste do contrato inteiro.
+- Correção de revisor aplicada sem teste que falhasse sem ela: duas foram desfeitas, e a de backup restaurado saiu por acertar um caso e errar outro.
+- Números e datas escritos à mão no estado e no PR (testes, regras conferidas, fuso) divergiram e pediram commits só de acerto.
+- Trava proposta no card da entrega: teste de sequências aleatórias com invariantes (nada duplica, nada some) no CI do app, em PR próprio.
