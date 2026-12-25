@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/componentes.dart' show virarDia;
 import 'package:budget/main.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ class _WatchForDayChangeState extends State<WatchForDayChange> {
   void _startTimer() {
     Future.delayed(Duration(seconds: 1), () {
       if (DateTime.now().day != _currentDate.day) {
+        virarDia(_currentDate);
         setState(() {
           _currentDate = DateTime.now();
         });

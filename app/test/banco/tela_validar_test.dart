@@ -51,7 +51,10 @@ void main() {
     expect(find.text('Mercado Exemplo'), findsOneWidget);
     expect(find.text('20/12 · Inter'), findsOneWidget);
     expect(find.text('faltam 3'), findsOneWidget);
-    expect(find.text('LOJA DESCONHECIDA'), findsNothing);
+    // As outras só em "A seguir", sem nada da carta.
+    expect(find.text('A seguir'), findsOneWidget);
+    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+    expect(find.text('19/12 · Inter'), findsNothing);
     // Na carta e marcada na grade.
     expect(find.text('Mercado'), findsNWidgets(2));
     expect(podeConfirmar(tester), isTrue);
@@ -68,7 +71,7 @@ void main() {
     await abrirValidar(tester, servico);
     await arrastar(tester, 250);
     expect(servico.chamadas.last, startsWith('validar '));
-    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+    expect(find.text('19/12 · Inter'), findsOneWidget);
   });
 
   testWidgets('arrastar para a esquerda pula sem gravar', (tester) async {
@@ -76,8 +79,19 @@ void main() {
     await abrirValidar(tester, servico);
     await arrastar(tester, -250);
     expect(servico.chamadas, ['atualizarPendentes']);
-    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+    expect(find.text('19/12 · Inter'), findsOneWidget);
     expect(find.text('faltam 3'), findsOneWidget);
+  });
+
+  testWidgets('tocar em "A seguir" traz para a vez, e confirmar volta à ordem',
+      (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+    await tocar(tester, 'PIX RECEBIDO');
+    expect(find.text('18/12 · Inter · João Exemplo'), findsOneWidget);
+    expect(find.text('faltam 3'), findsOneWidget);
+    await tocar(tester, 'Confirmar');
+    expect(find.text('20/12 · Inter'), findsOneWidget);
   });
 
   testWidgets('arrastar pouco devolve a carta', (tester) async {

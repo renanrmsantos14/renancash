@@ -45,12 +45,12 @@ class PainelMais extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(children: [
-        _linha([
+        LinhaBlocos([
           _atalho(context, nome('accountDetails'), 'wallet', EditWalletsPage()),
           _atalho(context, nome('goals'), 'piggy-bank',
               const ObjectivesListPage(backButton: true)),
         ]),
-        _linha([
+        LinhaBlocos([
           _atalho(context, nome('subscriptions'), 'subscription',
               const SubscriptionsPage()),
           _atalho(context, nome('loans'), 'loan',
@@ -109,21 +109,6 @@ class PainelMais extends StatelessWidget {
     );
   }
 
-  Widget _linha(List<Widget> blocos) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (i, b) in blocos.indexed) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(child: b),
-              ],
-            ],
-          ),
-        ),
-      );
-
   Widget _atalho(
           BuildContext context, String nome, String imagem, Widget tela) =>
       Semantics(
@@ -145,43 +130,29 @@ class PainelMais extends StatelessWidget {
 
   Widget _lista(BuildContext context, List<(String, VoidCallback)> itens) {
     final t = Tons.of(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(raioBloco),
-      child: ColoredBox(
-        color: t.sup,
-        child: Column(children: [
-          for (final (i, (nome, acao)) in itens.indexed) ...[
-            if (i > 0)
-              Divider(
-                  height: 1,
-                  thickness: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: t.fio),
-            Semantics(
-              button: true,
-              child: Tappable(
-                color: t.sup,
-                onTap: acao,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 50),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 12, 6),
-                    child: Row(children: [
-                      Expanded(child: Letra(nome, linhas: 2)),
-                      Icon(
-                          icone(Icons.chevron_right_outlined,
-                              Icons.chevron_right_rounded),
-                          size: 22,
-                          color: t.fraco),
-                    ]),
-                  ),
-                ),
+    return BlocoLista([
+      for (final (nome, acao) in itens)
+        Semantics(
+          button: true,
+          child: Tappable(
+            color: t.sup,
+            onTap: acao,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 12, 6),
+                child: Row(children: [
+                  Expanded(child: Letra(nome, linhas: 2)),
+                  Icon(
+                      icone(Icons.chevron_right_outlined,
+                          Icons.chevron_right_rounded),
+                      size: 22,
+                      color: t.fraco),
+                ]),
               ),
             ),
-          ],
-        ]),
-      ),
-    );
+          ),
+        ),
+    ]);
   }
 }

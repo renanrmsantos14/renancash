@@ -9,13 +9,11 @@ import 'package:budget/functions.dart';
 import 'package:budget/pages/addBudgetPage.dart';
 import 'package:budget/pages/budgetPage.dart';
 import 'package:budget/pages/pastBudgetsPage.dart';
-import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 class CartaoOrcamento extends StatefulWidget {
   const CartaoOrcamento(this.orcamento, {super.key});
@@ -29,24 +27,17 @@ class CartaoOrcamento extends StatefulWidget {
 class _CartaoOrcamentoState extends State<CartaoOrcamento> {
   late final Stream<List<TransactionCategory>> _categorias =
       database.watchAllCategories();
-  Stream<double>? _gasto;
-  (Budget, DateTimeRange, AllWallets)? _de;
 
   @override
   Widget build(BuildContext context) {
     final o = widget.orcamento;
-    final carteiras = Provider.of<AllWallets>(context);
     final periodo = getBudgetDate(o, DateTime.now());
-    if (_de?.$1 != o || _de?.$2 != periodo || !identical(_de?.$3, carteiras)) {
-      _de = (o, periodo, carteiras);
-      _gasto = gastoDoOrcamento(o, periodo, carteiras);
-    }
-    final limite = budgetAmountToPrimaryCurrency(carteiras, o);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: StreamBuilder<double>(
-        stream: _gasto,
-        builder: (context, lido) => Bloco(
+      child: GastoDoOrcamento(
+        o,
+        periodo,
+        builder: (context, gasto, limite) => Bloco(
           dentro: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 14),
           aoTocar: () => pushRoute(context,
               BudgetPage(budgetPk: o.budgetPk, dateForRange: DateTime.now())),
@@ -57,7 +48,7 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
               routesToPopAfterDelete: RoutesToPopAfterDelete.One,
             ),
           ),
-          child: _conteudo(context, o, periodo, limite, lido.data),
+          child: _conteudo(context, o, periodo, limite, gasto),
         ),
       ),
     );
@@ -73,9 +64,8 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
     final hoje = DateTime.now().justDay();
     final dentro =
         !hoje.isBefore(periodo.start.justDay()) && !hoje.isAfter(periodo.end);
-    final dias = periodo.end.justDay().difference(hoje).inDays + 1;
-    final total =
-        periodo.end.justDay().difference(periodo.start.justDay()).inDays + 1;
+    final dias = diasEntre(DateTime.now(), periodo.end);
+    final total = diasEntre(periodo.start, periodo.end);
     final valor = mostrarGasto ? gasto : resta.abs();
     final de = dinheiro(context, limite);
     final legenda = mostrarGasto
@@ -127,8 +117,10 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
         ),
         const SizedBox(height: 4),
         Pontas(
-          '${limite == 0 ? 0 : (gasto / limite * 100).round()}% usado',
-          dentro && resta > 0
+          lido == null || limite == 0
+              ? ' '
+              : '${(gasto / limite * 100).round()}% usado',
+          lido != null && dentro && resta > 0
               ? '${dinheiro(context, resta / dias)} por dia'
               : null,
         ),

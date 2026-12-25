@@ -32,6 +32,7 @@ import 'package:budget/pages/subscriptionsPage.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/importDB.dart';
 import 'package:budget/widgets/navigationFramework.dart';
+import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/notificationsSettings.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
@@ -92,7 +93,7 @@ class MoreActionsPageState extends State<MoreActionsPage> {
   @override
   Widget build(BuildContext context) {
     return OrientationBuilder(builder: (context, _) {
-      if (getIsFullScreen(context) == false)
+      if (enableDoubleColumn(context) == false)
         return PageFramework(
           key: pageState,
           title: "",

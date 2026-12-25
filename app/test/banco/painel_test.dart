@@ -55,6 +55,7 @@ Budget orcamento(
   String pk, {
   double valor = 1000,
   List<String>? categorias,
+  List<String>? menos,
   bool renda = false,
   BudgetReoccurence repete = BudgetReoccurence.monthly,
 }) =>
@@ -65,6 +66,7 @@ Budget orcamento(
       startDate: DateTime(2026, 1, 1),
       endDate: DateTime(2026, 1, 31),
       categoryFks: categorias,
+      categoryFksExclude: menos,
       budgetTransactionFilters: const [
         BudgetTransactionFilters.defaultBudgetTransactionFilters
       ],
@@ -172,11 +174,19 @@ void main() {
       expect(resumo.ondeFoi.single.$1.name, 'Mercado');
     });
 
+    test('dias contam o primeiro e o último, a qualquer hora', () {
+      final fim = DateTime(2026, 12, 31);
+      expect(diasEntre(DateTime(2026, 12, 25, 23, 50), fim), 7);
+      expect(diasEntre(DateTime(2026, 12, 31, 8), fim), 1);
+      expect(diasEntre(DateTime(2026, 12), fim), 31);
+    });
+
     test('orçamento do mês: só o mensal de gasto sem recorte', () {
       final certo = orcamento('certo');
       expect(
           orcamentoDoMes([
             orcamento('categoria', categorias: ['mercado']),
+            orcamento('menos', menos: ['almoco']),
             orcamento('renda', renda: true),
             orcamento('semanal', repete: BudgetReoccurence.weekly),
             certo,
@@ -224,6 +234,18 @@ void main() {
       expect(prefs['showSpendingGraph'], true);
       expect(prefs['showNetWorth'], true);
     });
+  });
+
+  test('virada do mês: só acompanha quem estava no mês atual', () {
+    final ultimoDia = DateTime(hoje.year, hoje.month, 0);
+    mesDoPainel.value = mesPassado;
+    virarDia(ultimoDia);
+    expect(mesDoPainel.value, esteMes);
+
+    final antigo = DateTime(hoje.year, hoje.month - 3);
+    mesDoPainel.value = antigo;
+    virarDia(ultimoDia);
+    expect(mesDoPainel.value, antigo);
   });
 
   group('Início', () {

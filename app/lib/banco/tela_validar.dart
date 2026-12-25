@@ -48,6 +48,9 @@ class EntradaValidar extends StatelessWidget {
   }
 }
 
+/// Quantas da fila aparecem em "A seguir".
+const _quantasASeguir = 3;
+
 class TelaValidar extends StatefulWidget {
   const TelaValidar({super.key, this.servico});
 
@@ -64,6 +67,9 @@ class _TelaValidarState extends State<TelaValidar> {
   /// Sugestões de dívida recusadas e transações puladas nesta visita.
   final _semDivida = <String>{};
   final _puladas = <String>{};
+
+  /// Tocada em "A seguir": passa na frente das outras.
+  String? _daVez;
 
   GlobalKey<CartaArrastavelState> _carta = GlobalKey();
   String? _naCarta;
@@ -140,8 +146,14 @@ class _TelaValidarState extends State<TelaValidar> {
         if (pendentes.every((p) => _puladas.contains(p.chave))) {
           _puladas.clear();
         }
-        final atual =
-            pendentes.where((p) => !_puladas.contains(p.chave)).firstOrNull;
+        final naFila =
+            pendentes.where((p) => !_puladas.contains(p.chave)).toList();
+        final atual = naFila.where((p) => p.chave == _daVez).firstOrNull ??
+            naFila.firstOrNull;
+        final aSeguir = [
+          ...naFila.where((p) => p != atual),
+          ...pendentes.where((p) => _puladas.contains(p.chave)),
+        ];
         if (atual?.chave != _naCarta) {
           _naCarta = atual?.chave;
           _carta = GlobalKey();
@@ -160,12 +172,13 @@ class _TelaValidarState extends State<TelaValidar> {
                     Expanded(
                       child: SingleChildScrollView(
                         clipBehavior: Clip.none,
-                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
+                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
                         child: Column(children: [
                           _baralho(atual, pendentes.length),
                           _dicas(pendentes.length),
                           if (atual.divida != null) _divida(atual),
                           _categorias(atual),
+                          if (aSeguir.isNotEmpty) _aSeguir(aSeguir),
                         ]),
                       ),
                     ),
@@ -431,6 +444,52 @@ class _TelaValidarState extends State<TelaValidar> {
           ),
         ),
     ]);
+  }
+
+  /// As próximas da fila; tocar numa traz para a vez.
+  Widget _aSeguir(List<Pendente> proximas) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Letra('A seguir', fraca: true),
+            const SizedBox(height: 8),
+            BlocoLista([
+              for (final p in proximas.take(_quantasASeguir)) _proxima(p),
+            ]),
+          ],
+        ),
+      );
+
+  Widget _proxima(Pendente p) {
+    final cores = Tons.of(context);
+    final t = p.transacao;
+    final valor = dinheiro(context, t.amount.abs());
+    return Semantics(
+      button: true,
+      child: Tappable(
+        key: ValueKey('seguir-${p.chave}'),
+        color: cores.sup,
+        onTap: () => setState(() {
+          _puladas.remove(p.chave);
+          _daVez = p.chave;
+        }),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(children: [
+              IconeCategoria(_categoriaDe(p), tamanho: 20),
+              const SizedBox(width: 12),
+              Expanded(child: Letra(t.name)),
+              const SizedBox(width: 12),
+              Letra(t.amount > 0 ? '+$valor' : valor,
+                  forte: true, cor: t.amount > 0 ? cores.receita : null),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _bloco(String texto, Widget desenho,

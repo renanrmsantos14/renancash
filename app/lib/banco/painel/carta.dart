@@ -118,7 +118,7 @@ class CartaArrastavelState extends State<CartaArrastavel>
           child: Transform.rotate(
             angle: _onde.dx / largura * 0.14,
             child: Stack(children: [
-              widget.child,
+              RepaintBoundary(child: widget.child),
               if (_onde.dx != 0)
                 PositionedDirectional(
                   top: 22,

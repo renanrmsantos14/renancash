@@ -33,6 +33,14 @@ void escolherMes(DateTime mes) {
   mesDoPainel.value = mes.firstDayOfMonth();
 }
 
+/// O app ficou aberto de um dia para o outro: quem via o mês que era o atual
+/// passa para o novo; quem escolheu outro mês fica nele.
+void virarDia(DateTime ontem) {
+  if (mesDoPainel.value == ontem.firstDayOfMonth() && !ehMesAtual(ontem)) {
+    escolherMes(DateTime.now());
+  }
+}
+
 bool ehMesAtual(DateTime mes) =>
     mes.firstDayOfMonth() == DateTime.now().firstDayOfMonth();
 
@@ -94,13 +102,12 @@ class Rotulo extends StatelessWidget {
       {super.key,
       this.tamanho = 15,
       this.forte = false,
-      this.fraca = false,
       this.cor,
       this.centro = false});
 
   final String texto;
   final double tamanho;
-  final bool forte, fraca, centro;
+  final bool forte, centro;
   final Color? cor;
 
   @override
@@ -109,7 +116,6 @@ class Rotulo extends StatelessWidget {
     final letra = Letra(texto,
         tamanho: tamanho,
         forte: forte,
-        fraca: fraca,
         cor: cor,
         linhas: sozinha ? 1 : 2,
         alinhar: centro ? TextAlign.center : null);
@@ -172,6 +178,61 @@ class Bloco extends StatelessWidget {
       );
 }
 
+/// Blocos lado a lado, da mesma altura.
+class LinhaBlocos extends StatelessWidget {
+  const LinhaBlocos(this.blocos, {super.key});
+
+  final List<Widget> blocos;
+
+  @override
+  Widget build(BuildContext context) => blocos.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, b) in blocos.indexed) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(child: b),
+                ],
+              ],
+            ),
+          ),
+        );
+}
+
+/// Cartão de linhas, separadas por um fio.
+class BlocoLista extends StatelessWidget {
+  const BlocoLista(this.linhas, {super.key});
+
+  final List<Widget> linhas;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tons.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(raioBloco),
+      child: ColoredBox(
+        color: t.sup,
+        child: Column(children: [
+          for (final (i, linha) in linhas.indexed) ...[
+            if (i > 0)
+              Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: t.fio),
+            linha,
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
 /// Barra de progresso com a marca de hoje opcional.
 class Trilho extends StatelessWidget {
   const Trilho(this.parte, {super.key, this.hoje, this.passou = false});
@@ -204,7 +265,7 @@ class Trilho extends StatelessWidget {
                 height: 8,
                 width: limites.maxWidth * v,
                 decoration: BoxDecoration(
-                  color: passou ? Tons.alerta : t.acento,
+                  color: passou ? t.marca : t.acento,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -217,7 +278,7 @@ class Trilho extends StatelessWidget {
                 child: Container(
                   width: 2,
                   height: 18,
-                  color: passou ? t.texto : Tons.alerta,
+                  color: passou ? t.texto : t.marca,
                 ),
               ),
           ],

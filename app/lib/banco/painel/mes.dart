@@ -8,7 +8,8 @@ import 'package:budget/pages/budgetPage.dart' show determineBudgetPolarity;
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
-import 'package:flutter/material.dart' show DateTimeRange;
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 class ResumoMes {
   ResumoMes(List<TransactionWithCategory> lista, AllWallets carteiras) {
@@ -28,9 +29,8 @@ class ResumoMes {
       } else {
         saiu -= valor;
         saiuNoDia[dia] = (saiuNoDia[dia] ?? 0) - valor;
-        categorias[t.categoryFk] = item.category;
-        _porCategoria[t.categoryFk] =
-            (_porCategoria[t.categoryFk] ?? 0) - valor;
+        final (_, antes) = _porCategoria[t.categoryFk] ?? (null, 0.0);
+        _porCategoria[t.categoryFk] = (item.category, antes - valor);
       }
     }
   }
@@ -39,13 +39,12 @@ class ResumoMes {
   double saiu = 0;
   final entrouNoDia = <DateTime, double>{};
   final saiuNoDia = <DateTime, double>{};
-  final categorias = <String, TransactionCategory>{};
-  final _porCategoria = <String, double>{};
+  final _porCategoria = <String, (TransactionCategory, double)>{};
 
   /// Do maior gasto para o menor.
   late final List<(TransactionCategory, double)> ondeFoi = [
-    for (final e in _porCategoria.entries)
-      if (e.value > 0) (categorias[e.key]!, e.value),
+    for (final c in _porCategoria.values)
+      if (c.$2 > 0) c,
   ]..sort((a, b) => b.$2.compareTo(a.$2));
 }
 
@@ -88,6 +87,59 @@ Stream<double> gastoDoOrcamento(
             lista.fold<double>(0, (soma, c) => soma + c.total) *
             determineBudgetPolarity(o));
 
+/// Dias de [inicio] a [fim], contando os dois.
+int diasEntre(DateTime inicio, DateTime fim) =>
+    DateTime.utc(fim.year, fim.month, fim.day)
+        .difference(DateTime.utc(inicio.year, inicio.month, inicio.day))
+        .inDays +
+    1;
+
+/// Lê o gasto do orçamento uma vez por período; [builder] recebe nulo até a
+/// primeira leitura, e o limite na moeda principal.
+class GastoDoOrcamento extends StatefulWidget {
+  const GastoDoOrcamento(this.orcamento, this.periodo,
+      {super.key, required this.builder});
+
+  final Budget orcamento;
+  final DateTimeRange periodo;
+  final Widget Function(BuildContext context, double? gasto, double limite)
+      builder;
+
+  @override
+  State<GastoDoOrcamento> createState() => _GastoDoOrcamentoState();
+}
+
+class _GastoDoOrcamentoState extends State<GastoDoOrcamento> {
+  late Stream<double> _gasto;
+  late AllWallets _carteiras;
+
+  void _ler() =>
+      _gasto = gastoDoOrcamento(widget.orcamento, widget.periodo, _carteiras);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _carteiras = Provider.of<AllWallets>(context);
+    _ler();
+  }
+
+  @override
+  void didUpdateWidget(GastoDoOrcamento antes) {
+    super.didUpdateWidget(antes);
+    if (antes.orcamento != widget.orcamento ||
+        antes.periodo != widget.periodo) {
+      _ler();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<double>(
+        stream: _gasto,
+        builder: (context, lido) => widget.builder(context, lido.data,
+            budgetAmountToPrimaryCurrency(_carteiras, widget.orcamento)),
+      );
+}
+
 /// O orçamento do mês inteiro: mensal, de gasto e sem recorte de categoria.
 Budget? orcamentoDoMes(List<Budget> orcamentos) {
   for (final o in orcamentos) {
@@ -96,6 +148,7 @@ Budget? orcamentoDoMes(List<Budget> orcamentos) {
         !o.addedTransactionsOnly &&
         o.sharedKey == null &&
         (o.categoryFks ?? const []).isEmpty &&
+        (o.categoryFksExclude ?? const []).isEmpty &&
         o.reoccurrence == BudgetReoccurence.monthly &&
         o.periodLength == 1 &&
         o.amount > 0) return o;

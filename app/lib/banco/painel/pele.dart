@@ -10,6 +10,9 @@ const raioBloco = 20.0;
 const raioBotao = 16.0;
 const alturaBarra = 60.0;
 const folgaBarra = 12.0;
+
+/// Título das telas internas, em tela estreita.
+const alturaCabecalho = 104.0;
 const _corNeutra = Color(0xFF8A8A8A);
 
 class Tons {
@@ -25,10 +28,14 @@ class Tons {
     required this.sobreAcento,
     required this.receita,
     required this.vidro,
+    required this.marca,
   });
 
   final Color fundo, sup, sup2, trilho, fio, texto, fraco;
   final Color acento, sobreAcento, receita, vidro;
+
+  /// Marca de hoje e barra estourada.
+  final Color marca;
   static const alerta = Color(0xFFFFB35C);
   static const sobreAlerta = Color(0xFF1C1204);
 
@@ -44,6 +51,7 @@ class Tons {
     sobreAcento: Color(0xFF141414),
     receita: Color(0xFF5FD39A),
     vidro: Color(0xB3363636),
+    marca: alerta,
   );
   static const claro = Tons(
     fundo: Color(0xFFF4F4F4),
@@ -57,6 +65,7 @@ class Tons {
     sobreAcento: Color(0xFFFFFFFF),
     receita: Color(0xFF1B7F4B),
     vidro: Color(0xD9FFFFFF),
+    marca: Color(0xFFC46A00),
   );
 
   /// Neutros fixos; a cor escolhida pelo usuário pinta só o destaque e, com
@@ -87,6 +96,7 @@ class Tons {
     Color? sup2,
     Color? acento,
     Color? sobreAcento,
+    Color? fraco,
   }) =>
       Tons(
         fundo: fundo ?? this.fundo,
@@ -95,11 +105,12 @@ class Tons {
         trilho: trilho,
         fio: fio,
         texto: texto,
-        fraco: fraco,
+        fraco: fraco ?? this.fraco,
         acento: acento ?? this.acento,
         sobreAcento: sobreAcento ?? this.sobreAcento,
         receita: receita,
         vidro: vidro,
+        marca: marca,
       );
 
   static Tons of(BuildContext context) {
@@ -112,6 +123,7 @@ class Tons {
       sup2: esquema.secondaryContainer,
       acento: esquema.primary,
       sobreAcento: esquema.onPrimary,
+      fraco: getColor(context, 'textLight'),
     );
   }
 }

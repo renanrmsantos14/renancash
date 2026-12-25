@@ -16,7 +16,6 @@ import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/pages/walletDetailsPage.dart';
-import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -100,13 +99,13 @@ class _PainelInicioState extends State<PainelInicio> {
               const SizedBox(height: 10),
               ValueListenableBuilder<List<Pendente>>(
                 valueListenable: servico.pendentes,
-                builder: (context, pendentes, _) => _linha([
+                builder: (context, pendentes, _) => LinhaBlocos([
                   if (pendentes.isNotEmpty)
                     _BlocoValidar(pendentes.length, servico),
                   if (ehMesAtual(_mes)) _hoje(context, resumo),
                 ]),
               ),
-              _linha([
+              LinhaBlocos([
                 _valor(context, 'Entrou', resumo.entrou, ExpenseIncome.income,
                     cor: resumo.entrou > 0 ? Tons.of(context).receita : null),
                 _valor(context, 'Saiu', resumo.saiu, ExpenseIncome.expense),
@@ -118,23 +117,6 @@ class _PainelInicioState extends State<PainelInicio> {
       ),
     );
   }
-
-  Widget _linha(List<Widget> blocos) => blocos.isEmpty
-      ? const SizedBox.shrink()
-      : Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, b) in blocos.indexed) ...[
-                  if (i > 0) const SizedBox(width: 10),
-                  Expanded(child: b),
-                ],
-              ],
-            ),
-          ),
-        );
 
   Widget _hoje(BuildContext context, ResumoMes resumo) {
     final hoje = DateTime.now().justDay();
@@ -211,40 +193,26 @@ class _BlocoSaldo extends StatelessWidget {
   }
 }
 
-class _BlocoLivre extends StatefulWidget {
+class _BlocoLivre extends StatelessWidget {
   const _BlocoLivre(this.orcamento, this.mes);
 
   final Budget orcamento;
   final DateTime mes;
 
   @override
-  State<_BlocoLivre> createState() => _BlocoLivreState();
-}
-
-class _BlocoLivreState extends State<_BlocoLivre> {
-  Stream<double>? _gasto;
-  (Budget, DateTimeRange, AllWallets)? _de;
-
-  @override
   Widget build(BuildContext context) {
-    final o = widget.orcamento;
-    final carteiras = Provider.of<AllWallets>(context);
-    final atual = ehMesAtual(widget.mes);
+    final o = orcamento;
+    final atual = ehMesAtual(mes);
     // Mês fechado: o período do orçamento que começa dentro dele.
-    final data = atual ? DateTime.now() : periodoDoMes(widget.mes).end;
+    final data = atual ? DateTime.now() : periodoDoMes(mes).end;
     final periodo = getBudgetDate(o, data);
-    if (_de?.$1 != o || _de?.$2 != periodo || !identical(_de?.$3, carteiras)) {
-      _de = (o, periodo, carteiras);
-      _gasto = gastoDoOrcamento(o, periodo, carteiras);
-    }
-    final limite = budgetAmountToPrimaryCurrency(carteiras, o);
-    return StreamBuilder<double>(
-      stream: _gasto,
-      builder: (context, lido) {
-        final gasto = lido.data ?? 0;
+    return GastoDoOrcamento(
+      o,
+      periodo,
+      builder: (context, lido, limite) {
+        final gasto = lido ?? 0;
         final livre = limite - gasto;
-        final dias =
-            periodo.end.difference(DateTime.now().justDay()).inDays + 1;
+        final dias = diasEntre(DateTime.now(), periodo.end);
         return Bloco(
           aoTocar: () => pushRoute(
               context, BudgetPage(budgetPk: o.budgetPk, dateForRange: data)),
@@ -257,15 +225,17 @@ class _BlocoLivreState extends State<_BlocoLivre> {
                         ? 'Livre no mês'
                         : 'Sobrou no mês',
                 fraca: true),
-            Numero(lido.hasData
+            Numero(lido != null
                 ? dinheiro(context, livre.abs(), simbolo: true)
                 : ' '),
             const SizedBox(height: 8),
             Trilho(gasto / limite, passou: livre < 0),
             const SizedBox(height: 4),
             Pontas(
-              '${(gasto / limite * 100).round()}% de ${dinheiro(context, limite)}',
-              atual && livre > 0 && dias > 0
+              lido != null
+                  ? '${(gasto / limite * 100).round()}% de ${dinheiro(context, limite)}'
+                  : ' ',
+              lido != null && atual && livre > 0 && dias > 0
                   ? '${dinheiro(context, livre / dias)} por dia'
                   : null,
             ),

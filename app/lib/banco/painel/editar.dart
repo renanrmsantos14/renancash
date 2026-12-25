@@ -188,39 +188,7 @@ class _FitaCategoriasState extends State<FitaCategorias> {
       );
 }
 
-/// Campos em lista: nome à esquerda, valor à direita.
-class BlocoCampos extends StatelessWidget {
-  const BlocoCampos(this.campos, {super.key});
-
-  final List<Widget> campos;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Tons.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(raioBloco),
-        child: ColoredBox(
-          color: t.sup,
-          child: Column(children: [
-            for (final (i, campo) in campos.indexed) ...[
-              if (i > 0)
-                Divider(
-                    height: 1,
-                    thickness: 1,
-                    indent: 16,
-                    endIndent: 16,
-                    color: t.fio),
-              campo,
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
+/// Nome à esquerda, valor à direita; vai dentro de um [BlocoLista].
 class Campo extends StatelessWidget {
   const Campo(this.nome, this.valor,
       {super.key, required this.aoTocar, this.aoSegurar, this.depois});

@@ -243,9 +243,20 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   children: [
                     PreviewDemoWarning(),
                     if (enableDoubleColumn(context) != true) ...[
-                      const TopoInicio(),
+                      TopoInicio(),
+                      if (showWelcomeBanner)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: 7),
+                          child: HomePageWelcomeBannerSmall(
+                            showUsername: showUsername,
+                            showGreeting: showGreeting,
+                            username: appStateSettings["username"] ?? "",
+                          ),
+                        ),
                       KeepAliveClientMixin(child: HomePageRatingBox()),
-                      const PainelInicio(),
+                      // Sem const: a virada do dia refaz o "Hoje" pelo refreshState
+                      KeepAliveClientMixin(child: PainelInicio()),
                       for (String sectionKey
                           in appStateSettings["homePageOrder"])
                         homePageSections[sectionKey] ?? SizedBox.shrink(),

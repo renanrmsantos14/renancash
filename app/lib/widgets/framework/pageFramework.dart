@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/pele.dart' show alturaCabecalho;
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
@@ -1302,7 +1303,9 @@ double getExpandedHeaderHeight(
     BuildContext context, double? expandedHeightPassed,
     {bool? isHomePageSpace}) {
   if (expandedHeightPassed != null) return expandedHeightPassed;
-  if (isHomePageSpace != true && getPlatform() != PlatformOS.isIOS) return 104;
+  if (isHomePageSpace != true &&
+      getPlatform() != PlatformOS.isIOS &&
+      enableDoubleColumn(context) == false) return alturaCabecalho;
   double height = MediaQuery.sizeOf(context).height;
 
   double minHeaderHeight = getPlatform() == PlatformOS.isIOS

@@ -64,7 +64,7 @@ class BarraPainel extends StatelessWidget {
               child: economia
                   ? pilula
                   : BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                       child: pilula,
                     ),
             ),
