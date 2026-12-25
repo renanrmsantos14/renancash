@@ -207,6 +207,34 @@ void main() {
       expect(outro.locais.keys, ['mb:a']);
     });
 
+    test('C8: cópia parada da conta antiga não desfaz o que a nova mandou', () {
+      // A ordem da resposta (data, id) não pode decidir: a cópia velha vem antes ou depois da nova.
+      for (final velha in ['a', 'z']) {
+        final c1 = conta('c1', removida: 1);
+        final antiga = tx(velha, 'c1', '2026-12-10', 'COMPRA', -9);
+        final mudada = tx('m', 'c2', '2026-12-10', 'Compra Padaria', -9);
+        final app = AppFalso([inter])
+          ..sincronizar([inter], [antiga])
+          ..sincronizar([c1, conta('c2')],
+              [antiga, tx('m', 'c2', '2026-12-10', 'COMPRA', -9)])
+          ..sincronizar([c1, conta('c2')], [mudada], completa: false)
+          ..sincronizar([c1, conta('c2')], [mudada, antiga])
+          ..sincronizar([c1, conta('c2')], [antiga], completa: false);
+
+        final plano = app.sincronizar(
+          [c1, conta('c2', removida: 1), conta('c3')],
+          [tx('n', 'c3', '2026-12-10', 'Compra Padaria', -9)],
+          completa: false,
+        );
+        expect(plano.inserir, isEmpty);
+        app.sincronizar(
+          [c1, conta('c2', removida: 1), conta('c3')],
+          [tx('n', 'c3', '2026-12-10', 'Compra Padaria', -9), mudada, antiga],
+        );
+        expect(app.locais.keys, ['mb:$velha']);
+      }
+    });
+
     test('C8: banco troca o id de uma transação → continua uma', () {
       for (final completa in [true, false]) {
         final app = AppFalso([inter]);
@@ -241,7 +269,8 @@ void main() {
           ..sincronizar([inter], [y], completa: false)
           ..sincronizar([inter], [], removidas: ['x'], completa: false)
           ..sincronizar([inter], [y]);
-        expect(depois.locais.keys, [editada ? 'mb:x' : 'mb:y']);
+        // Editada nunca sai, e a que continua no banco também não: ficam as duas à vista.
+        expect(depois.locais.keys, editada ? ['mb:x', 'mb:y'] : ['mb:y']);
       }
     });
   });
@@ -305,19 +334,49 @@ void main() {
           [for (final l in plano.inserir.take(2)) l.centavos], [-90000, 90000]);
     });
 
-    test('C10: texto da descrição e imposto não viram ajuste de saldo', () {
-      final app = AppFalso([inter]);
+    test('C10: fatura sem categoria do banco → ajuste de saldo, pelo texto',
+        () {
+      final app = AppFalso([inter, cc]);
       final plano = app.sincronizar([
-        inter
+        inter,
+        cc
       ], [
-        tx('t1', 'c1', '2026-12-10', 'PAGAMENTO DE FATURA CDB RESGATE', -9),
+        tx('t1', 'c1', '2026-12-10', 'PAGAMENTO DE FATURA', -1500),
+        tx('t2', 'c1', '2026-12-10', 'Pgto. Fatura Cartão', -1500),
+        tx('t3', 'k1', '2026-12-10', 'PAGAMENTO ON LINE', -1500),
+        tx('t4', 'k1', '2026-12-10', 'Pagto recebido', -1500),
+      ]);
+      expect(
+        [for (final l in plano.inserir) (l.centavos, l.categoria)],
+        [
+          (-150000, categoriaAjuste),
+          (-150000, categoriaAjuste),
+          (150000, categoriaAjuste),
+          (150000, categoriaAjuste),
+        ],
+      );
+    });
+
+    test('C10: o resto do texto, imposto e estorno não viram ajuste de saldo',
+        () {
+      final app = AppFalso([inter, cc]);
+      final plano = app.sincronizar([
+        inter,
+        cc
+      ], [
+        tx('t1', 'c1', '2026-12-10', 'APLICACAO CDB RESGATE POUPANCA', -9),
         tx('t2', 'c1', '2026-12-10', 'IR', -9,
             category: 'Taxes on investments'),
         tx('t3', 'c1', '2026-12-10', 'PIX', -9,
             category: 'Transfer - PIX', entreMinhas: 0),
+        tx('t4', 'c1', '2026-12-10', 'PAGAMENTO ON LINE', -9),
+        tx('t5', 'k1', '2026-12-10', 'ESTORNO LOJA', -9),
+        tx('t6', 'k1', '2026-12-10', 'PAGAMENTO*LOJA', 9),
+        tx('t7', 'k1', '2026-12-10', 'PAGAMENTOS SA', -9),
       ]);
       expect({for (final l in plano.inserir) l.categoria},
           {categoriaAClassificar});
+      expect(plano.inserir, hasLength(7));
     });
   });
 
@@ -362,6 +421,16 @@ void main() {
       const titulos = [TituloAssociado('Pão de Açúcar', 'mercado')];
       expect(categoria('COMPRA PAO DE  ACUCAR 123', titulos), 'mercado');
       expect(categoria('compra PÃO DE AÇÚCAR', titulos), 'mercado');
+    });
+
+    test('C12: título aprendido numa parcela vale para as outras', () {
+      const titulos = [TituloAssociado('LOJA SOL 2/5', 'casa')];
+      expect(categoria('LOJA SOL 3/5', titulos), 'casa');
+      expect(categoria('LOJA SOL', titulos), 'casa');
+      expect(categoria('LOJA LUA 3/5', titulos), 'mb:classificar');
+      // Só o final: um título que é só o número continua como está.
+      expect(categoria('LOJA SOL 3/5', const [TituloAssociado('2/5', 'x')]),
+          'mb:classificar');
     });
 
     test('C12: dois títulos casando → o mais longo, em qualquer ordem', () {
@@ -427,6 +496,21 @@ void main() {
         expect(
             app.sincronizar([inter], [], removidas: ['t1']).remover, isEmpty);
         expect(app.locais, hasLength(1));
+      }
+    });
+
+    test('descrição com espaço nas pontas continua intocada', () {
+      // No segundo, o corte em 250 termina num espaço, que o Cashew também apara.
+      for (final (descricao, nome) in [
+        ('  LOJA  ', 'LOJA'),
+        ('${'A' * 249} B', 'A' * 249),
+      ]) {
+        final app = AppFalso([inter])
+          ..sincronizar(
+              [inter], [tx('t1', 'c1', '2026-12-10', descricao, -30)]);
+        expect(app.locais['mb:t1']!.nome, nome);
+        expect(
+            app.sincronizar([inter], [], removidas: ['t1']).remover, ['mb:t1']);
       }
     });
 
@@ -531,6 +615,45 @@ void main() {
       final plano = app.sincronizar([conta('c2')], []);
       expect(plano.contasNovas.single.id, 'c2');
       expect([for (final c in plano.contas) c.id], ['c1', 'c9']);
+    });
+
+    test('conta anterior que voltou a ficar ativa reassume a carteira', () {
+      final t = tx('t', 'c1', '2026-12-10', 'LOJA', -30);
+      final app = AppFalso([inter])
+        ..sincronizar([inter], [])
+        ..sincronizar([conta('c1', removida: 1), conta('c2')], []);
+      expect(app.contas.single.idsAnteriores, ['c1']);
+
+      final plano = app.sincronizar([inter, conta('c2', removida: 1)], [t]);
+      expect(plano.contas.single.id, 'c1');
+      expect(plano.contas.single.idsAnteriores, ['c2']);
+      expect([for (final l in plano.inserir) (l.chave, l.carteira)],
+          [('mb:t', 'mb:c1')]);
+
+      // Com a sucessora ainda ativa, a antiga aparece para o usuário escolher em vez de sumir.
+      final outro = AppFalso([inter])
+        ..sincronizar([inter], [])
+        ..sincronizar([conta('c1', removida: 1), conta('c2')], []);
+      final novas = outro.sincronizar([inter, conta('c2')], [t]);
+      expect(novas.contasNovas.single.id, 'c1');
+      expect(novas.inserir, isEmpty);
+      outro.escolher(inter);
+      expect(outro.sincronizar([inter, conta('c2')], [t]).inserir.single.chave,
+          'mb:t');
+    });
+
+    test('sem o nome do banco, a de mesmo nome assume a carteira', () {
+      Map<String, dynamic> semBanco(String id, {int removida = 0}) =>
+          {...conta(id, removida: removida), 'bank': null};
+      final t1 = tx('t1', 'c1', '2026-12-10', 'LOJA', -30);
+      final app = AppFalso([semBanco('c1')])
+        ..sincronizar([semBanco('c1')], [t1]);
+      final plano = app.sincronizar(
+        [semBanco('c1', removida: 1), semBanco('c2')],
+        [t1, tx('n1', 'c2', '2026-12-10', 'LOJA', -30)],
+      );
+      expect(plano.contas.single.id, 'c2');
+      expect(plano.inserir, isEmpty);
     });
 
     test('conta sem nome nem banco: não assume', () {
@@ -641,6 +764,16 @@ void main() {
       app.sincronizar([inter], []);
       expect(app.sincronizar([inter], [x]).inserir, isEmpty);
       expect(app.locais['mb:x']!.nome, 'Presente');
+    });
+
+    test('id que sumiu e voltou conta como presente: outra igual entra', () {
+      final x = tx('x', 'c1', '2026-12-10', 'LOJA', -30);
+      final app = AppFalso([inter])..sincronizar([inter], [x]);
+      app.perderRegistro();
+      app.sincronizar([inter], []);
+      app.sincronizar([inter], [x]);
+      app.sincronizar([inter], [x, tx('y', 'c1', '2026-12-10', 'LOJA', -30)]);
+      expect(app.locais.keys, ['mb:x', 'mb:y']);
     });
 
     test('numa leitura parcial não faz nada e pede a completa', () {

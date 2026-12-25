@@ -83,13 +83,16 @@ PlanoImportacao planejarImportacao({
 
   final escolhidaPorConta = {
     for (final e in resolvidas.escolhidas)
-      for (final id in e.ids) id: e,
+      for (final id in e.idsAnteriores) id: e,
+    // Por último: o id atual de uma escolha vale mais que o mesmo id guardado como anterior de outra.
+    for (final e in resolvidas.escolhidas) e.id: e,
   };
   final tipoPorConta = {
     for (final MapEntry(:key, :value) in escolhidaPorConta.entries)
       key: value.type,
     for (final c in resposta.contas) c.id: c.type,
   };
+  bool ehCartao(String contaId) => tipoPorConta[contaId] == 'CREDIT';
   String carteiraDe(String contaId) =>
       escolhidaPorConta[contaId]?.carteira ?? carteiraDaConta(contaId);
   Conteudo conteudoDe(TransacaoBanco t) {
@@ -97,7 +100,7 @@ PlanoImportacao planejarImportacao({
     return Conteudo(
       data: t.data,
       // No servidor o cartão é invertido: compra positiva, estorno e pagamento negativos.
-      centavos: tipoPorConta[t.contaId] == 'CREDIT' ? -centavos : centavos,
+      centavos: ehCartao(t.contaId) ? -centavos : centavos,
       descricao: t.descricao,
     );
   }
@@ -144,11 +147,22 @@ PlanoImportacao planejarImportacao({
   final aceitas = <TransacaoBanco>[];
   for (final t in transacoes.values) {
     final item = memoria.porId(t.id);
-    if (item != null) {
-      item.atual = conteudoDe(t);
-    } else if (t.efetivada && contasAtivas.contains(t.contaId)) {
-      aceitas.add(t);
+    if (item == null) {
+      if (t.efetivada && contasAtivas.contains(t.contaId)) aceitas.add(t);
+      continue;
     }
+    final posicao = item.vinculos.indexWhere((v) => v.id == t.id);
+    if (posicao < 0) {
+      // Achada só pela chave (registro reconstruído sem o id): o id voltou ao banco e passa a contar como presente.
+      item.vinculos = [...item.vinculos, _vinculoDe(t)];
+    } else if (!contasAtivas.contains(t.contaId) &&
+        item.vinculos
+            .skip(posicao + 1)
+            .any((v) => v.noBanco || contasAtivas.contains(v.conta))) {
+      // Cópia de conexão anterior: fica parada no servidor e não vale mais que a que veio por um vínculo posterior.
+      continue;
+    }
+    item.atual = conteudoDe(t);
   }
   aceitas.sort((a, b) {
     final porData = a.data.compareTo(b.data);
@@ -180,7 +194,8 @@ PlanoImportacao planejarImportacao({
     final carteira = carteiraDe(t.contaId);
     final conteudo = conteudoDe(t);
     if (novas.casar(t, carteira, conteudo)) continue;
-    final categoria = categoriaPara(t, titulosProntos);
+    final categoria =
+        categoriaPara(t, titulosProntos, cartao: ehCartao(t.contaId));
     final item = _Item(
       chave: chaveDaTransacao(t.id),
       carteira: carteira,
@@ -201,41 +216,19 @@ PlanoImportacao planejarImportacao({
     ));
   }
 
-  bool viva(_Item i) =>
-      i.vinculos.any((v) => v.noBanco && contasAtivas.contains(v.conta));
-  bool intocada(_Item i) {
-    final local = locaisPorChave[i.chave];
-    return local != null && _intocada(i, local);
-  }
-
+  // Só sai o que o banco apagou e o usuário não tocou. Nunca uma transação que continua no banco.
   final remover = <String>[];
   for (final item in memoria.itens.toList()) {
+    final local = locaisPorChave[item.chave];
     final apagada = item.vinculos
         .any((v) => removidas.contains(v.id) && contasAtivas.contains(v.conta));
-    if (!locaisPorChave.containsKey(item.chave) || !apagada || viva(item)) {
-      continue;
-    }
+    final viva =
+        item.vinculos.any((v) => v.noBanco && contasAtivas.contains(v.conta));
+    if (local == null || !apagada || viva || !_intocada(item, local)) continue;
     // Antes da data de início a substituta não entra: melhor uma sobra à vista que uma transação sumida.
     if (item.atual.data.compareTo(dataInicio) < 0) continue;
-    if (intocada(item)) {
-      remover.add(item.chave);
-      memoria.excluir(item);
-      continue;
-    }
-    // Editada fica. Se a substituta chegou antes do aviso de remoção, ela entrou como outra igual: sai a intocada e a
-    // editada herda o id que continua no banco.
-    final identidade = _identidade(item.carteira, item.atual);
-    final substituta = memoria.itens
-        .where((outro) =>
-            viva(outro) &&
-            intocada(outro) &&
-            _identidade(outro.carteira, outro.atual) == identidade)
-        .firstOrNull;
-    if (substituta != null) {
-      remover.add(substituta.chave);
-      memoria.excluir(substituta);
-      item.vinculos = [...item.vinculos, ...substituta.vinculos];
-    }
+    remover.add(item.chave);
+    memoria.excluir(item);
   }
 
   return PlanoImportacao(
@@ -260,8 +253,10 @@ bool _intocada(_Item item, TransacaoLocal local) =>
     local.data == item.lancado.data &&
     local.nome == _nomeDe(item.lancado.descricao);
 
-/// Nome com que a transação é lançada; `_intocada` compara com o mesmo corte.
-String _nomeDe(String descricao) => cortar(descricao, _limiteNome);
+/// Nome com que a transação é lançada; `_intocada` compara com o mesmo corte. Sem espaços nas pontas, antes e depois
+/// do corte: o Cashew apara o nome ao gravar, e com eles a transação intocada pareceria editada.
+String _nomeDe(String descricao) =>
+    cortar(descricao.trim(), _limiteNome).trim();
 
 Vinculo _vinculoDe(TransacaoBanco t) =>
     Vinculo(id: t.id, conta: t.contaId, noBanco: true);

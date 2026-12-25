@@ -16,7 +16,8 @@ ContasResolvidas resolverContas(
     for (final c in doBanco)
       if (!c.removida) c.id: c,
   };
-  final conhecidas = {for (final e in escolhidas) ...e.ids};
+  // Só o id atual: uma conta anterior que voltou a ficar ativa (conexão religada) precisa aparecer de novo.
+  final conhecidas = {for (final e in escolhidas) e.id};
   final novas = [
     for (final c in ativas.values)
       if (!conhecidas.contains(c.id)) c,
@@ -52,10 +53,10 @@ ContasResolvidas resolverContas(
   );
 }
 
-// Sem nome ou sem banco não há o que comparar: a escolha fica com o usuário.
+// Sem nome não há o que comparar: a escolha fica com o usuário. O banco pode faltar dos dois lados (o servidor não
+// tem o nome do banco nas conexões do Meu Pluggy).
 bool _mesmaConta(ContaEscolhida e, ContaBanco c) =>
     c.name != null &&
-    c.bank != null &&
     e.bank == c.bank &&
     e.type == c.type &&
     e.subtype == c.subtype &&
@@ -70,6 +71,7 @@ ContaEscolhida _atualizada(ContaEscolhida e, ContaBanco? c) => c == null
         subtype: c.subtype,
         name: c.name,
         bank: c.bank,
-        idsAnteriores:
-            c.id == e.id ? e.idsAnteriores : [...e.idsAnteriores, e.id],
+        idsAnteriores: c.id == e.id
+            ? e.idsAnteriores
+            : [...e.idsAnteriores.where((id) => id != c.id), e.id],
       );

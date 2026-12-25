@@ -134,7 +134,8 @@ class AppFalso {
       locais[l.chave] = TransacaoLocal(
         chave: l.chave,
         carteira: l.carteira,
-        nome: l.nome,
+        // O Cashew apara o nome ao gravar (createOrUpdateTransaction).
+        nome: l.nome.trim(),
         centavos: l.centavos,
         data: l.data,
         categoria: l.categoria,

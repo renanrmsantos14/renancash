@@ -52,8 +52,6 @@ class ContaEscolhida {
   /// Ids que esta conta já teve, antes de reconectar o banco.
   final List<String> idsAnteriores;
 
-  List<String> get ids => [id, ...idsAnteriores];
-
   Map<String, dynamic> toJson() => {
         'id': id,
         'carteira': carteira,
@@ -112,7 +110,7 @@ class Lancamento {
   final String chave;
   final String carteira;
 
-  /// Descrição do banco, com até 250 caracteres. Vazio quando o banco não manda descrição.
+  /// Descrição do banco, sem espaços nas pontas e com até 250 caracteres. Vazio quando o banco não manda descrição.
   final String nome;
 
   /// Com o sinal do app: negativo = despesa.

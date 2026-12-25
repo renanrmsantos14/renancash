@@ -29,6 +29,9 @@
 | 24/12/2026 | Conta desconectada não lança, só reconhece | a cópia que ela guarda no servidor trazia de volta o que o banco apagou | Claude (técnica, achado da revisão) |
 | 24/12/2026 | Leitura incremental (`desde`) continua; ler sempre completo foi descartado | a resposta completa traz tudo do servidor a cada abertura do app; tamanho não medido (sem acesso ao D1) | Claude (técnica) |
 | 24/12/2026 | Token, contas, data de início, cursor e memória do importador em arquivos próprios, fora das configurações do Cashew | as configurações do Cashew vão para o backup e a exportação | Claude (técnica) |
+| 24/12/2026 | Pagamento de fatura também é reconhecido pelo texto (só ele), com as expressões do servidor | chega sem categoria do banco; sem isso a fatura viraria receita no cartão e gasto em dobro na conta (C10) | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Sucessão de conta não exige o nome do banco | o Meu Pluggy não informa o banco; sem isso reconectar nunca continuaria a carteira (C8) | Claude (técnica, achado da revisão) |
+| 24/12/2026 | O importador nunca remove transação que continua no banco | o atalho da "substituta" podia tirar uma compra viva quando havia duas iguais | Claude (técnica, achado da revisão) |
 | 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; **assumido, a confirmar no card** | Claude (assumido) |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
@@ -42,7 +45,7 @@
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |
 |---|---|---|---|---|---|
 | 1 | Cópia fiel do Cashew em `app/`, ajustes de build, id, nome e ícone, "Checks do app" no CI e trava "original intacto" | — | C1 | Sonnet | 24/12: "Checks do app" verde, APK no artefato |
-| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 51 testes |
+| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 61 testes, 3 passadas de simplificação e code-review |
 | 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | |
 | 4 | Tela Configurações › Banco (tela: skill escolhida em `ui-regras`) | 3 | C2, C3, C13 | Sonnet | |
 | 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | |
