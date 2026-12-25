@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:budget/banco/tela_validar.dart';
-import 'package:budget/widgets/button.dart';
+import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/widgets/globalSnackbar.dart';
+import 'package:budget/widgets/navigationFramework.dart' show snackbarKey;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,11 +35,12 @@ void main() {
     await assentar(tester);
   }
 
-  bool podeConfirmar(WidgetTester tester) => !tester
-      .widgetList<Button>(find.byType(Button))
-      .firstWhere((b) =>
-          b.label.startsWith('Confirmar') || b.label == 'Escolha a categoria')
-      .disabled;
+  bool podeConfirmar(WidgetTester tester) =>
+      tester
+          .widgetList<Botao>(find.byType(Botao))
+          .firstWhere((b) => b.texto == 'Confirmar')
+          .aoTocar !=
+      null;
 
   testWidgets('mostra uma por vez, a mais nova primeiro, e relê a fila',
       (tester) async {
@@ -47,15 +52,96 @@ void main() {
     expect(find.text('20/12 · Inter'), findsOneWidget);
     expect(find.text('faltam 3'), findsOneWidget);
     expect(find.text('LOJA DESCONHECIDA'), findsNothing);
-    expect(find.text('Confirmar · Mercado'), findsOneWidget);
+    // Na carta e marcada na grade.
+    expect(find.text('Mercado'), findsNWidgets(2));
+    expect(podeConfirmar(tester), isTrue);
     expect(find.text('Tudo validado'), findsNothing);
+  });
+
+  Future<void> arrastar(WidgetTester tester, double dx) async {
+    await tester.drag(find.text('Mercado Exemplo'), Offset(dx, 0));
+    await assentar(tester);
+  }
+
+  testWidgets('arrastar para a direita confirma', (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+    await arrastar(tester, 250);
+    expect(servico.chamadas.last, startsWith('validar '));
+    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+  });
+
+  testWidgets('arrastar para a esquerda pula sem gravar', (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+    await arrastar(tester, -250);
+    expect(servico.chamadas, ['atualizarPendentes']);
+    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+    expect(find.text('faltam 3'), findsOneWidget);
+  });
+
+  testWidgets('arrastar pouco devolve a carta', (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+    final antes = tester.getTopLeft(find.text('Mercado Exemplo'));
+    await arrastar(tester, 60);
+    expect(servico.chamadas, ['atualizarPendentes']);
+    expect(tester.getTopLeft(find.text('Mercado Exemplo')), antes);
+  });
+
+  testWidgets('sem categoria, arrastar para a direita não grava',
+      (tester) async {
+    final servico = comFila()
+      ..pendentes.value = [
+        pendente('b', 'Mercado Exemplo', -35, atalhos: atalhos)
+      ];
+    await abrirValidar(tester, servico);
+    await arrastar(tester, 250);
+    expect(servico.chamadas, ['atualizarPendentes']);
+    expect(find.text('Mercado Exemplo'), findsOneWidget);
+  });
+
+  testWidgets('erro ao gravar traz a carta de volta', (tester) async {
+    final servico = comFila()..erroDeValidar = 'Sem espaço';
+    await abrir(tester, servico,
+        tamanho: const Size(412, 915),
+        tela: (s) => Stack(children: [
+              TelaValidar(servico: s),
+              GlobalSnackbar(key: snackbarKey),
+            ]));
+    final antes = tester.getTopLeft(find.text('Mercado Exemplo'));
+    await arrastar(tester, 250);
+    expect(tester.getTopLeft(find.text('Mercado Exemplo')), antes);
+    expect(find.text('faltam 3'), findsOneWidget);
+    // O aviso do Cashew some sozinho; sem esperar, a animação dele sobra no teste.
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  });
+
+  testWidgets('lendo e erro de leitura têm texto próprio', (tester) async {
+    final leitura = Completer<void>();
+    final servico = ServicoFalso(estado())
+      ..leitura = leitura.future
+      ..erroDeLer = 'Banco local fechado';
+    await abrirValidar(tester, servico);
+    expect(find.text('Procurando…'), findsOneWidget);
+    expect(find.text('Tudo validado'), findsNothing);
+    leitura.complete();
+    await assentar(tester);
+    expect(find.text('Não deu para ler a fila'), findsOneWidget);
+    expect(find.text('Banco local fechado'), findsOneWidget);
+
+    servico.erroDeLer = null;
+    await tocar(tester, 'Tentar de novo');
+    expect(find.text('Tudo validado'), findsOneWidget);
   });
 
   testWidgets('confirmar passa para a próxima', (tester) async {
     final servico = comFila();
     await abrirValidar(tester, servico);
 
-    await tocar(tester, 'Confirmar · Mercado');
+    await tocar(tester, 'Confirmar');
 
     expect(servico.chamadas.skip(1), ['validar mb:a sem dívida']);
     expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
@@ -70,7 +156,8 @@ void main() {
 
     expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
     expect(podeConfirmar(tester), isFalse);
-    await tocar(tester, 'Escolha a categoria');
+    expect(find.text('Escolha a categoria'), findsOneWidget);
+    await tocar(tester, 'Confirmar');
     await tocar(tester, 'Almoço');
 
     expect(servico.chamadas.skip(1), ['categorizar mb:b almoco']);
@@ -107,13 +194,13 @@ void main() {
     await tocar(tester, 'Pular');
 
     expect(find.text('18/12 · Inter · João Exemplo'), findsOneWidget);
-    expect(find.text('Confirmar · Recebi dívida'), findsOneWidget);
+    expect(find.text('Recebi dívida'), findsNWidgets(2));
     await tocar(tester, 'Dívida: Pai');
     expect(find.text('Escolha a categoria'), findsOneWidget);
     expect(podeConfirmar(tester), isFalse);
 
     await tocar(tester, 'Dívida: Pai');
-    await tocar(tester, 'Confirmar · Recebi dívida');
+    await tocar(tester, 'Confirmar');
     expect(servico.chamadas.skip(1), ['validar mb:c com dívida']);
   });
 
@@ -124,7 +211,7 @@ void main() {
     expect(find.text('falta 1'), findsOneWidget);
     expect(find.text('Pular'), findsNothing);
 
-    await tocar(tester, 'Confirmar · Mercado');
+    await tocar(tester, 'Confirmar');
     expect(find.text('Tudo validado'), findsOneWidget);
     expect(find.text('Não sei'), findsNothing);
   });

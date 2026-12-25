@@ -85,7 +85,7 @@ class SelectedTransactionsAppBar extends StatelessWidget {
         return AnimatedPositionedDirectional(
           start: 0,
           end: 0,
-          duration: Duration(milliseconds: 500),
+          duration: Duration(milliseconds: 280),
           top: animateIn ? 0 : -(MediaQuery.paddingOf(context).top + 80),
           curve: Curves.easeInOutCubic,
           child: Align(

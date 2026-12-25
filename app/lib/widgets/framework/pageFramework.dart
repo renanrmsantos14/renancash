@@ -172,7 +172,7 @@ class PageFrameworkState extends State<PageFramework>
     }
   }
 
-  void scrollToTop({int duration = 1200}) {
+  void scrollToTop({int duration = 300}) {
     if (getDistanceToTop() == null ||
         (getDistanceToTop() ?? 0) > scrollingLimit ||
         duration == 0) {
@@ -181,13 +181,8 @@ class PageFrameworkState extends State<PageFramework>
     } else {
       _scrollController.animateTo(0,
           duration: Duration(
-              milliseconds: (getPlatform() == PlatformOS.isIOS
-                      ? duration * 0.2
-                      : duration)
-                  .round()),
-          curve: getPlatform() == PlatformOS.isIOS
-              ? Curves.easeInOut
-              : Curves.elasticOut);
+              milliseconds: duration),
+          curve: Curves.easeOutCubic);
     }
   }
 
@@ -1307,6 +1302,7 @@ double getExpandedHeaderHeight(
     BuildContext context, double? expandedHeightPassed,
     {bool? isHomePageSpace}) {
   if (expandedHeightPassed != null) return expandedHeightPassed;
+  if (isHomePageSpace != true && getPlatform() != PlatformOS.isIOS) return 104;
   double height = MediaQuery.sizeOf(context).height;
 
   double minHeaderHeight = getPlatform() == PlatformOS.isIOS

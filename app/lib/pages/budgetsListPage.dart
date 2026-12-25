@@ -1,3 +1,5 @@
+import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addBudgetPage.dart';
@@ -34,6 +36,10 @@ class BudgetsListPageState extends State<BudgetsListPage> {
     pageState.currentState?.scrollToTop();
   }
 
+  /// Aba do Painel; aberta pelo menu, mantém o cabeçalho com voltar.
+  bool _painel(BuildContext context) =>
+      enableDoubleColumn(context) == false && widget.enableBackButton == false;
+
   @override
   Widget build(BuildContext context) {
     return PageFramework(
@@ -42,6 +48,7 @@ class BudgetsListPageState extends State<BudgetsListPage> {
       backButton: widget.enableBackButton,
       dragDownToDismiss: widget.enableBackButton,
       horizontalPaddingConstrained: enableDoubleColumn(context) == false,
+      enableHeader: _painel(context) == false,
       actions: [
         IconButton(
           padding: EdgeInsetsDirectional.all(15),
@@ -78,10 +85,37 @@ class BudgetsListPageState extends State<BudgetsListPage> {
             ),
           ),
       ],
+      listWidgets: [
+        if (_painel(context))
+          SafeArea(
+            bottom: false,
+            child: Topo(titulo: TituloTopo("budgets".tr()), acoes: [
+              IconButton(
+                padding: EdgeInsetsDirectional.all(12),
+                tooltip: "edit-budgets".tr(),
+                onPressed: () => pushRoute(context, EditBudgetPage()),
+                icon: Icon(icone(Icons.edit_outlined, Icons.edit_rounded)),
+              ),
+            ]),
+          ),
+      ],
+      bottomPadding: false,
+      sliversBefore: false,
       slivers: [
         StreamBuilder<List<Budget>>(
           stream: database.watchAllBudgets(hideArchived: true),
           builder: (context, snapshot) {
+            if (snapshot.hasData && enableDoubleColumn(context) == false)
+              return SliverPadding(
+                padding: EdgeInsetsDirectional.symmetric(horizontal: 16),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    for (Budget budget in snapshot.data!)
+                      CartaoOrcamento(budget, key: ValueKey(budget.budgetPk)),
+                    NovoOrcamento(),
+                  ]),
+                ),
+              );
             if (snapshot.hasData && (snapshot.data ?? []).length <= 0) {
               return SliverPadding(
                 padding: EdgeInsetsDirectional.symmetric(
@@ -102,8 +136,7 @@ class BudgetsListPageState extends State<BudgetsListPage> {
               return SliverPadding(
                 padding: EdgeInsetsDirectional.symmetric(
                     vertical: 7, horizontal: 13),
-                sliver: enableDoubleColumn(context)
-                    ? SliverGrid(
+                sliver: SliverGrid(
                         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 600.0,
                           mainAxisExtent: 190,
@@ -130,33 +163,6 @@ class BudgetsListPageState extends State<BudgetsListPage> {
                           childCount: (snapshot.data?.length ?? 0) + 1,
                         ),
                       )
-                    : SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (BuildContext context, int index) {
-                            if (index == snapshot.data?.length) {
-                              return AddButton(
-                                onTap: () {},
-                                openPage: AddBudgetPage(
-                                  routesToPopAfterDelete:
-                                      RoutesToPopAfterDelete.PreventDelete,
-                                ),
-                                height: 180,
-                              );
-                            } else {
-                              return Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                    bottom: 16.0),
-                                child: BudgetContainer(
-                                  budget: snapshot.data![index],
-                                  squishInactiveBudgetContainerHeight: true,
-                                ),
-                              );
-                            }
-                          },
-                          childCount: (snapshot.data?.length ?? 0) +
-                              1, //snapshot.data?.length
-                        ),
-                      ),
               );
             } else {
               return SliverToBoxAdapter();
@@ -164,7 +170,9 @@ class BudgetsListPageState extends State<BudgetsListPage> {
           },
         ),
         SliverToBoxAdapter(
-          child: SizedBox(height: 50),
+          child: SizedBox(
+              height: MediaQuery.paddingOf(context).bottom +
+                  (_painel(context) ? 20 : 50)),
         ),
       ],
     );

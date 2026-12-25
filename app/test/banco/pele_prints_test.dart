@@ -1,12 +1,15 @@
 /// PNGs das telas do app inteiro, com dados de exemplo, para comparar a pele.
 /// Só roda com PRINTS_PELE=<pasta>; no CI é pulado.
-/// SO=<parte do nome> gera só algumas cenas.
+/// SO=<parte do nome> gera só algumas cenas; TELA=320 e FONTE=1.5 mudam largura e letra;
+/// VAZIO=1 abre sem dados; QUADROS=1 grava a animação da cena, quadro a quadro.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:budget/banco/painel/inicio.dart';
+import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela.dart';
 import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/banco/validar.dart';
@@ -105,6 +108,7 @@ Future<void> _dados() async {
     await database.createOrUpdateCategory(
         c.copyWith(name: textos[c.name] as String? ?? c.name));
   }
+  if (Platform.environment['VAZIO'] != null) return;
   final lista = [
     _t('t1', 'Mercado Exemplo', -184.90, '2', 0),
     _t('t2', 'Padaria', -18.50, '1', 0),
@@ -176,10 +180,21 @@ void main() {
     categoria('casa', 'Casa'),
     categoria('presentes', 'Presentes'),
   ];
+  final vazio = Platform.environment['VAZIO'] != null;
+  final largura = double.parse(Platform.environment['TELA'] ?? '412');
+  final fonte = double.parse(Platform.environment['FONTE'] ?? '1');
+  final quadros = Platform.environment['QUADROS'] != null;
   final fila = <Pendente>[
-    pendente('a', 'Mercado Exemplo', -84.9, em: atalhos[0], atalhos: atalhos),
-    pendente('b', 'LOJA DESCONHECIDA 123', -35, dia: 19, atalhos: atalhos),
+    if (!vazio) ...[
+      pendente('a', 'Mercado Exemplo', -84.9, em: atalhos[0], atalhos: atalhos),
+      pendente('b', 'LOJA DESCONHECIDA 123', -35, dia: 19, atalhos: atalhos),
+    ],
   ];
+
+  if (pasta != null) {
+    PainelInicio.servicoDeTeste = ServicoFalso(estado())
+      ..pendentes.value = fila;
+  }
 
   final cenas = <String, (Widget Function(), int?)>{
     '1-inicial': (() => HomePage(), 0),
@@ -196,6 +211,13 @@ void main() {
       () => AddTransactionPage(
             transaction: _t('t1', 'Mercado Exemplo', -184.90, '2', 0),
             routesToPopAfterDelete: RoutesToPopAfterDelete.One,
+          ),
+      null
+    ),
+    '9-novo': (
+      () => AddTransactionPage(
+            startInitialAddTransactionSequence: false,
+            routesToPopAfterDelete: RoutesToPopAfterDelete.None,
           ),
       null
     ),
@@ -224,28 +246,35 @@ void main() {
         final sombras = debugDisableShadows;
         debugDisableShadows = false;
         appStateSettings['theme'] = escuro ? 'dark' : 'light';
-        tester.view.physicalSize = const Size(412, 915) * 2;
+        vestirPreferencias(appStateSettings);
+        tester.view.physicalSize =
+            Size(largura, largura == 320 ? 700 : 915) * 2;
         tester.view.devicePixelRatio = 2;
         addTearDown(tester.view.reset);
         final chave = GlobalKey();
+        final naBarra = ValueNotifier(aba ?? 0);
         final pagina = aba == null
             ? tela()
             : Stack(children: [
                 Scaffold(
                   resizeToAvoidBottomInset: false,
+                  extendBody: true,
                   body: tela(),
-                  bottomNavigationBar: BottomNavBar(
-                      onChanged: (_) {}, currentNavigationStackedIndex: aba),
-                ),
-                if (aba < 3)
-                  PositionedDirectional(
-                    end: 15,
-                    bottom: 95,
-                    child: AddFAB(
-                      tooltip: '',
-                      openPage: const SizedBox(),
-                    ),
+                  bottomNavigationBar: ValueListenableBuilder<int>(
+                    valueListenable: naBarra,
+                    builder: (_, i, __) => BottomNavBar(
+                        onChanged: (novo) => naBarra.value = novo,
+                        currentNavigationStackedIndex: i),
                   ),
+                ),
+                PositionedDirectional(
+                  end: 16,
+                  bottom: 12,
+                  child: AddFAB(
+                    tooltip: '',
+                    openPage: const SizedBox(),
+                  ),
+                ),
               ]);
         await tester.runAsync(() async {
           await tester.pumpWidget(RepaintBoundary(
@@ -263,9 +292,12 @@ void main() {
                           locale: context.locale,
                           debugShowCheckedModeBanner: false,
                           theme: escuro ? getDarkTheme() : getLightTheme(),
-                          builder: (_, child) => WatchForDayChange(
-                              child: WatchSelectedWalletPk(
-                                  child: WatchAllWallets(child: child!))),
+                          builder: (contexto, child) => MediaQuery(
+                              data: MediaQuery.of(contexto).copyWith(
+                                  textScaler: TextScaler.linear(fonte)),
+                              child: WatchForDayChange(
+                                  child: WatchSelectedWalletPk(
+                                      child: WatchAllWallets(child: child!)))),
                           home: aba == null ? const Scaffold() : pagina,
                         ))),
           ));
@@ -292,12 +324,26 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 10));
             await tester.pump(const Duration(milliseconds: 200));
           }
-          final area = chave.currentContext!.findRenderObject()!
-              as RenderRepaintBoundary;
-          final imagem = await area.toImage(pixelRatio: 2);
-          final png = await imagem.toByteData(format: ui.ImageByteFormat.png);
-          await File('$pasta/$nome-$tema.png')
-              .writeAsBytes(png!.buffer.asUint8List());
+          Future<void> foto(String arquivo) async {
+            final area = chave.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+            final imagem = await area.toImage(pixelRatio: 2);
+            final png = await imagem.toByteData(format: ui.ImageByteFormat.png);
+            await File('$pasta/$arquivo.png')
+                .writeAsBytes(png!.buffer.asUint8List());
+          }
+
+          if (quadros) {
+            await tester.tap(nome == '3-validar'
+                ? find.text('Confirmar')
+                : find.byIcon(Icons.more_horiz_rounded));
+            for (var i = 0; i < 14; i++) {
+              await tester.pump(Duration(milliseconds: i == 0 ? 0 : 33));
+              await foto('$nome-$tema-q${'$i'.padLeft(2, '0')}');
+            }
+          } else {
+            await foto('$nome-$tema');
+          }
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 6));
         });

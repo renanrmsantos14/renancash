@@ -4,13 +4,13 @@
 - Pronto quando: cenários C1 a C16 da spec com prova; prints antes/depois em claro e escuro; `conferir-original.sh`, analyze, testes e "Checks do app" verdes
 - Fora do escopo: redesenhar telas internas (só cara nova); `budget/`; servidor; fluidez no aparelho
 - Nível: 2 (interface inteira, sem mudança de dado)
-- Etapa: 3 de 7 Plano
-- Próximo passo: Go · com o Renan
+- Etapa: 4 de 7 Construção
+- Próximo passo: base visual e barra flutuante · sozinho
 - Branch e PR: `claude/pele-nova` · ainda não
 - Protótipo: 2 · Painel
-- Go: pendente
+- Go: 25/12/2026 17:41 por Renan (tudo num PR)
 - PROD: ainda não
-- Atualizado: 25/12/2026 17:50
+- Atualizado: 25/12/2026 17:41
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |

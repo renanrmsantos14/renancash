@@ -89,17 +89,25 @@ class ServicoFalso implements ServicoBanco {
   @override
   final ValueNotifier<List<Pendente>> pendentes = ValueNotifier(const []);
 
+  String? erroDeValidar;
+  String? erroDeLer;
+
+  /// Segura a leitura da fila, para ver a tela enquanto espera.
+  Future<void>? leitura;
+
   void _tirar(Pendente p) => pendentes.value = [...pendentes.value]..remove(p);
 
   @override
   Future<String?> atualizarPendentes() async {
     chamadas.add('atualizarPendentes');
-    return null;
+    await leitura;
+    return erroDeLer;
   }
 
   @override
   Future<String?> validar(Pendente p, {required bool comDivida}) async {
     chamadas.add('validar ${p.chave} ${comDivida ? 'com' : 'sem'} dívida');
+    if (erroDeValidar != null) return erroDeValidar;
     _tirar(p);
     return null;
   }

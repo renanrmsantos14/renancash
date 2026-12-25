@@ -8,8 +8,8 @@ ed7c163688b8d4a0ea4b5ec97509bfc5dcb1270f8c194b2f69ab85a3c18c941c  app/android/ap
 d17ff7b5365cce14bffee54e46324909446b81e88db48cd97d975a7c7b01679f  app/lib/main.dart  # sem Firebase.initializeApp (não há projeto Firebase); gancho do banco ao voltar ao app
 b35c9467c9d5e44d7ca5286e1d500644be4c575ed19802fbcbd884304cf3a58b  app/lib/pages/premiumPage.dart  # recursos Pro liberados: a loja não tem produtos para o id novo
 376a79678ae72806f0c62f177dbba5c6989fc08002c6b82dae5989654b48c304  app/lib/widgets/util/checkWidgetLaunch.dart  # widgets: classe no pacote Kotlin, não no applicationId
-7afa6360742111120841315e6a69bd748d995d8162fcebc829051617ddf5ca09  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir
-70b1b08bc7ae2e86247eb3ee5c6fe9fd4177991ade829b633b471d2503332e19  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações (abre app/lib/banco/tela.dart)
+8dbc9c1812b98bdf8ab8e4601a19ce1c1ca7f0085268e9a1250eb576ed745e19  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir; Painel: conteúdo atrás da barra e + alinhado a ela
+95ef80557e7c5c910d8168b53034fcf1fd97cf620d21c9898b773265da5c4cca  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações; Painel: menu Mais em blocos e Inter como fonte padrão
 removido  app/test/widget_test.dart  # removido: teste modelo do Flutter, já falha no original
 
 # Ícone próprio do RenanCash (copiado de budget/)
@@ -34,5 +34,24 @@ c58a7be85fe622126a8811beb69fc0db0beb5fc8734c83a0b42870af014dee41  app/android/ap
 a1a967b61665ee255afb0ec0bc249b9f504b5534da0915e20a7d4075f73cb1fb  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 0b388842827ea09a51164991446f171b52f4a5ddf79e5698ab0f7d6d63959256  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png
 56a223d31d0f57ea6f4c77cc37b1e5b7fdd9ca96f562805461937658617ed3ea  app/lib/pages/aboutPage.dart  # gancho do banco em "Apagar todos os dados": o token e o registro do banco saem junto
-93b289af42114f02dd74876406327e2330f365a15eddf9c601ae95380a99ef9f  app/lib/pages/homePage/homePage.dart  # faixa "Validar" no topo da tela inicial quando há transação do banco esperando (app/lib/banco/tela_validar.dart)
+dd05a92ca208c258ee60c18dc22d086463e70d5fdbd976d631493370c022633a  app/lib/pages/homePage/homePage.dart  # Painel: Início em blocos na tela estreita
 efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct/initializeNotifications.dart  # toque na notificação do banco abre a tela Validar
+
+# Painel: a cara nova do app (docs/features/painel); as telas ficam em app/lib/banco/painel/
+1f8a7eadc52ff147087357a21af286b7a33a255ad67ade03ee730eafa6567e11  app/lib/colors.dart  # Painel: cores do esquema e do getColor
+2a4a8d72e6a5675ecd87980f84a2c2689299d56994a911bea5cf48626cb59747  app/lib/functions.dart  # Painel: sem sombra nos cartões
+327cdcf534319a38a4e5bf78475255e75b775272aa50959a3166c3e893e90412  app/lib/struct/settings.dart  # Painel: fonte, cor e blocos de fábrica, uma vez (vestirPreferencias)
+90c6960841dfb97810b3487705a52a9c998e4a2368efaa6e8fb5a38ba9209fcb  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta
+1ec2cc80ca81bb08cc3745ba3fe5ae515ea2d2e6f0db510e6ef28e16d9bbf67e  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
+acd3f2dbd6a7dd877875a3f26db9ffa161e0d71e90f02e4f1125b2a0630c097f  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita; volta ao topo em 300 ms
+0adb7665db231500532efcd6f63b40f96833f6c522361b11b18cfc453f875a71  app/lib/widgets/bottomNavBar.dart  # Painel: barra flutuante no lugar das barras do Cashew
+47afb1f316df13dca07a74559c41abf6c9a6804c216ce052f3fe7cb7664a3add  app/lib/widgets/button.dart  # Painel: botão na cor de destaque, sem pastel
+0315befc07330b38460d9ae36edfe1e4d4f8523b79a75d0bbad7a2961ab68153  app/lib/widgets/categoryIcon.dart  # Painel: círculo discreto no tema escuro
+1c230d70876034d55917afe6e7c9fbe58abc1d333ffd15899e48ad59b801e767  app/lib/widgets/fab.dart  # Painel: + redondo, sem sombra
+a515d7f307c3c7a9a6fbd53aeb71a42dff7b8b6bbf37aff2f30b225448e8274b  app/lib/widgets/framework/pageFramework.dart  # Painel: cabeçalho mais baixo; volta ao topo em 300 ms
+c594ad45d3272ad910e6e38889c2e57d4b8afd779c0bb898421cc78a981913e9  app/lib/widgets/openContainerNavigation.dart  # Painel: abertura em até 300 ms
+9868d3f677f817a92ede7ce41319dcdd99b89bcd189f70d50382862702180656  app/lib/widgets/outlinedButtonStacked.dart  # Painel: fio de 1 px
+c83abb5dcd75bc61122d1856b3ce4e968cfefe317bebfe0d37bad9968fcbfcea  app/lib/widgets/settingsContainers.dart  # Painel: fio de 1 px
+a15fcb4517402101b009ebe1b5d1e8be5d3de3a34ceadb6706e2c5319c5515c3  app/lib/widgets/textWidgets.dart  # Painel: números tabulares e espaço entre letras
+900d0f346f2aadd9e1f1b6f5404d3fd49aba32488455c83a85491624c64ecaaf  app/lib/widgets/animatedExpanded.dart  # Painel: abrir e fechar em 280 ms
+263477b99ed728549d802062b09f9828c892f003fec68214c9bec71ba68e6dbd  app/lib/widgets/selectedTransactionsAppBar.dart  # Painel: barra de seleção em 280 ms

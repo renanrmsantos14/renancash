@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/navigationFramework.dart';
@@ -36,8 +37,8 @@ class AddFAB extends StatelessWidget {
           : Icons.add_rounded,
       openPage: openPage,
       onTap: onTap,
-      fabSize: getIsFullScreen(context) == false ? 60 : 70,
-      borderRadius: getIsFullScreen(context) == false ? 18 : 22,
+      fabSize: getIsFullScreen(context) == false ? alturaBarra : 70,
+      borderRadius: getIsFullScreen(context) == false ? alturaBarra / 2 : 22,
       onLongPress: () {
         openBottomSheet(
           context,
@@ -109,7 +110,7 @@ class FAB extends StatelessWidget {
     //             Theme.of(context).colorScheme.onPrimary,
     //             amount: 0.35);
     return OpenContainerNavigation(
-      closedElevation: 10,
+      closedElevation: 0,
       borderRadius: borderRadius,
       closedColor: containerColor,
       button: (openContainer) {

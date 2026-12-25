@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/banco.dart';
 import 'package:animations/animations.dart';
 import 'package:budget/colors.dart';
@@ -502,7 +503,7 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
                   ? Duration.zero
                   : Duration(milliseconds: 300),
         ),
-        extendBody: false,
+        extendBody: !getIsFullScreen(context),
         bottomNavigationBar: BottomNavBar(
           currentNavigationStackedIndex: currentPage,
           onChanged: (index) {
@@ -514,8 +515,10 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
         alignment: AlignmentDirectional.bottomEnd,
         child: Padding(
           padding: EdgeInsetsDirectional.only(
-            bottom: getHeightNavigationSidebar(context) + 15,
-            end: 15,
+            bottom: getIsFullScreen(context)
+                ? getHeightNavigationSidebar(context) + 15
+                : MediaQuery.viewPaddingOf(context).bottom + folgaBarra,
+            end: 16,
           ),
           child: AnimateFAB(
             key: ValueKey(1),
@@ -525,7 +528,7 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
                 routesToPopAfterDelete: RoutesToPopAfterDelete.None,
               ),
             ),
-            condition: [0, 1, 2, 14].contains(currentPage),
+            condition: [0, 1, 2, 3, 14].contains(currentPage),
           ),
         ),
       ),
@@ -1004,7 +1007,7 @@ class AnimateFAB extends StatelessWidget {
     //   ),
     // );
     return AnimatedSwitcher(
-      duration: Duration(milliseconds: 500),
+      duration: Duration(milliseconds: 280),
       switchInCurve: Curves.easeInOutCubicEmphasized,
       switchOutCurve: Curves.ease,
       transitionBuilder: (Widget child, Animation<double> animation) {
