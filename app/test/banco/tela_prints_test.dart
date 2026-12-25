@@ -168,13 +168,31 @@ void main() {
 
   final mercado = categoria('mercado', 'Mercado');
   final recebi = categoria('recebi', 'Recebi dívida');
+  final atalhos = [
+    mercado,
+    categoria('almoco', 'Almoço'),
+    categoria('uber', 'Uber'),
+    categoria('casa', 'Casa'),
+    categoria('presentes', 'Presentes'),
+  ];
   final filas = {
-    'validar-fila': [
-      pendente('a', 'Mercado Exemplo', -84.9, em: mercado),
-      pendente('b', 'LOJA DESCONHECIDA 123', -35, dia: 19, carteira: 'Cartão'),
+    'validar-com-categoria': [
+      pendente('a', 'Mercado Exemplo', -84.9, em: mercado, atalhos: atalhos),
+      pendente('b', 'LOJA DESCONHECIDA 123', -35, dia: 19, atalhos: atalhos),
+    ],
+    'validar-sem-categoria': [
+      pendente('b', 'LOJA DESCONHECIDA 123', -35,
+          dia: 19, carteira: 'Cartão', atalhos: atalhos),
+      pendente('a', 'Mercado Exemplo', -84.9, em: mercado, atalhos: atalhos),
+    ],
+    'validar-divida': [
       pendente('c', 'PIX RECEBIDO', 50,
-          dia: 18, divida: 'Pai', categoriaDaDivida: recebi),
-      pendente('d', 'PIX ENVIADO', -120, dia: 17, divida: 'Pai'),
+          dia: 18,
+          divida: 'Pai',
+          categoriaDaDivida: recebi,
+          pessoa: 'João Exemplo',
+          atalhos: atalhos),
+      pendente('a', 'Mercado Exemplo', -84.9, em: mercado, atalhos: atalhos),
     ],
     'validar-vazia': <Pendente>[],
   };

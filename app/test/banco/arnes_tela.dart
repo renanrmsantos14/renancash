@@ -138,6 +138,8 @@ Pendente pendente(
   TransactionCategory? em,
   String? divida,
   TransactionCategory? categoriaDaDivida,
+  String? pessoa,
+  List<TransactionCategory> atalhos = const [],
 }) =>
     Pendente(
       transacao: Transaction(
@@ -153,6 +155,8 @@ Pendente pendente(
         skipPaid: false,
       ),
       carteira: carteira,
+      pessoa: pessoa,
+      atalhos: atalhos,
       categoria: em,
       divida: divida == null
           ? null

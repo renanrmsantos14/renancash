@@ -66,7 +66,7 @@
 | 25/12/2026 | Nada do backup do Cashew é importado: categorias, orçamento e pessoas ele recria à mão | escolha dele; os backups são dado real e não entram no repositório | Renan (card de 25/12) |
 | 25/12/2026 | Quem atualiza começa a fila só com "A classificar"; a primeira leitura depois de atualizar é completa | sem isso todo o histórico viraria pendência antiga; e os nomes de quem pagou só vêm na leitura completa | Assumido |
 | 25/12/2026 | Lembrete às 20h fixo, sem tela de ajuste | menor coisa que funciona; vira ajuste se ele pedir | Assumido |
-
+| 25/12/2026 | Tela Validar refeita no formato "uma por vez" (protótipo A de três) | o Renan rejeitou a lista de cartões ("odiei a UI") e escolheu no card | Renan (card de 25/12) |
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
 - Duplicada: pendente e parcela futura são apagadas e regravadas a cada sincronização, e o id pode mudar; reconexão do banco traz ids novos para as mesmas transações.
 - Antiga como nova: reconexão reimporta até 180 dias; pendente antiga puxa a janela para trás; todo upsert renova `updated_at`.

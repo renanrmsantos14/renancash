@@ -1923,6 +1923,8 @@ void main() {
       expect(pendente('b').categoria!.categoryPk, 'comida');
       expect(pendente('b').carteira, 'Cartão');
       expect(pendente('b').pronta(comDivida: false), isTrue);
+      // Atalhos: as categorias de verdade mais usadas; "A classificar" e ajuste de saldo ficam de fora.
+      expect(pendente('a').atalhos.map((c) => c.categoryPk), ['comida']);
       expect(pendente('a').categoria, isNull);
       expect(pendente('a').pronta(comDivida: true), isFalse);
       expect(arquivo()['aValidar'],

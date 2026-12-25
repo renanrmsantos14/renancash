@@ -10,6 +10,8 @@ import 'package:budget/pages/addTransactionPage.dart' show addAssociatedTitles;
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:drift/drift.dart';
 
+const quantosAtalhos = 5;
+
 class Pendente {
   const Pendente({
     required this.transacao,
@@ -20,6 +22,7 @@ class Pendente {
     this.divida,
     this.categoriaDaDivida,
     this.subcategoriaDaDivida,
+    this.atalhos = const [],
   });
 
   final Transaction transacao;
@@ -40,6 +43,9 @@ class Pendente {
   /// A categoria que ele usou nesse empréstimo, no mesmo sentido. Só vale se a dívida for aceita.
   final TransactionCategory? categoriaDaDivida;
   final TransactionCategory? subcategoriaDaDivida;
+
+  /// As categorias que ele mais usa, para escolher com um toque.
+  final List<TransactionCategory> atalhos;
 
   String get chave => transacao.transactionPk;
 
@@ -92,6 +98,20 @@ Future<(Set<String>, List<Pendente>)> lerPendentes(DadosBanco dados) async {
         allCategories: true, includeSubCategories: true))
       c.categoryPk: c,
   };
+  final usos = database.transactions.transactionPk.count();
+  final maisUsadas = await (database.selectOnly(database.transactions)
+        ..addColumns([database.transactions.categoryFk, usos])
+        ..groupBy([database.transactions.categoryFk])
+        ..orderBy([OrderingTerm.desc(usos)]))
+      .map((l) => l.read(database.transactions.categoryFk))
+      .get();
+  final atalhos = [
+    for (final pk in maisUsadas)
+      if (pk != categoriaAClassificar &&
+          pk != categoriaNaoSei &&
+          pk != categoriaAjuste)
+        if (categorias[pk] case final c?) c,
+  ].take(quantosAtalhos).toList();
   final pessoas = <String, String>{};
   for (final i in dados.registro.importadas) {
     for (final v in i.vinculos) {
@@ -109,6 +129,7 @@ Future<(Set<String>, List<Pendente>)> lerPendentes(DadosBanco dados) async {
           transacao: t,
           carteira: carteiras[t.walletFk] ?? '',
           pessoa: pessoas[t.transactionPk],
+          atalhos: atalhos,
           categoria: t.categoryFk == categoriaAClassificar
               ? null
               : categorias[t.categoryFk],

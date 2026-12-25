@@ -1,5 +1,5 @@
-/// Validar: cada transação que chega do banco espera aqui até o usuário confirmar, trocar a categoria ou dizer que
-/// não sabe o que é. Feita com os componentes do Cashew; tocar na transação abre a tela de edição dele.
+/// Validar: as transações que chegam do banco, uma por vez. O usuário confirma, troca a categoria, diz que não sabe
+/// o que é ou pula para a próxima. Tocar no cartão abre a tela de edição do Cashew.
 library;
 
 import 'package:budget/banco/banco.dart' as servico_global show banco;
@@ -14,17 +14,15 @@ import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/categoryIcon.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
+import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
 import 'package:budget/widgets/openSnackbar.dart';
-import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/selectCategory.dart';
 import 'package:budget/widgets/settingsContainers.dart';
 import 'package:budget/widgets/statusBox.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/textWidgets.dart';
-import 'package:budget/widgets/viewAllTransactionsButton.dart'
-    show LowKeyButton;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
@@ -71,8 +69,12 @@ class TelaValidar extends StatefulWidget {
 class _TelaValidarState extends State<TelaValidar> {
   late final ServicoBanco _servico = widget.servico ?? servico_global.banco;
 
-  /// Sugestões de dívida que o usuário recusou nesta visita.
+  /// Sugestões de dívida recusadas e transações puladas nesta visita.
   final _semDivida = <String>{};
+  final _puladas = <String>{};
+
+  /// Quantas saíram da fila nesta visita, para a barra de progresso.
+  int _feitas = 0;
 
   @override
   void initState() {
@@ -80,10 +82,12 @@ class _TelaValidarState extends State<TelaValidar> {
     _servico.atualizarPendentes();
   }
 
-  Future<void> _fazer(Future<String?> acao) async {
+  Future<void> _fazer(Future<String?> acao, {bool conta = false}) async {
     final erro = await acao;
     if (erro != null) {
       openSnackbar(SnackbarMessage(title: 'Não deu certo', description: erro));
+    } else if (conta && mounted) {
+      setState(() => _feitas++);
     }
   }
 
@@ -98,7 +102,7 @@ class _TelaValidarState extends State<TelaValidar> {
     await _servico.atualizarPendentes();
   }
 
-  void _escolherCategoria(Pendente p) {
+  void _outraCategoria(Pendente p) {
     openBottomSheet(
       context,
       PopupFramework(
@@ -118,188 +122,274 @@ class _TelaValidarState extends State<TelaValidar> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<Pendente>>(
       valueListenable: _servico.pendentes,
-      builder: (context, pendentes, _) => PageFramework(
-        title: 'Validar',
-        dragDownToDismiss: true,
-        horizontalPaddingConstrained: true,
-        listWidgets: [
-          if (pendentes.isEmpty)
-            StatusBox(
-              title: 'Tudo validado',
-              description: 'O que chegar do banco aparece aqui.',
-              icon: _icone(
-                  Icons.check_circle_outlined, Icons.check_circle_rounded),
-              color: Theme.of(context).colorScheme.secondary,
-              padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: 18, vertical: 6),
+      builder: (context, pendentes, _) {
+        // Pulou todas: começa de novo pela primeira.
+        if (pendentes.every((p) => _puladas.contains(p.chave))) {
+          _puladas.clear();
+        }
+        final atual =
+            pendentes.where((p) => !_puladas.contains(p.chave)).firstOrNull;
+        return Material(
+          color: Theme.of(context).colorScheme.background,
+          child: Column(
+            children: [
+              Expanded(
+                child: PageFramework(
+                  title: 'Validar',
+                  dragDownToDismiss: true,
+                  horizontalPaddingConstrained: true,
+                  expandedHeight: 56,
+                  backgroundColor: Theme.of(context).colorScheme.background,
+                  appBarBackgroundColor:
+                      Theme.of(context).colorScheme.background,
+                  appBarBackgroundColorStart:
+                      Theme.of(context).colorScheme.background,
+                  listWidgets: [
+                    if (atual == null)
+                      StatusBox(
+                        title: 'Tudo validado',
+                        description: 'O que chegar do banco aparece aqui.',
+                        icon: _icone(Icons.check_circle_outlined,
+                            Icons.check_circle_rounded),
+                        color: Theme.of(context).colorScheme.secondary,
+                        padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: 18, vertical: 6),
+                      )
+                    else ...[
+                      _progresso(pendentes.length),
+                      _cartao(atual),
+                      _categorias(atual),
+                    ],
+                  ],
+                ),
+              ),
+              if (atual != null) _acoes(atual, pendentes.length),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  bool _comDivida(Pendente p) =>
+      p.divida != null && !_semDivida.contains(p.chave);
+
+  TransactionCategory? _categoriaDe(Pendente p) =>
+      p.categoria ?? (_comDivida(p) ? p.categoriaDaDivida : null);
+
+  Widget _progresso(int faltam) {
+    final cores = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 20, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: LinearProgressIndicator(
+              value: _feitas / (_feitas + faltam),
+              minHeight: 4,
+              backgroundColor: cores.onSurface.withOpacity(0.08),
             ),
-          for (final p in pendentes) _cartao(p),
-          const SizedBox(height: 40),
+          ),
+          const SizedBox(height: 6),
+          TextFont(
+            text: faltam == 1 ? 'falta 1' : 'faltam $faltam',
+            fontSize: 14,
+            textColor: getColor(context, 'textLight'),
+          ),
         ],
       ),
     );
   }
 
   Widget _cartao(Pendente p) {
-    final comDivida = p.divida != null && !_semDivida.contains(p.chave);
     final t = p.transacao;
-    final categoria = p.categoria ?? (comDivida ? p.categoriaDaDivida : null);
-    final sub = p.categoria != null
-        ? p.subcategoria
-        : (comDivida ? p.subcategoriaDaDivida : null);
-    final detalhe = [
-      DateFormat('dd/MM').format(t.dateCreated),
-      p.carteira,
-      if (p.pessoa case final pessoa?) pessoa,
-      if (categoria == null)
-        'Sem categoria'
-      else if (sub == null)
-        categoria.name
-      else
-        '${categoria.name} › ${sub.name}',
-    ].join(' · ');
+    final categoria = _categoriaDe(p);
     final cores = Theme.of(context).colorScheme;
+    final valor =
+        convertToMoney(Provider.of<AllWallets>(context), t.amount.abs());
     return Padding(
       key: ValueKey('validar-${p.chave}'),
-      padding:
-          const EdgeInsetsDirectional.symmetric(horizontal: 13, vertical: 5),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 0),
       child: Tappable(
-        borderRadius: 18,
+        borderRadius: 28,
         color: getColor(context, 'lightDarkAccentHeavyLight'),
         onTap: () => _editar(p),
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (categoria == null)
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: cores.onSurface.withOpacity(0.08),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Icon(
-                        _icone(Icons.question_mark_outlined,
-                            Icons.question_mark_rounded),
-                        size: 22,
-                        color: cores.onSurfaceVariant,
-                      ),
-                    )
-                  else
-                    CategoryIcon(
-                      categoryPk: categoria.categoryPk,
-                      category: categoria,
-                      size: 28,
-                      sizePadding: 16,
-                      margin: EdgeInsetsDirectional.zero,
-                      canEditByLongPress: false,
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 26, 20, 24),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              children: [
+                if (categoria == null)
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: cores.onSurface.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextFont(
-                          text: t.name,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          maxLines: 2,
-                        ),
-                        TextFont(
-                          text: detalhe,
-                          fontSize: 14,
-                          maxLines: 2,
-                          textColor: getColor(context, 'textLight'),
-                        ),
-                      ],
+                    child: Icon(
+                      _icone(Icons.question_mark_outlined,
+                          Icons.question_mark_rounded),
+                      size: 24,
+                      color: cores.onSurfaceVariant,
                     ),
+                  )
+                else
+                  CategoryIcon(
+                    categoryPk: categoria.categoryPk,
+                    category: categoria,
+                    size: 30,
+                    sizePadding: 18,
+                    margin: EdgeInsetsDirectional.zero,
+                    canEditByLongPress: false,
                   ),
-                  const SizedBox(width: 8),
-                  TextFont(
-                    text: convertToMoney(
-                        Provider.of<AllWallets>(context), t.amount),
-                    fontSize: 17,
+                const SizedBox(height: 14),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: TextFont(
+                    text: t.amount > 0 ? '+$valor' : valor,
+                    fontSize: 42,
                     fontWeight: FontWeight.bold,
                     textColor: t.amount > 0
                         ? getColor(context, 'incomeAmount')
                         : getColor(context, 'black'),
                   ),
-                ],
-              ),
-              if (p.divida case final divida?)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(top: 8),
-                  child: Tappable(
-                    borderRadius: 12,
-                    color: comDivida
-                        ? cores.secondaryContainer
-                        : Colors.transparent,
-                    onTap: () => setState(() => comDivida
-                        ? _semDivida.add(p.chave)
-                        : _semDivida.remove(p.chave)),
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.symmetric(
-                          horizontal: 10, vertical: 7),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            comDivida
-                                ? _icone(Icons.check_box_outlined,
-                                    Icons.check_box_rounded)
-                                : Icons.check_box_outline_blank_rounded,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: TextFont(
-                              text: 'Dívida: ${divida.name}',
-                              fontSize: 15,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                // Com fonte grande os botões descem de linha em vez de estourar.
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  runSpacing: 6,
-                  children: [
-                    LowKeyButton(
-                      text: 'Não sei',
-                      onTap: () => _fazer(_servico.naoSei(p)),
-                    ),
-                    LowKeyButton(
-                      text: 'Categoria',
-                      onTap: () => _escolherCategoria(p),
-                    ),
-                    IntrinsicWidth(
-                      child: Button(
-                        label: 'Confirmar',
-                        disabled: !p.pronta(comDivida: comDivida),
-                        padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 16, vertical: 9),
-                        onTap: () =>
-                            _fazer(_servico.validar(p, comDivida: comDivida)),
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 4),
+                TextFont(
+                  text: t.name,
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                TextFont(
+                  text: [
+                    DateFormat('dd/MM').format(t.dateCreated),
+                    p.carteira,
+                    if (p.pessoa case final pessoa?) pessoa,
+                  ].join(' · '),
+                  fontSize: 15,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  textColor: getColor(context, 'textLight'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _categorias(Pendente p) {
+    final escolhida = p.subcategoria ?? _categoriaDe(p);
+    final comDivida = _comDivida(p);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 18, 20, 20),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (p.divida case final divida?)
+            _chip(
+              'Dívida: ${divida.name}',
+              marcado: comDivida,
+              icone: comDivida
+                  ? _icone(Icons.check_box_outlined, Icons.check_box_rounded)
+                  : Icons.check_box_outline_blank_rounded,
+              onTap: () => setState(() => comDivida
+                  ? _semDivida.add(p.chave)
+                  : _semDivida.remove(p.chave)),
+            ),
+          if (escolhida != null) _chip(escolhida.name, marcado: true),
+          for (final c in p.atalhos)
+            if (c.categoryPk != escolhida?.categoryPk &&
+                c.categoryPk != p.categoria?.categoryPk)
+              _chip(c.name, onTap: () => _fazer(_servico.categorizar(p, c))),
+          _chip('Outra',
+              icone: Icons.add_rounded, onTap: () => _outraCategoria(p)),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String texto,
+      {bool marcado = false, IconData? icone, VoidCallback? onTap}) {
+    final cores = Theme.of(context).colorScheme;
+    final cor = marcado ? cores.onPrimary : getColor(context, 'black');
+    return Tappable(
+      borderRadius: 999,
+      color: marcado ? cores.primary : cores.onSurface.withOpacity(0.08),
+      onTap: onTap,
+      child: Padding(
+        padding:
+            const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icone != null) ...[
+              Icon(icone, size: 18, color: cor),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+                child: TextFont(text: texto, fontSize: 15, textColor: cor)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _acoes(Pendente p, int faltam) {
+    final comDivida = _comDivida(p);
+    final categoria = p.subcategoria ?? _categoriaDe(p);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Button(
+              label: categoria == null
+                  ? 'Escolha a categoria'
+                  : 'Confirmar · ${categoria.name}',
+              expandedLayout: true,
+              disabled: !p.pronta(comDivida: comDivida),
+              onTap: () => _fazer(_servico.validar(p, comDivida: comDivida),
+                  conta: true),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _secundario(
+                      'Não sei', () => _fazer(_servico.naoSei(p), conta: true)),
+                ),
+                if (faltam > 1) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _secundario(
+                        'Pular', () => setState(() => _puladas.add(p.chave))),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _secundario(String texto, VoidCallback onTap) => Button(
+        label: texto,
+        expandedLayout: true,
+        color: Theme.of(context).colorScheme.onSurface.withOpacity(0.08),
+        textColor: getColor(context, 'black'),
+        onTap: onTap,
+      );
 }
