@@ -15,6 +15,9 @@ import 'dart:io';
 
 import 'package:banco_nucleo/banco_nucleo.dart';
 import 'package:budget/banco/atualizador.dart';
+import 'package:budget/banco/avisos.dart';
+import 'package:budget/banco/validar.dart';
+import 'package:budget/database/tables.dart' show TransactionCategory;
 import 'package:budget/banco/cashew.dart';
 import 'package:budget/banco/cliente.dart';
 import 'package:budget/banco/dados.dart';
@@ -45,6 +48,9 @@ void sincronizarBanco() {
 }
 
 const _entreLeituras = Duration(minutes: 5);
+
+/// Transação que entra já com categoria só pede validação se for destes últimos dias.
+const diasRecentes = 7;
 
 /// O que a tela precisa saber.
 class EstadoBanco {
@@ -124,6 +130,71 @@ class ServicoBanco {
   ValueListenable<EstadoBanco> get estado => _estado;
   final _estado = ValueNotifier(EstadoBanco._(const DadosBanco()));
 
+  /// Transações do banco que esperam a validação, das mais novas para as mais antigas.
+  ValueListenable<List<Pendente>> get pendentes => _pendentes;
+  final _pendentes = ValueNotifier<List<Pendente>>(const []);
+
+  /// Relê a fila: o usuário pode ter mexido nas transações pelas telas do Cashew.
+  Future<String?> atualizarPendentes() => _emFila(() async {
+        await _atualizarPendentes();
+        unawaited(avisarPendentes(novas: 0, total: _pendentes.value.length));
+      });
+
+  /// Confirma a transação como está; com `comDivida`, ligada ao empréstimo sugerido.
+  Future<String?> validar(Pendente p, {required bool comDivida}) =>
+      _emFila(() async {
+        final atual = await _comoEsta(p);
+        if (atual == null) return;
+        await gravarValidacao(atual, comDivida: comDivida);
+        await _tirarDaFila(p.chave);
+      });
+
+  /// "Não sei": vai para a categoria própria e sai da fila.
+  Future<String?> naoSei(Pendente p) => _emFila(() async {
+        final atual = await _comoEsta(p);
+        if (atual == null) return;
+        await gravarNaoSei(atual);
+        await _tirarDaFila(p.chave);
+      });
+
+  /// Troca a categoria; a transação continua na fila até ser confirmada.
+  Future<String?> categorizar(Pendente p, TransactionCategory categoria) =>
+      _emFila(() async {
+        final atual = await _comoEsta(p);
+        if (atual == null) return;
+        await gravarCategoria(atual, categoria);
+        await _atualizarPendentes();
+      });
+
+  /// A pendente como está agora no app. O toque espera a leitura do banco terminar, e o usuário pode ter mexido na
+  /// transação pelo Cashew: gravar a cópia que a tela mostrava traria de volta o que saiu e desfaria a edição.
+  /// Nulo: não está mais na fila.
+  Future<Pendente?> _comoEsta(Pendente p) async {
+    await _atualizarPendentes();
+    return _pendentes.value.where((a) => a.chave == p.chave).firstOrNull;
+  }
+
+  Future<void> _tirarDaFila(String chave) async {
+    final dados = await _carregar();
+    await _guardar(
+        dados.copyWith(aValidar: {...?dados.aValidar}..remove(chave)));
+    await _atualizarPendentes();
+    unawaited(avisarPendentes(novas: 0, total: _pendentes.value.length));
+  }
+
+  Future<void> _atualizarPendentes() async {
+    final dados = await _carregar();
+    if (dados.token == null) {
+      _pendentes.value = const [];
+      return;
+    }
+    final (fila, pendentes) = await lerPendentes(dados);
+    if (fila.length != dados.aValidar?.length) {
+      await _guardar(dados.copyWith(aValidar: fila));
+    }
+    _pendentes.value = pendentes;
+  }
+
   Future<String?> parear({
     required String endereco,
     required String senha,
@@ -146,6 +217,8 @@ class ServicoBanco {
   /// Apaga o token deste aparelho. As transações, as contas escolhidas e o registro ficam.
   Future<String?> desconectar() => _emFila(() async {
         await _guardar((await _carregar()).copyWith(token: () => null));
+        await _atualizarPendentes();
+        unawaited(avisarPendentes(novas: 0, total: 0));
         _publicar();
       });
 
@@ -153,6 +226,8 @@ class ServicoBanco {
   Future<String?> esquecerTudo() => _emFila(() async {
         await _arquivo.apagar();
         _dados = const DadosBanco();
+        _pendentes.value = const [];
+        unawaited(avisarPendentes(novas: 0, total: 0));
         _publicar();
       });
 
@@ -255,6 +330,10 @@ class ServicoBanco {
       if (token == null) return _publicar();
       // Antes de falar com o servidor: sem internet a tela também fica sabendo da carteira apagada.
       var dados = await _conferir();
+      final filaAntes = dados.aValidar;
+      // Antes de falar com o servidor: sem internet a fila aparece do mesmo jeito.
+      await _atualizarPendentes();
+      dados = await _carregar();
       _publicar(erro: _estado.value.ultimoErro, sincronizando: true);
       final importa =
           dados.escolhidas.any((e) => !dados.semCarteira.contains(e.id));
@@ -275,6 +354,15 @@ class ServicoBanco {
         if (desde == null || !importa || dados.cursor != null) break;
         desde = null;
       }
+      await _atualizarPendentes();
+      final fila = _pendentes.value;
+      unawaited(avisarPendentes(
+        // Fila recém-montada não é novidade: é o que já estava no app.
+        novas: filaAntes == null
+            ? 0
+            : fila.where((p) => !filaAntes.contains(p.chave)).length,
+        total: fila.length,
+      ));
       _publicar();
     } catch (e) {
       _publicar(
@@ -300,9 +388,17 @@ Future<DadosBanco> _importar(DadosBanco lidosAntes, Leitura leitura) async {
     for (final e in dados.escolhidas)
       if (!dados.semCarteira.contains(e.id)) e,
   ];
+  final recente =
+      diaDe(DateTime.now().subtract(const Duration(days: diasRecentes)));
   final lidos = dados.copyWith(
     contas: leitura.contas,
     ultimaSincronizacao: DateTime.now(),
+    contrapartes: {
+      ...?dados.contrapartes,
+      for (final t in leitura.resposta.transacoes)
+        if (t.contraparte?.trim() case final nome? when nome.isNotEmpty)
+          t.id: nome,
+    },
   );
   if (comCarteira.isEmpty) return lidos.copyWith(cursor: () => null);
 
@@ -337,6 +433,18 @@ Future<DadosBanco> _importar(DadosBanco lidosAntes, Leitura leitura) async {
   return lidos.copyWith(
     escolhidas: [for (final e in dados.escolhidas) atualizadas[e] ?? e],
     registro: plano.registro,
+    // Ajuste de saldo (transferência entre contas, fatura, saldo inicial) não pede validação. Nem o histórico que
+    // entra já com categoria ao conectar uma conta: só o que está sem categoria ou é da última semana.
+    aValidar: dados.aValidar == null
+        ? null
+        : {
+            ...dados.aValidar!,
+            for (final l in plano.inserir)
+              if (l.categoria == categoriaAClassificar ||
+                  l.categoria != categoriaAjuste &&
+                      l.data.compareTo(recente) >= 0)
+                l.chave,
+          },
     cursor: () =>
         (trocado || dados.cursor == null) && !leitura.resposta.completa
             ? null

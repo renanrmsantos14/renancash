@@ -8,6 +8,9 @@ const categoriaAjuste = '0';
 /// Categoria do que o usuário ainda não ensinou.
 const categoriaAClassificar = '${prefixoBanco}classificar';
 
+/// Categoria do que o usuário olhou e disse que não sabe o que é.
+const categoriaNaoSei = '${prefixoBanco}nao-sei';
+
 // Mesma lista do CAT_FORA do servidor (apps/worker/public/regras.js), menos o imposto sobre investimento, que é gasto.
 final _categoriaFora = RegExp(
   r'credit card payment|same person transfer|(?<!taxes on )investment|fixed income|mutual funds|variable income|savings|pension|margin',
@@ -39,7 +42,8 @@ final _finalQueMuda = RegExp(r'\s\d{1,2}/\d{1,2}$');
 /// apontando para ela não ensina nada.
 List<TituloAssociado> normalizarTitulos(List<TituloAssociado> titulos) => [
       for (final t in titulos)
-        if (t.categoria != categoriaAClassificar)
+        if (t.categoria != categoriaAClassificar &&
+            t.categoria != categoriaNaoSei)
           TituloAssociado(
             normalizar(t.titulo).replaceFirst(_finalQueMuda, ''),
             t.categoria,

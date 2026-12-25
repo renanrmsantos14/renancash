@@ -50,6 +50,7 @@ class TransacaoBanco {
     this.category,
     this.scheduled = false,
     this.entreMinhas = false,
+    this.contraparte,
   });
 
   factory TransacaoBanco.fromJson(Map<String, dynamic> json) => TransacaoBanco(
@@ -62,6 +63,7 @@ class TransacaoBanco {
         category: json['category'] as String?,
         scheduled: json['scheduled'] == 1,
         entreMinhas: json['entre_minhas'] == 1,
+        contraparte: json['contraparte'] as String?,
       );
 
   final String id;
@@ -75,6 +77,9 @@ class TransacaoBanco {
   final String? category;
   final bool scheduled;
   final bool entreMinhas;
+
+  /// Nome de quem pagou ou recebeu, quando o banco informa (Pix, transferência).
+  final String? contraparte;
 
   bool get efetivada => status != 'PENDING' && !scheduled;
 }

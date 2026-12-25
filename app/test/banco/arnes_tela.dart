@@ -5,6 +5,7 @@ import 'package:banco_nucleo/banco_nucleo.dart';
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/dados.dart';
 import 'package:budget/banco/tela.dart';
+import 'package:budget/banco/validar.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -84,7 +85,91 @@ class ServicoFalso implements ServicoBanco {
 
   @override
   Future<String?> esquecerTudo() async => null;
+
+  @override
+  final ValueNotifier<List<Pendente>> pendentes = ValueNotifier(const []);
+
+  void _tirar(Pendente p) => pendentes.value = [...pendentes.value]..remove(p);
+
+  @override
+  Future<String?> atualizarPendentes() async {
+    chamadas.add('atualizarPendentes');
+    return null;
+  }
+
+  @override
+  Future<String?> validar(Pendente p, {required bool comDivida}) async {
+    chamadas.add('validar ${p.chave} ${comDivida ? 'com' : 'sem'} dívida');
+    _tirar(p);
+    return null;
+  }
+
+  @override
+  Future<String?> naoSei(Pendente p) async {
+    chamadas.add('naoSei ${p.chave}');
+    _tirar(p);
+    return null;
+  }
+
+  @override
+  Future<String?> categorizar(Pendente p, TransactionCategory c) async {
+    chamadas.add('categorizar ${p.chave} ${c.categoryPk}');
+    return null;
+  }
 }
+
+TransactionCategory categoria(String pk, String nome, {String? principal}) =>
+    TransactionCategory(
+      categoryPk: pk,
+      name: nome,
+      dateCreated: DateTime(2026),
+      order: 0,
+      income: false,
+      iconName: 'groceries.png',
+      mainCategoryPk: principal,
+    );
+
+Pendente pendente(
+  String id,
+  String nome,
+  double valor, {
+  int dia = 20,
+  String carteira = 'Inter',
+  TransactionCategory? em,
+  String? divida,
+  TransactionCategory? categoriaDaDivida,
+}) =>
+    Pendente(
+      transacao: Transaction(
+        transactionPk: 'mb:$id',
+        name: nome,
+        amount: valor,
+        note: '',
+        categoryFk: em?.categoryPk ?? categoriaAClassificar,
+        walletFk: 'mb:conta',
+        dateCreated: DateTime(2026, 12, dia, 12),
+        income: valor > 0,
+        paid: true,
+        skipPaid: false,
+      ),
+      carteira: carteira,
+      categoria: em,
+      divida: divida == null
+          ? null
+          : Objective(
+              objectivePk: divida,
+              type: ObjectiveType.loan,
+              name: divida,
+              amount: 0,
+              order: 0,
+              dateCreated: DateTime(2026),
+              income: false,
+              pinned: true,
+              archived: false,
+              walletFk: '0',
+            ),
+      categoriaDaDivida: categoriaDaDivida,
+    );
 
 Map<String, dynamic> contaJson(
   String id, {
@@ -169,6 +254,7 @@ Future<void> abrir(
   double densidade = 1,
   List<TransactionWallet> carteiras = const [],
   Key? chave,
+  Widget Function(ServicoFalso)? tela,
 }) async {
   tester.view.physicalSize = tamanho * densidade;
   tester.view.devicePixelRatio = densidade;
@@ -191,8 +277,8 @@ Future<void> abrir(
       home: const Scaffold(body: Text('início')),
     ),
   ));
-  navegador.currentState!
-      .push(MaterialPageRoute(builder: (_) => TelaBanco(servico: servico)));
+  navegador.currentState!.push(MaterialPageRoute(
+      builder: (_) => tela?.call(servico) ?? TelaBanco(servico: servico)));
   await assentar(tester);
 }
 

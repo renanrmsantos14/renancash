@@ -16,6 +16,8 @@ class DadosBanco {
     this.registro = const Registro(),
     this.cursor,
     this.ultimaSincronizacao,
+    this.contrapartes,
+    this.aValidar,
   });
 
   factory DadosBanco.fromJson(Map<String, dynamic> json) {
@@ -28,6 +30,9 @@ class DadosBanco {
       cursor = null;
     }
     final ultima = json['ultimaSincronizacao'] as String?;
+    final contrapartes = json['contrapartes'] as Map<String, dynamic>?;
+    // Arquivo de antes de o app guardar os nomes: só a leitura completa os traz.
+    if (contrapartes == null) cursor = null;
     return DadosBanco(
       endereco: json['endereco'] as String?,
       token: json['token'] as String?,
@@ -43,6 +48,8 @@ class DadosBanco {
       registro: registro,
       cursor: cursor,
       ultimaSincronizacao: ultima == null ? null : DateTime.parse(ultima),
+      contrapartes: contrapartes?.cast<String, String>(),
+      aValidar: (json['aValidar'] as List<dynamic>?)?.cast<String>().toSet(),
     );
   }
 
@@ -68,6 +75,12 @@ class DadosBanco {
   final String? cursor;
   final DateTime? ultimaSincronizacao;
 
+  /// Nome de quem pagou ou recebeu, por id da transação no banco. Nulo: arquivo de antes de o app os guardar.
+  final Map<String, String>? contrapartes;
+
+  /// Chaves das transações do banco que esperam a validação do usuário. Nulo: a fila ainda não foi montada.
+  final Set<String>? aValidar;
+
   /// `token` e `cursor` vêm como função para poderem voltar a nulo.
   DadosBanco copyWith({
     String? endereco,
@@ -80,6 +93,8 @@ class DadosBanco {
     Registro? registro,
     String? Function()? cursor,
     DateTime? ultimaSincronizacao,
+    Map<String, String>? contrapartes,
+    Set<String>? aValidar,
   }) =>
       DadosBanco(
         endereco: endereco ?? this.endereco,
@@ -92,6 +107,8 @@ class DadosBanco {
         registro: registro ?? this.registro,
         cursor: cursor == null ? this.cursor : cursor(),
         ultimaSincronizacao: ultimaSincronizacao ?? this.ultimaSincronizacao,
+        contrapartes: contrapartes ?? this.contrapartes,
+        aValidar: aValidar ?? this.aValidar,
       );
 
   Map<String, dynamic> toJson() => {
@@ -105,6 +122,8 @@ class DadosBanco {
         'registro': registro.toJson(),
         'cursor': cursor,
         'ultimaSincronizacao': ultimaSincronizacao?.toIso8601String(),
+        'contrapartes': contrapartes,
+        'aValidar': aValidar?.toList(),
       };
 }
 

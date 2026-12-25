@@ -11,6 +11,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'package:budget/banco/tela_validar.dart';
+import 'package:budget/banco/validar.dart';
+
 import 'arnes_tela.dart';
 
 Future<void> _fonte(String familia, List<String> arquivos) async {
@@ -159,6 +162,42 @@ void main() {
               .writeAsBytes(png!.buffer.asUint8List());
         });
         debugDisableShadows = sombras;
+      }, skip: pasta == null);
+    }
+  }
+
+  final mercado = categoria('mercado', 'Mercado');
+  final recebi = categoria('recebi', 'Recebi dívida');
+  final filas = {
+    'validar-fila': [
+      pendente('a', 'Mercado Exemplo', -84.9, em: mercado),
+      pendente('b', 'LOJA DESCONHECIDA 123', -35, dia: 19, carteira: 'Cartão'),
+      pendente('c', 'PIX RECEBIDO', 50,
+          dia: 18, divida: 'Pai', categoriaDaDivida: recebi),
+      pendente('d', 'PIX ENVIADO', -120, dia: 17, divida: 'Pai'),
+    ],
+    'validar-vazia': <Pendente>[],
+  };
+  for (final escuro in [false, true]) {
+    final tema = escuro ? 'escuro' : 'claro';
+    for (final MapEntry(key: nome, value: fila) in filas.entries) {
+      testWidgets('$nome $tema', (tester) async {
+        appStateSettings['theme'] = escuro ? 'dark' : 'light';
+        final chave = GlobalKey();
+        await abrir(tester, ServicoFalso(estado())..pendentes.value = fila,
+            escuro: escuro,
+            tamanho: const Size(412, 915),
+            densidade: 2,
+            chave: chave,
+            tela: (s) => TelaValidar(servico: s));
+        await tester.runAsync(() async {
+          final area = chave.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+          final imagem = await area.toImage(pixelRatio: 2);
+          final png = await imagem.toByteData(format: ui.ImageByteFormat.png);
+          await File('$pasta/$nome-$tema.png')
+              .writeAsBytes(png!.buffer.asUint8List());
+        });
       }, skip: pasta == null);
     }
   }
