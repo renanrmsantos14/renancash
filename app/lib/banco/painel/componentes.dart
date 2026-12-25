@@ -35,13 +35,7 @@ String semCentavos(BuildContext context, double valor) =>
 /// Mês mostrado no Início e em Dias: trocar num lugar troca no outro.
 final mesDoPainel = ValueNotifier<DateTime>(DateTime.now().firstDayOfMonth());
 
-/// Dia escolhido em Dias; nulo mostra o mês inteiro.
-final diaDoPainel = ValueNotifier<DateTime?>(null);
-
-void escolherMes(DateTime mes) {
-  diaDoPainel.value = null;
-  mesDoPainel.value = mes.firstDayOfMonth();
-}
+void escolherMes(DateTime mes) => mesDoPainel.value = mes.firstDayOfMonth();
 
 /// O app ficou aberto de um dia para o outro: quem via o mês que era o atual
 /// passa para o novo; quem escolheu outro mês fica nele.

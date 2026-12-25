@@ -22,39 +22,19 @@ class ResumoMes {
           t.type == TransactionSpecialType.debt) continue;
       final valor =
           t.amount * amountRatioToPrimaryCurrencyGivenPk(carteiras, t.walletFk);
-      final dia = t.dateCreated.justDay();
       if (t.income) {
         entrou += valor;
-        entrouNoDia[dia] = (entrouNoDia[dia] ?? 0) + valor;
       } else {
         saiu -= valor;
-        saiuNoDia[dia] = (saiuNoDia[dia] ?? 0) - valor;
         final (_, antes) = _porCategoria[t.categoryFk] ?? (null, 0.0);
         _porCategoria[t.categoryFk] = (item.category, antes - valor);
-        final noDia = _categoriaNoDia[t.categoryFk] ??= {};
-        noDia[dia] = (noDia[dia] ?? 0) - valor;
       }
     }
   }
 
   double entrou = 0;
   double saiu = 0;
-  final entrouNoDia = <DateTime, double>{};
-  final saiuNoDia = <DateTime, double>{};
   final _porCategoria = <String, (TransactionCategory, double)>{};
-  final _categoriaNoDia = <String, Map<DateTime, double>>{};
-
-  /// Quanto já tinha saído ao fim de cada dia de [periodo]; com [categoria],
-  /// só nela.
-  List<double> acumulado(DateTimeRange periodo, {String? categoria}) {
-    final noDia =
-        categoria == null ? saiuNoDia : _categoriaNoDia[categoria] ?? const {};
-    var soma = 0.0;
-    return [
-      for (var i = 0; i < diasEntre(periodo.start, periodo.end); i++)
-        soma += noDia[diaMais(periodo.start, i)] ?? 0,
-    ];
-  }
 
   /// Do maior gasto para o menor.
   late final List<(TransactionCategory, double)> ondeFoi = [

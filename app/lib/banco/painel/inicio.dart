@@ -1,13 +1,11 @@
-/// Início: quanto está livre, o gráfico do período e para onde foi o dinheiro.
+/// Início: quanto está livre e em quais categorias o dinheiro foi.
 library;
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/painel/componentes.dart';
-import 'package:budget/banco/painel/curva.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/pele.dart';
@@ -57,16 +55,16 @@ class PainelInicio extends StatefulWidget {
   State<PainelInicio> createState() => _PainelInicioState();
 }
 
-/// Quanto tempo o gráfico mostra; o mês vem de [mesDoPainel].
+/// De quanto tempo é a soma; o mês vem de [mesDoPainel].
 enum Janela {
-  semana('Semana', 'na semana', 'a semana anterior'),
-  mes('Mês', 'no mês', 'o mês anterior'),
-  tresMeses('3 meses', 'em 3 meses', 'os 3 meses anteriores'),
-  ano('Ano', 'no ano', 'o ano anterior');
+  semana('Semana', 'na semana'),
+  mes('Mês', 'no mês'),
+  tresMeses('3 meses', 'em 3 meses'),
+  ano('Ano', 'no ano');
 
-  const Janela(this.nome, this.quando, this.anterior);
+  const Janela(this.nome, this.quando);
 
-  final String nome, quando, anterior;
+  final String nome, quando;
 
   /// [mes] é o dia 1. A semana são os 7 dias até hoje, ou até o fim do mês.
   DateTimeRange periodo(DateTime mes) {
@@ -81,31 +79,20 @@ enum Janela {
           start: DateTime(mes.year), end: DateTime(mes.year, 12, 31)),
     };
   }
-
-  DateTimeRange antes(DateTime mes) => switch (this) {
-        semana => DateTimeRange(
-            start: diaMais(periodo(mes).start, -7),
-            end: diaMais(periodo(mes).start, -1)),
-        Janela.mes => periodoDoMes(DateTime(mes.year, mes.month - 1)),
-        tresMeses => periodo(DateTime(mes.year, mes.month - 3)),
-        ano => periodo(DateTime(mes.year - 1)),
-      };
 }
 
 class _PainelInicioState extends State<PainelInicio> {
   final _orcamentos = database.watchAllBudgets(hideArchived: true);
   Janela _janela = Janela.mes;
 
-  /// O que está na tela. Só muda quando o período novo e o anterior a ele já
-  /// foram lidos: nunca mostra o número de um com o nome do outro.
+  /// O que está na tela. Só muda quando o período novo já foi lido: nunca
+  /// mostra o número de um com o nome do outro.
   ({
     Janela janela,
     DateTimeRange periodo,
-    DateTimeRange antes,
     List<TransactionWithCategory> lista,
-    List<TransactionWithCategory> anteriores,
   })? _lido;
-  final _leituras = <StreamSubscription<void>>[];
+  StreamSubscription<void>? _leitura;
 
   @override
   void initState() {
@@ -117,45 +104,16 @@ class _PainelInicioState extends State<PainelInicio> {
   @override
   void dispose() {
     mesDoPainel.removeListener(_ler);
-    _parar();
+    _leitura?.cancel();
     super.dispose();
   }
 
-  void _parar() {
-    for (final l in _leituras) {
-      l.cancel();
-    }
-    _leituras.clear();
-  }
-
   void _ler() {
-    _parar();
     final janela = _janela;
     final periodo = janela.periodo(mesDoPainel.value);
-    final antes = janela.antes(mesDoPainel.value);
-    List<TransactionWithCategory>? lista, anteriores;
-    void chegou() {
-      final l = lista, a = anteriores;
-      if (l == null || a == null) return;
-      setState(() => _lido = (
-            janela: janela,
-            periodo: periodo,
-            antes: antes,
-            lista: l,
-            anteriores: a,
-          ));
-    }
-
-    _leituras.addAll([
-      transacoesDe(periodo).listen((l) {
-        lista = l;
-        chegou();
-      }),
-      transacoesDe(antes).listen((l) {
-        anteriores = l;
-        chegou();
-      }),
-    ]);
+    _leitura?.cancel();
+    _leitura = transacoesDe(periodo).listen((lista) => setState(
+        () => _lido = (janela: janela, periodo: periodo, lista: lista)));
   }
 
   @override
@@ -180,8 +138,6 @@ class _PainelInicioState extends State<PainelInicio> {
             aba: _janela,
             periodo: periodo,
             resumo: resumo,
-            anterior:
-                ResumoMes(lido.anteriores, carteiras).acumulado(lido.antes),
             orcamento: orcamentoDoMes(doMes),
             aoTrocar: (nova) {
               setState(() => _janela = nova);
@@ -243,14 +199,13 @@ class _PainelInicioState extends State<PainelInicio> {
       );
 }
 
-/// Número, frase do ritmo, gráfico e abas de período.
-class _Destaque extends StatefulWidget {
+/// Número do período, uma frase e as abas.
+class _Destaque extends StatelessWidget {
   const _Destaque({
     required this.janela,
     required this.aba,
     required this.periodo,
     required this.resumo,
-    required this.anterior,
     required this.orcamento,
     required this.aoTrocar,
   });
@@ -261,120 +216,75 @@ class _Destaque extends StatefulWidget {
   final Janela aba;
   final DateTimeRange periodo;
   final ResumoMes resumo;
-  final List<double> anterior;
   final Budget? orcamento;
   final ValueChanged<Janela> aoTrocar;
 
   @override
-  State<_Destaque> createState() => _DestaqueState();
-}
+  Widget build(BuildContext context) => Column(children: [
+        orcamento == null ? _semLimite(context) : _livre(context, orcamento!),
+        const SizedBox(height: 14),
+        _Abas(aba, aoTrocar),
+        const SizedBox(height: 14),
+      ]);
 
-class _DestaqueState extends State<_Destaque> {
-  int? _tocado;
-
-  @override
-  Widget build(BuildContext context) {
-    final o = widget.orcamento;
-    if (o == null) return _montar(context);
-    // Mês fechado: o período do orçamento que começa dentro dele.
-    final data = _emCurso ? DateTime.now() : widget.periodo.end;
-    final periodo = getBudgetDate(o, data);
-    return GastoDoOrcamento(
-      o,
-      periodo,
-      builder: (context, gasto, limite) => _montar(
+  Widget _semLimite(BuildContext context) => _numero(
         context,
-        gasto: gasto,
-        limite: limite,
-        fim: periodo.end,
-        // O ritmo do gráfico só vale se o orçamento começa no dia 1.
-        noRitmo: periodo.start.justDay() == widget.periodo.start,
+        rotulo: 'Saiu ${janela.quando}',
+        valor: resumo.saiu,
+        frase: resumo.entrou > 0
+            ? 'entrou ${semCentavos(context, resumo.entrou)}'
+            : resumo.saiu > 0
+                ? ' '
+                : 'Nenhuma transação ${janela.quando}',
+      );
+
+  Widget _livre(BuildContext context, Budget o) {
+    final hoje = DateTime.now().justDay();
+    final emCurso = !hoje.isBefore(periodo.start) && !hoje.isAfter(periodo.end);
+    // Mês fechado: o período do orçamento que começa dentro dele.
+    final data = emCurso ? DateTime.now() : periodo.end;
+    final doOrcamento = getBudgetDate(o, data);
+    return GastoDoOrcamento(o, doOrcamento, builder: (context, gasto, limite) {
+      final livre = gasto == null ? null : limite - gasto;
+      final estourou = livre != null && livre < 0;
+      final dias = diasEntre(hoje, doOrcamento.end);
+      return _numero(
+        context,
+        rotulo: estourou
+            ? 'Passou do orçamento'
+            : doOrcamento.end.justDay().isBefore(hoje)
+                ? 'Sobrou no mês'
+                : 'Livre no mês',
+        valor: livre?.abs(),
+        cor: estourou ? Tons.estouro : null,
+        frase: gasto == null
+            ? ' '
+            : [
+                'saiu ${semCentavos(context, gasto)} de ${semCentavos(context, limite)}',
+                if (emCurso && livre! > 0)
+                  '${semCentavos(context, livre / dias)} por dia',
+              ].join('  ·  '),
         abrir: () => pushRoute(
             context, BudgetPage(budgetPk: o.budgetPk, dateForRange: data)),
-      ),
-    );
+      );
+    });
   }
 
-  DateTime get _hoje => DateTime.now().justDay();
-  bool get _emCurso =>
-      !_hoje.isBefore(widget.periodo.start) &&
-      !_hoje.isAfter(widget.periodo.end);
-
-  Widget _montar(BuildContext context,
-      {double? gasto,
-      double? limite,
-      DateTime? fim,
-      bool noRitmo = false,
-      VoidCallback? abrir}) {
-    final t = Tons.of(context);
-    final p = widget.periodo;
-    final total = diasEntre(p.start, p.end);
-    final futuro = _hoje.isBefore(p.start);
-    final ate = futuro
-        ? 0
-        : _emCurso
-            ? diasEntre(p.start, _hoje)
-            : total;
-    final valores = widget.resumo.acumulado(p).take(ate).toList();
-    final guia = noRitmo
-        ? [for (var i = 1; i <= total; i++) limite! * i / total]
-        : widget.anterior;
-    final temGuia = guia.isNotEmpty && guia.last > 0;
-
-    final ultimo = valores.length - 1;
-    final dia = min(_tocado ?? ultimo, ultimo);
-    final saiu = valores.isEmpty ? 0.0 : valores[dia];
-    // Positivo: gastou menos que a guia até o mesmo dia.
-    final folga = temGuia && valores.isNotEmpty
-        ? guia[dia < guia.length ? dia : guia.length - 1] - saiu
-        : null;
-    final livre = limite == null || gasto == null ? null : limite - gasto;
-    final estourou = livre != null && livre < 0;
-    final cor = estourou
-        ? Tons.estouro
-        : folga != null && folga < 0
-            ? t.marca
-            : t.receita;
-
-    final acabou = (fim ?? p.end).justDay().isBefore(_hoje);
-    final comLimite = limite != null && _tocado == null;
-    final rotulo = _tocado != null
-        ? 'Saiu até ${getWordedDateShort(diaMais(p.start, dia))}'
-        : limite == null
-            ? 'Saiu ${widget.janela.quando}'
-            : estourou
-                ? 'Passou do orçamento'
-                : acabou
-                    ? 'Sobrou no mês'
-                    : 'Livre no mês';
-    final numero = comLimite ? livre?.abs() : saiu;
-    final ritmo = folga == null
-        ? null
-        : comLimite && acabou
-            ? null
-            : noRitmo
-                ? '${_inteiro(folga)} ${folga < 0 ? 'acima' : 'abaixo'} do ritmo'
-                : '${_inteiro(folga)} a ${folga < 0 ? 'mais' : 'menos'} que ${widget.janela.anterior}';
-    final dias = fim == null ? 0 : diasEntre(_hoje, fim);
-    final resto = !comLimite
-        ? limite == null && _tocado == null && widget.resumo.entrou > 0
-            ? 'entrou ${_inteiro(widget.resumo.entrou)}'
-            : null
-        : gasto == null
-            ? ' '
-            : _emCurso && livre! > 0
-                ? '${_inteiro(livre / dias)} por dia'
-                : '${(gasto / limite * 100).round()}% de ${_inteiro(limite)}';
-    final vazio = widget.resumo.saiu == 0 && widget.resumo.entrou == 0;
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget _numero(
+    BuildContext context, {
+    required String rotulo,
+    required double? valor,
+    required String frase,
+    Color? cor,
+    VoidCallback? abrir,
+  }) =>
       Semantics(
         button: abrir != null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: abrir,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(margem, 6, margem, 0),
+            padding: const EdgeInsets.fromLTRB(margem, 10, margem, 0),
             child: SizedBox(
               width: double.infinity,
               child: Column(
@@ -382,59 +292,25 @@ class _DestaqueState extends State<_Destaque> {
                 children: [
                   Letra(rotulo, fraca: true),
                   const SizedBox(height: 2),
-                  if (numero == null)
-                    const Numero(' ', tamanho: 42)
+                  if (valor == null)
+                    const Numero(' ', tamanho: 48)
                   else
-                    NumeroRolante(dinheiro(context, numero, simbolo: true),
-                        cor: estourou && comLimite ? Tons.estouro : null),
+                    NumeroRolante(dinheiro(context, valor, simbolo: true),
+                        tamanho: 48, cor: cor),
                   const SizedBox(height: 4),
-                  if (vazio && limite == null)
-                    Letra('Nenhuma transação ${widget.janela.quando}',
-                        fraca: true)
-                  else
-                    Text.rich(
-                      TextSpan(children: [
-                        if (ritmo != null)
-                          TextSpan(
-                              text: ritmo,
-                              style: letra(context, forte: true, cor: cor)),
-                        if (ritmo != null && resto != null)
-                          const TextSpan(text: '  ·  '),
-                        TextSpan(text: resto ?? (ritmo == null ? ' ' : '')),
-                      ]),
-                      style: letra(context, cor: t.fraco),
-                    ),
+                  Letra(frase, fraca: true, linhas: 2),
                 ],
               ),
             ),
           ),
         ),
-      ),
-      if (valores.isNotEmpty && widget.resumo.saiu > 0) ...[
-        const SizedBox(height: 14),
-        Curva(
-          key: ValueKey(p),
-          valores: valores,
-          total: total,
-          guia: temGuia ? guia : const [],
-          cor: cor,
-          aoTocar: (dia) => setState(() => _tocado = dia),
-        ),
-      ],
-      const SizedBox(height: 10),
-      _Abas(widget.aba, cor, widget.aoTrocar),
-      const SizedBox(height: 14),
-    ]);
-  }
-
-  String _inteiro(double v) => semCentavos(context, v.abs());
+      );
 }
 
 class _Abas extends StatelessWidget {
-  const _Abas(this.aberta, this.cor, this.aoTrocar);
+  const _Abas(this.aberta, this.aoTrocar);
 
   final Janela aberta;
-  final Color cor;
   final ValueChanged<Janela> aoTrocar;
 
   @override
@@ -458,7 +334,9 @@ class _Abas extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 13, vertical: 6),
                             decoration: BoxDecoration(
-                              color: j == aberta ? cor : cor.withOpacity(0),
+                              color: j == aberta
+                                  ? Tons.of(context).receita
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(9),
                             ),
                             child: FittedBox(
@@ -468,7 +346,7 @@ class _Abas extends StatelessWidget {
                                   forte: true,
                                   cor: j == aberta
                                       ? Tons.of(context).fundo
-                                      : cor),
+                                      : Tons.of(context).fraco),
                             ),
                           ),
                         ),
@@ -506,29 +384,33 @@ class _ParaValidar extends StatelessWidget {
         dentro: const EdgeInsetsDirectional.fromSTEB(12, 12, 14, 12),
         aoTocar: () => pushRoute(context, TelaValidar(servico: servico)),
         child: Row(children: [
-          SizedBox(
-            width: n > 1 ? 68 : 40,
-            height: 40,
-            child: Stack(children: [
-              for (final (i, p) in pendentes.take(2).indexed)
-                PositionedDirectional(
-                  start: i * 27,
-                  child: Container(
-                    decoration: ShapeDecoration(
-                      color: t.sup,
-                      shape: CircleBorder(
-                          side: BorderSide(
-                              color: t.sup,
-                              width: 3,
-                              strokeAlign: BorderSide.strokeAlignOutside)),
+          // Tela estreita ou letra grande: o texto vem antes do desenho.
+          if (MediaQuery.sizeOf(context).width >=
+              MediaQuery.textScalerOf(context).scale(330)) ...[
+            SizedBox(
+              width: n > 1 ? 68 : 40,
+              height: 40,
+              child: Stack(children: [
+                for (final (i, p) in pendentes.take(2).indexed)
+                  PositionedDirectional(
+                    start: i * 27,
+                    child: Container(
+                      decoration: ShapeDecoration(
+                        color: t.sup,
+                        shape: CircleBorder(
+                            side: BorderSide(
+                                color: t.sup,
+                                width: 3,
+                                strokeAlign: BorderSide.strokeAlignOutside)),
+                      ),
+                      child: IconeCategoria(p.subcategoria ?? p.categoria,
+                          tamanho: 23, circulo: true),
                     ),
-                    child: IconeCategoria(p.subcategoria ?? p.categoria,
-                        tamanho: 23, circulo: true),
                   ),
-                ),
-            ]),
-          ),
-          const SizedBox(width: 12),
+              ]),
+            ),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -577,7 +459,8 @@ class _ParaValidar extends StatelessWidget {
   }
 }
 
-/// As maiores categorias do período; no mês, com quanto resta do limite delas.
+/// Todas as categorias do período, da maior para a menor; no mês, com quanto
+/// resta do limite de cada uma.
 class _OndeFoi extends StatelessWidget {
   const _OndeFoi(this.resumo, this.periodo, this.orcamentos);
 
@@ -587,8 +470,8 @@ class _OndeFoi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maiores = [
-      for (final (c, valor) in resumo.ondeFoi.take(5))
+    final categorias = [
+      for (final (c, valor) in resumo.ondeFoi)
         (c, valor, orcamentoDaCategoria(orcamentos, c.categoryPk, periodo)),
     ];
     return Padding(
@@ -601,7 +484,7 @@ class _OndeFoi extends StatelessWidget {
               pushRoute(context, const WalletDetailsPage(wallet: null)),
         ),
         BlocoLista([
-          for (final (c, valor, limite) in maiores)
+          for (final (c, valor, limite) in categorias)
             if (limite == null)
               _linha(context, c, valor)
             else
@@ -620,18 +503,6 @@ class _OndeFoi extends StatelessWidget {
       [double? limite]) {
     final t = Tons.of(context);
     final resta = limite == null ? null : limite - valor;
-    final cor = resta == null
-        ? t.fraco
-        : resta < 0
-            ? Tons.estouro
-            : valor >= limite! * 0.8
-                ? t.marca
-                : t.receita;
-    final hoje = DateTime.now().justDay();
-    final curva = resumo.acumulado(periodo, categoria: c.categoryPk);
-    final ate = hoje.isAfter(periodo.end) || hoje.isBefore(periodo.start)
-        ? curva.length
-        : diasEntre(periodo.start, hoje);
     return Semantics(
       button: true,
       child: GestureDetector(
@@ -656,38 +527,29 @@ class _OndeFoi extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Letra(c.name, forte: true),
-                  Letra(
-                    limite == null
-                        ? '${(valor / resumo.saiu * 100).round()}% do que saiu'
-                        : '${semCentavos(context, valor)} de ${semCentavos(context, limite)}',
-                    tamanho: 13,
-                    fraca: true,
-                  ),
+                  Letra(c.name, tamanho: 16, forte: true),
+                  Letra('${(valor / resumo.saiu * 100).round()}%',
+                      tamanho: 13, fraca: true),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            if (MediaQuery.sizeOf(context).width >= 360) ...[
-              Fagulha(curva.take(ate).toList(), cor),
-              const SizedBox(width: 12),
-            ],
-            Container(
-              width: 92,
-              height: 34,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: resta == null ? t.sup : cor.withOpacity(0.13),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Letra(
-                    '${resta == null ? '' : resta < 0 ? 'passou ' : 'resta '}${semCentavos(context, (resta ?? valor).abs())}',
-                    forte: true,
-                    cor: resta == null ? t.texto : cor),
-              ),
+            const SizedBox(width: 12),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Letra(dinheiro(context, valor), tamanho: 17, forte: true),
+                if (resta != null)
+                  Letra(
+                    '${resta < 0 ? 'passou' : 'resta'} ${semCentavos(context, resta.abs())}',
+                    tamanho: 13,
+                    cor: resta < 0
+                        ? Tons.estouro
+                        : valor >= limite! * 0.8
+                            ? t.marca
+                            : t.receita,
+                  ),
+              ],
             ),
           ]),
         ),
@@ -716,7 +578,6 @@ class _Ultimas extends StatelessWidget {
       padding: const EdgeInsets.only(top: 14),
       child: Column(children: [
         Secao('Últimas', atalho: 'Ver todas', aoTocar: () {
-          diaDoPainel.value = null;
           pageNavigationFrameworkKey.currentState?.changePage(1);
         }),
         for (final TransactionWithCategory(:transaction, :category)
