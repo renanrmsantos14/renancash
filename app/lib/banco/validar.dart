@@ -10,7 +10,7 @@ import 'package:budget/pages/addTransactionPage.dart' show addAssociatedTitles;
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:drift/drift.dart';
 
-const quantosAtalhos = 5;
+const quantosAtalhos = 8;
 
 class Pendente {
   const Pendente({
