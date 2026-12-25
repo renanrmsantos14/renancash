@@ -34,3 +34,5 @@ c58a7be85fe622126a8811beb69fc0db0beb5fc8734c83a0b42870af014dee41  app/android/ap
 a1a967b61665ee255afb0ec0bc249b9f504b5534da0915e20a7d4075f73cb1fb  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 0b388842827ea09a51164991446f171b52f4a5ddf79e5698ab0f7d6d63959256  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png
 56a223d31d0f57ea6f4c77cc37b1e5b7fdd9ca96f562805461937658617ed3ea  app/lib/pages/aboutPage.dart  # gancho do banco em "Apagar todos os dados": o token e o registro do banco saem junto
+93b289af42114f02dd74876406327e2330f365a15eddf9c601ae95380a99ef9f  app/lib/pages/homePage/homePage.dart  # faixa "Validar" no topo da tela inicial quando há transação do banco esperando (app/lib/banco/tela_validar.dart)
+efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct/initializeNotifications.dart  # toque na notificação do banco abre a tela Validar

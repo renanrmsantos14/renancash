@@ -53,21 +53,24 @@ Future<void> criarCarteira(String chave, String? nome) async {
 
 Future<void> garantirCategorias() async {
   await initializeBalanceCorrectionCategory();
-  if (await database.getCategoryInstanceOrNull(categoriaAClassificar) != null) {
-    return;
+  for (final (chave, nome, icone) in const [
+    (categoriaAClassificar, 'A classificar', 'magnifying-glass.png'),
+    (categoriaNaoSei, 'Não sei', 'magic-box.png'),
+  ]) {
+    if (await database.getCategoryInstanceOrNull(chave) != null) continue;
+    await database.createOrUpdateCategory(
+      TransactionCategory(
+        categoryPk: chave,
+        name: nome,
+        colour: toHexString(Colors.blueGrey),
+        iconName: icone,
+        dateCreated: DateTime.now(),
+        order: (await database.getTotalCountOfCategories()).first ?? 0,
+        income: false,
+      ),
+      updateSharedEntry: false,
+    );
   }
-  await database.createOrUpdateCategory(
-    TransactionCategory(
-      categoryPk: categoriaAClassificar,
-      name: 'A classificar',
-      colour: toHexString(Colors.blueGrey),
-      iconName: 'magnifying-glass.png',
-      dateCreated: DateTime.now(),
-      order: (await database.getTotalCountOfCategories()).first ?? 0,
-      income: false,
-    ),
-    updateSharedEntry: false,
-  );
 }
 
 Future<List<TransacaoLocal>> transacoesDoBanco() async {

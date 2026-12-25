@@ -45,6 +45,15 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Aviso: `sincronizarBanco()` (ao abrir e ao voltar) chama `procurarAtualizacaoAoAbrir`, no máximo uma vez por hora e calado na falha (falha ou app bloqueado: tenta de novo na próxima volta); uma oferta e um download por vez; o diálogo de progresso não fecha com Voltar; "Depois", ou fechar a oferta, guarda `atualizacaoOfertada = <build>|<dia>` nas configurações do Cashew. A linha "Procurar atualização" da tela sempre responde.
 - Testes: `flutter test test/banco/atualizador_test.dart` (cliente HTTP de mentira do pacote `http`). O aviso, a barra de progresso e o instalador só se provam no aparelho: instalar um APK de PR, abrir outro PR ou dar push, abrir o app e tocar em "Atualizar".
 
+## Fila de validação (`validar.dart`, `sugestao_divida.dart`, `tela_validar.dart`, `avisos.dart`)
+- Fila = chaves em `aValidar` no `banco.json`. Entra o que o plano insere, menos `categoriaAjuste`; sai com `validar` ou `naoSei`; `categorizar` não tira. `aValidar` nulo (app atualizado) monta a fila só com "A classificar".
+- Arquivo sem `contrapartes` zera o cursor: a leitura completa traz os nomes sem duplicar nada.
+- Sugestão de dívida (`sugerirDividas`, pura): só de quem o usuário já ligou a um empréstimo aberto; a ligação mais recente vale; categoria só do exemplo no mesmo sentido e no mesmo empréstimo, nunca "A classificar" nem "Não sei".
+- "Não sei" não ensina título (`normalizarTitulos` no núcleo ignora a categoria).
+- O que o usuário validou não pode ser mexido pela leitura seguinte: os testes comparam a transação inteira antes e depois.
+- Testes: `banco_test.dart` (grupo "fila de validação"), `sugestao_divida_test.dart`, `tela_validar_test.dart`; prints `validar-*` no `tela_prints_test.dart`.
+- Dois arquivos originais mudam por causa dela (`homePage.dart`, `initializeNotifications.dart`), registrados na trava.
+
 ## Roteiro
 1. Em `app/`: `flutter pub get`, `flutter test test/banco` → `All tests passed!`. Usa servidor falso em loopback e Drift em memória (precisa de `libsqlite3.so` no sistema).
 2. Em `app/packages/banco_nucleo/`: `dart pub get && dart test`.
@@ -59,4 +68,5 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 
 ## Não verificado aqui
 - Atualizador no aparelho: aviso ao abrir, download, pedido do Android para liberar a instalação e o instalador.
+- Fila no aparelho: faixa na tela inicial, notificação ao chegar, lembrete das 20h e o toque que abre "Validar".
 - Servidor real, celular real e APK. Que `no_backup/` fica mesmo fora do backup do Google só se prova trocando de aparelho.

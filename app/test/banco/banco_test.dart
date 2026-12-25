@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:banco_nucleo/banco_nucleo.dart';
 import 'package:budget/banco/banco.dart' hide banco;
+import 'package:budget/banco/validar.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/settings.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1865,6 +1867,430 @@ void main() {
       expect(await saldos(), ['mb:saldo-inicial:corrente:2026-11-01']);
       expect((await chaves()).toSet(), containsAll(['mb:a', 'mb:v']));
       expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+  });
+
+  group('fila de validação', () {
+    Iterable<String> fila() => banco.pendentes.value.map((p) => p.chave);
+    // Datas contadas de hoje: o que entra com categoria só pede validação se for recente.
+    String ha(int dias) => DateTime.now()
+        .subtract(Duration(days: dias))
+        .toIso8601String()
+        .substring(0, 10);
+    Pendente pendente(String id) => banco.pendentes.value
+        .singleWhere((p) => p.chave == chaveDaTransacao(id));
+    Map<String, dynamic> pix(String id, num valor, String? de,
+            {String data = '2026-12-20'}) =>
+        {
+          ...compra(id,
+              conta: 'corrente', valor: valor, descricao: 'PIX', data: data),
+          'contraparte': de,
+        };
+    Future<void> criarEmprestimo(String chave, {bool arquivado = false}) =>
+        database.createOrUpdateObjective(
+          Objective(
+            objectivePk: chave,
+            type: ObjectiveType.loan,
+            name: chave,
+            amount: 0,
+            order: 0,
+            dateCreated: DateTime(2026),
+            income: false,
+            pinned: true,
+            archived: arquivado,
+            walletFk: '0',
+          ),
+        );
+
+    test('o que chega espera na fila, mais nova primeiro; ajuste de saldo não',
+        () async {
+      await criarCategoria('comida');
+      await ensinar('mercado', 'comida', 0);
+      servidor.transacoes = [
+        compra('a', data: ha(3)),
+        compra('b', descricao: 'Mercado Exemplo', data: ha(1)),
+        compra('velha', descricao: 'Mercado Exemplo', data: '2020-06-02'),
+        compra('velha-sem', data: '2020-06-01'),
+        {...compra('c', conta: 'corrente', valor: 50), 'entre_minhas': 1},
+      ];
+      await parear();
+      await escolher(inicio: DateTime(2020));
+      await sincronizar();
+
+      // A antiga que já chegou com categoria não vira pendência; a antiga sem categoria, sim.
+      expect(fila(), ['mb:b', 'mb:a', 'mb:velha-sem']);
+      expect((await uma('velha')).categoryFk, 'comida');
+      expect(pendente('b').categoria!.categoryPk, 'comida');
+      expect(pendente('b').carteira, 'Cartão');
+      expect(pendente('b').pronta(comDivida: false), isTrue);
+      expect(pendente('a').categoria, isNull);
+      expect(pendente('a').pronta(comDivida: true), isFalse);
+      expect(arquivo()['aValidar'],
+          unorderedEquals(['mb:a', 'mb:b', 'mb:velha-sem']));
+    });
+
+    test('confirmar tira da fila e não volta, nem depois de reabrir', () async {
+      await criarCategoria('comida');
+      await ensinar('padaria', 'comida', 0);
+      servidor.transacoes = [
+        compra('a', data: ha(1)),
+        compra('b', data: ha(1))
+      ];
+      await configurar();
+      await sincronizar();
+      final antes = await uma('a');
+
+      expect(await banco.validar(pendente('a'), comDivida: true), isNull);
+
+      expect(fila(), ['mb:b']);
+      expect(await uma('a'), antes);
+      reabrir();
+      servidor.transacoes = [
+        for (final id in ['a', 'b', 'c']) compra(id, data: ha(1)),
+      ];
+      await sincronizar();
+      expect(fila(), unorderedEquals(['mb:b', 'mb:c']));
+      expect(await chaves(), unorderedEquals(['mb:a', 'mb:b', 'mb:c']));
+    });
+
+    test('não sei: vai para a categoria própria, sai da fila e não ensina',
+        () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+
+      expect(await banco.naoSei(pendente('a')), isNull);
+
+      expect(fila(), isEmpty);
+      expect((await uma('a')).categoryFk, categoriaNaoSei);
+      expect((await database.getCategoryInstanceOrNull(categoriaNaoSei))!.name,
+          'Não sei');
+      // Nem um título apontado para ela à mão pelo Cashew ensina alguma coisa.
+      await ensinar('padaria', categoriaNaoSei, 0);
+      servidor.transacoes = [compra('a'), compra('b')];
+      await sincronizar();
+      expect((await uma('b')).categoryFk, categoriaAClassificar);
+      expect((await uma('a')).categoryFk, categoriaNaoSei);
+    });
+
+    test(
+        'trocar a categoria: continua na fila, pronta, e a próxima já chega nela',
+        () async {
+      appStateSettings['autoAddAssociatedTitles'] = true;
+      addTearDown(() => appStateSettings.remove('autoAddAssociatedTitles'));
+      await criarCategoria('comida');
+      await criarCategoria('padoca', principal: 'comida');
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+
+      final sub = (await database.getCategoryInstanceOrNull('padoca'))!;
+      expect(await banco.categorizar(pendente('a'), sub), isNull);
+
+      final a = await uma('a');
+      expect((a.categoryFk, a.subCategoryFk), ('comida', 'padoca'));
+      expect(fila(), ['mb:a']);
+      expect(pendente('a').categoria!.categoryPk, 'comida');
+      expect(pendente('a').subcategoria!.categoryPk, 'padoca');
+      expect(pendente('a').pronta(comDivida: false), isTrue);
+
+      servidor.transacoes = [compra('a'), compra('b')];
+      await sincronizar();
+      final b = await uma('b');
+      expect((b.categoryFk, b.subCategoryFk), ('comida', 'padoca'));
+      expect((await uma('a')).subCategoryFk, 'padoca');
+    });
+
+    test('apagada no app sai da fila', () async {
+      servidor.transacoes = [compra('a'), compra('b')];
+      await configurar();
+      await sincronizar();
+
+      await database.deleteTransactions(['mb:a'], updateSharedEntry: false);
+      expect(await banco.atualizarPendentes(), isNull);
+
+      expect(fila(), ['mb:b']);
+      expect(arquivo()['aValidar'], ['mb:b']);
+    });
+
+    test('dívida: Pix de quem já foi ligado a um empréstimo vira sugestão',
+        () async {
+      await criarCategoria('recebi');
+      await criarEmprestimo('pai');
+      servidor.transacoes = [pix('a', 50, 'João Exemplo')];
+      await configurar();
+      await sincronizar();
+      expect(pendente('a').divida, isNull);
+      // O usuário liga pelo Cashew: empréstimo e categoria.
+      await salvar((await uma('a'))
+          .copyWith(categoryFk: 'recebi', objectiveLoanFk: const Value('pai')));
+      expect(await banco.validar(pendente('a'), comDivida: true), isNull);
+
+      servidor.transacoes = [
+        pix('a', 50, 'João Exemplo'),
+        pix('b', 30, 'JOAO EXEMPLO'),
+        pix('c', 20, 'Maria Exemplo'),
+        pix('d', -10, 'Joao Exemplo'),
+      ];
+      await sincronizar();
+
+      expect(pendente('b').divida!.objectivePk, 'pai');
+      expect(pendente('b').categoriaDaDivida!.categoryPk, 'recebi');
+      expect(pendente('b').pronta(comDivida: true), isTrue);
+      expect(pendente('b').pronta(comDivida: false), isFalse);
+      expect(pendente('c').divida, isNull);
+      // Emprestou de novo: a pessoa é a mesma, mas não há exemplo de saída para copiar a categoria.
+      expect(pendente('d').divida!.objectivePk, 'pai');
+      expect(pendente('d').categoriaDaDivida, isNull);
+      expect(pendente('d').pronta(comDivida: true), isFalse);
+      expect((await uma('b')).objectiveLoanFk, isNull);
+
+      expect(await banco.validar(pendente('b'), comDivida: true), isNull);
+
+      final b = await uma('b');
+      expect(
+          (b.objectiveLoanFk, b.categoryFk, b.amount), ('pai', 'recebi', 30));
+      expect(fila(), unorderedEquals(['mb:c', 'mb:d']));
+      // A próxima leitura não mexe no que foi confirmado.
+      reabrir();
+      await sincronizar();
+      expect(await uma('b'), b);
+      expect((await todas()).length, 4);
+    });
+
+    test('dívida recusada: confirma sem ligar ao empréstimo', () async {
+      await criarCategoria('recebi');
+      await criarCategoria('outra');
+      await criarEmprestimo('pai');
+      servidor.transacoes = [
+        pix('a', 50, 'João Exemplo'),
+        pix('b', 30, 'João Exemplo'),
+      ];
+      await configurar();
+      await sincronizar();
+      await salvar((await uma('a'))
+          .copyWith(categoryFk: 'recebi', objectiveLoanFk: const Value('pai')));
+      await salvar((await uma('b')).copyWith(categoryFk: 'outra'));
+      await banco.atualizarPendentes();
+      expect(pendente('b').divida, isNotNull);
+
+      expect(await banco.validar(pendente('b'), comDivida: false), isNull);
+
+      final b = await uma('b');
+      expect((b.objectiveLoanFk, b.categoryFk), (null, 'outra'));
+    });
+
+    test('dívida aceita não troca a categoria que a transação já tem',
+        () async {
+      await criarCategoria('recebi');
+      await criarCategoria('outra');
+      await criarEmprestimo('pai');
+      servidor.transacoes = [
+        pix('a', 50, 'João Exemplo'),
+        pix('b', 30, 'João Exemplo'),
+      ];
+      await configurar();
+      await sincronizar();
+      await salvar((await uma('a'))
+          .copyWith(categoryFk: 'recebi', objectiveLoanFk: const Value('pai')));
+      await salvar((await uma('b')).copyWith(categoryFk: 'outra'));
+      await banco.atualizarPendentes();
+
+      expect(await banco.validar(pendente('b'), comDivida: true), isNull);
+
+      final b = await uma('b');
+      expect((b.objectiveLoanFk, b.categoryFk), ('pai', 'outra'));
+    });
+
+    test('empréstimo arquivado não é sugerido', () async {
+      await criarEmprestimo('pai', arquivado: true);
+      servidor.transacoes = [
+        pix('a', 50, 'João Exemplo'),
+        pix('b', 30, 'João Exemplo'),
+      ];
+      await configurar();
+      await sincronizar();
+      await salvar(
+          (await uma('a')).copyWith(objectiveLoanFk: const Value('pai')));
+      await banco.atualizarPendentes();
+
+      expect(pendente('b').divida, isNull);
+    });
+
+    test(
+        'app atualizado: lê tudo de novo para ter os nomes, sem duplicar; '
+        'a fila começa só com o que está sem categoria', () async {
+      await criarCategoria('comida');
+      await criarCategoria('recebi');
+      await criarEmprestimo('pai');
+      await ensinar('mercado', 'comida', 0);
+      servidor.transacoes = [
+        compra('a'),
+        compra('b', descricao: 'Mercado Exemplo'),
+        pix('c', 50, 'João Exemplo'),
+        pix('d', 30, 'João Exemplo'),
+      ];
+      await configurar();
+      await sincronizar();
+      await salvar((await uma('c'))
+          .copyWith(categoryFk: 'recebi', objectiveLoanFk: const Value('pai')));
+      final antes = await todas();
+      // O arquivo como a versão anterior do app o gravava.
+      final antigo = arquivo()
+        ..remove('aValidar')
+        ..remove('contrapartes');
+      expect(antigo['cursor'], isNotNull);
+      File('${pasta.path}/banco.json').writeAsStringSync(jsonEncode(antigo));
+      reabrir();
+      servidor.leituras.clear();
+
+      await sincronizar();
+
+      expect(servidor.leituras, [null]);
+      expect(await todas(), antes);
+      expect(fila(), unorderedEquals(['mb:a', 'mb:d']));
+      expect(pendente('d').divida!.objectivePk, 'pai');
+      expect(arquivo()['contrapartes'],
+          {'c': 'João Exemplo', 'd': 'João Exemplo'});
+      // Daí em diante, só o que mudou.
+      await sincronizar();
+      expect(servidor.leituras.last, isNotNull);
+    });
+
+    test('sem internet a fila aparece do mesmo jeito', () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      reabrir();
+      expect(fila(), isEmpty);
+      servidor.status = 500;
+
+      await banco.sincronizar();
+
+      expect(banco.estado.value.ultimoErro, isNotNull);
+      expect(fila(), ['mb:a']);
+    });
+
+    test('toque durante a leitura: vale a transação como ficou, sem duplicar',
+        () async {
+      servidor.transacoes = [compra('a', data: '2026-12-10')];
+      await configurar();
+      await sincronizar();
+      final velha = pendente('a');
+      // O banco troca a transação por outra enquanto o toque espera a leitura.
+      servidor.transacoes = [compra('a2', data: '2026-12-11')];
+      servidor.removidas = ['a'];
+      Future<String?>? toque;
+      // Sem esperar: o toque só anda depois que a leitura sai da fila.
+      servidor.durante = () async {
+        toque ??= banco.naoSei(velha);
+      };
+
+      await sincronizar();
+      expect(await toque, isNull);
+
+      expect(await chaves(), ['mb:a2']);
+      expect((await uma('a2')).categoryFk, categoriaAClassificar);
+      expect(fila(), ['mb:a2']);
+    });
+
+    test('cópia velha da tela não desfaz edição nem traz de volta a apagada',
+        () async {
+      servidor.transacoes = [compra('a'), compra('b')];
+      await configurar();
+      await sincronizar();
+      final (a, b) = (pendente('a'), pendente('b'));
+      await salvar((await uma('a')).copyWith(amount: -1.23, note: 'nota'));
+      await database.deleteTransactions(['mb:b'], updateSharedEntry: false);
+
+      expect(await banco.naoSei(a), isNull);
+      expect(await banco.naoSei(b), isNull);
+
+      final gravada = await uma('a');
+      expect((gravada.amount, gravada.note, gravada.categoryFk),
+          (-1.23, 'nota', categoriaNaoSei));
+      expect(await chaves(), ['mb:a']);
+      expect(fila(), isEmpty);
+    });
+
+    test(
+        'categoria escolhida vale mesmo confirmando com a dívida de uma cópia velha',
+        () async {
+      await criarCategoria('recebi');
+      await criarCategoria('outra');
+      await criarEmprestimo('pai');
+      servidor.transacoes = [
+        pix('a', 50, 'João Exemplo'),
+        pix('b', 30, 'João Exemplo'),
+      ];
+      await configurar();
+      await sincronizar();
+      await salvar((await uma('a'))
+          .copyWith(categoryFk: 'recebi', objectiveLoanFk: const Value('pai')));
+      await banco.atualizarPendentes();
+      final velha = pendente('b');
+      expect(velha.categoria, isNull);
+
+      final outra = (await database.getCategoryInstanceOrNull('outra'))!;
+      expect(await banco.categorizar(velha, outra), isNull);
+      expect(await banco.validar(velha, comDivida: true), isNull);
+
+      final b = await uma('b');
+      expect((b.objectiveLoanFk, b.categoryFk), ('pai', 'outra'));
+    });
+
+    test(
+        'Pix e nome vazio não ensinam título: o próximo Pix chega sem categoria',
+        () async {
+      appStateSettings['autoAddAssociatedTitles'] = true;
+      addTearDown(() => appStateSettings.remove('autoAddAssociatedTitles'));
+      await criarCategoria('comida');
+      servidor.transacoes = [
+        pix('a', -50, 'João Exemplo'),
+        compra('v', descricao: ' '),
+      ];
+      await configurar();
+      await sincronizar();
+      expect(pendente('a').pessoa, 'João Exemplo');
+      expect(pendente('v').pessoa, isNull);
+
+      final comida = (await database.getCategoryInstanceOrNull('comida'))!;
+      expect(await banco.categorizar(pendente('a'), comida), isNull);
+      expect(await banco.categorizar(pendente('v'), comida), isNull);
+
+      expect((await uma('a')).categoryFk, 'comida');
+      expect(await database.select(database.associatedTitles).get(), isEmpty);
+      servidor.transacoes = [
+        pix('a', -50, 'João Exemplo'),
+        compra('v', descricao: ' '),
+        pix('b', 500, 'Maria Exemplo'),
+      ];
+      await sincronizar();
+      expect((await uma('b')).categoryFk, categoriaAClassificar);
+    });
+
+    test('apagar todos os dados esvazia a fila', () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      expect(fila(), ['mb:a']);
+
+      expect(await banco.esquecerTudo(), isNull);
+
+      expect(fila(), isEmpty);
+    });
+
+    test('desconectar esvazia a fila na tela e guarda para a volta', () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+
+      expect(await banco.desconectar(), isNull);
+      expect(fila(), isEmpty);
+
+      await parear();
+      await sincronizar();
+      expect(fila(), ['mb:a']);
     });
   });
 }

@@ -5,7 +5,7 @@
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
 - Etapa: 7 de 7 Entregar e retro
-- Próximo passo: QA no celular do Renan por 3 dias (tarefa 6) com o APK da pré-release `app-teste`, agora com o saldo inicial (tarefa 7); depois, card do merge · com você
+- Próximo passo: o Renan atualiza pelo aviso de versão nova e usa a fila "Validar" (tarefa 9) junto com o QA de 3 dias (tarefa 6) e a conferência do saldo inicial (tarefa 7); depois, card do merge · com você
 - Branch e PR: claude/focused-newton-9ygfku · https://github.com/renanrmsantos14/renancash/pull/133
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
 - Go: 24/12/2026 19:18 por Renan (card)
@@ -61,6 +61,11 @@
 | 25/12/2026 | Data de início recuada não usa o saldo do banco: o saldo inicial intocado sempre vai para a data nova | numa leitura sem saldo o ajuste era pulado e as antigas entravam inteiras; e só a primeira atrasada era absorvida (2ª revisão) | técnica |
 | 25/12/2026 | Atualizador no app novo, dentro do #133: aviso ao abrir e "Procurar atualização" em Configurações › Banco; sem merge por enquanto | o Renan pediu o merge para a atualização aparecer no app, mas o app novo não tinha atualizador: o merge sozinho não mudava nada; descartados: só o merge, e seguir baixando pelo link | Renan (card de 25/12) |
 | 25/12/2026 | Dois canais: o APK de PR enxerga a pré-release `app-teste`, o da `main` só as `app-v*` | senão todo PR aberto viraria aviso de versão nova para quem usa o app oficial | Assumido, avisado no chat |
+| 25/12/2026 | Fila de validação no #133: toda transação do banco espera "Confirmar", "Categoria" ou "Não sei"; faixa na tela inicial; notificação ao chegar e lembrete às 20h | o Renan gostava de validar uma a uma no RenanCash; o ruim era sugestão errada, tela confusa e antiga sem saída ("pode fazer tudo isso sem me consultar") | Renan (mensagem de 25/12) |
+| 25/12/2026 | Sugestão de dívida por pessoa: só repete a ligação que ele já fez (empréstimo de longo prazo do Cashew), vem marcada e ele desmarca | "Sugere, eu confirmo" e Go do contrato da sugestão | Renan (cards de 25/12) |
+| 25/12/2026 | Nada do backup do Cashew é importado: categorias, orçamento e pessoas ele recria à mão | escolha dele; os backups são dado real e não entram no repositório | Renan (card de 25/12) |
+| 25/12/2026 | Quem atualiza começa a fila só com "A classificar"; a primeira leitura depois de atualizar é completa | sem isso todo o histórico viraria pendência antiga; e os nomes de quem pagou só vêm na leitura completa | Assumido |
+| 25/12/2026 | Lembrete às 20h fixo, sem tela de ajuste | menor coisa que funciona; vira ajuste se ele pedir | Assumido |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
 - Duplicada: pendente e parcela futura são apagadas e regravadas a cada sincronização, e o id pode mudar; reconexão do banco traz ids novos para as mesmas transações.
@@ -80,6 +85,7 @@
 | 6 | QA no celular do Renan por 3 dias | 4, 5 | C15 | — | 25/12: 1º achado, saldo do Santander negativo (tarefa 7) |
 | 7 | Saldo inicial automático da conta corrente (achado do QA) | 2, 3 | C16 | Opus nas duas revisões | 25/12: regra no núcleo e ligação com o total da carteira do Cashew; 1ª revisão com sondas (8 achados, regra refeita); 2ª revisão (6 achados: 3 corrigidos, 3 viraram limite na spec); regras desfeitas uma a uma, todas pegas pelos testes; 400 sequências aleatórias com o saldo conferido |
 | 8 | Atualizador: procurar o APK mais novo nas releases, baixar, conferir tamanho e SHA-256 e abrir o instalador | 5 | C17 | Opus na revisão | 25/12: portado do atualizador do app antigo; 24 testes e 21 regras desfeitas; revisão com 11 achados (o grave: Voltar durante o download derrubava a tela), 8 corrigidos; prints da linha nova; 25/12: provado no celular do Renan (1011 → 1012) |
+| 9 | Fila de validação: fila, "Não sei", sugestão de dívida por pessoa, faixa na tela inicial e avisos | 3, 4 | C18 a C20 | Opus na revisão | 25/12: testes do núcleo, do serviço e da tela; prints claro e escuro; revisão Opus com 7 achados (1 alto: ação gravava a cópia velha da tela e podia duplicar ou desfazer edição), 6 corrigidos e 1 aceito como limite; 28 regras desfeitas, 26 acusadas e 2 equivalentes; falta o celular |
 
 Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e 3 → `flutter test` no CI (nível 4); 4 → prints claro e escuro no CI; 5 → API do GitHub mostra a `releases/latest` igual à de antes e a pré-release com `.apk` e `.sha256`; 6 → celular (nível 5).
 

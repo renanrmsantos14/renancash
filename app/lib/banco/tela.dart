@@ -3,6 +3,7 @@
 library;
 
 import 'package:banco_nucleo/banco_nucleo.dart';
+import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/banco/atualizador.dart';
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
@@ -241,6 +242,7 @@ class _TelaBancoState extends State<TelaBanco> {
             if (!estado.conectado)
               ..._formulario(estado)
             else ...[
+              EntradaValidar(servico: _servico),
               if (estado.reconectar) ...[
                 _caixa('Conecte de novo',
                     'O servidor recusou este aparelho. Digite a senha do servidor.'),
