@@ -6,7 +6,7 @@
 
 ## Regras do importador
 - Mão única: o banco só acrescenta. Nunca altera nem recria o que o Renan editou ou apagou.
-- Única remoção (assumido; confirmar com o Renan no card): transação que o banco apagou e que o Renan não tocou sai do app. Sem isso, id trocado pelo banco com aviso atrasado vira duplicada. Editada nunca sai. Anterior à data de início também fica: a substituta dela não entraria.
+- Única remoção (decisão do Renan no card de 24/12/2026): transação que o banco apagou e que o Renan não tocou sai do app. Sem isso, id trocado pelo banco com aviso atrasado vira duplicada. Editada nunca sai. Anterior à data de início também fica: a substituta dela não entraria.
 - Nunca presume: nada de reembolso, rachar conta, empréstimo ou vínculo entre transações. Só usa o que o banco informa.
 - Só entra transação efetivada (`status != PENDING` e `scheduled = 0`), das contas escolhidas, com data igual ou posterior à data de início. A data de início só barra o que é novo: o que já entrou continua reconhecido em qualquer data.
 - Conta desconectada (banco reconectado) não lança nem apaga: só serve para reconhecer o que já entrou. A conta nova assume a carteira da antiga quando é a única igual (tipo, subtipo e nome; o banco também, quando o servidor o informa); senão aparece como conta nova e o Renan diz na tela se ela continua uma carteira.

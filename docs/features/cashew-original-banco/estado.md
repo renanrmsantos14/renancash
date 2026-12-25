@@ -53,7 +53,8 @@
 | 24/12/2026 | "Apagar todos os dados" do Cashew também apaga o arquivo do banco (gancho em `aboutPage.dart`, registrado na trava) | o token que lê as transações e a memória do importador ficavam no aparelho depois de zerar o app | Claude (técnica; assumido) |
 | 24/12/2026 | Erro do banco local aparece só com o tipo do erro | o texto do SQLite trazia descrição e valor da transação; um print do erro levaria dado real | Claude (segurança, achado da revisão) |
 | 24/12/2026 | Segurança: revisado, 2 achados corrigidos (erro com dados da transação; token que ficava depois de zerar o app) | o terceiro, sobre a chave de assinatura no CI, não nasce deste PR e está em Pendências | Claude |
-| 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; **assumido, a confirmar no card** | Claude (assumido) |
+| 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; a editada nunca sai | Renan (card de 24/12, 23:40) |
+| 24/12/2026 | Trava da retro aprovada: teste de sequências aleatórias com invariantes no CI do app, em PR próprio sobre a branch da feature | os 11 defeitos da regra conta ↔ carteira só apareceram com sequências aleatórias | Renan (card de 24/12, 23:40) |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
 - Duplicada: pendente e parcela futura são apagadas e regravadas a cada sincronização, e o id pode mudar; reconexão do banco traz ids novos para as mesmas transações.
