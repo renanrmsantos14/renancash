@@ -22,10 +22,6 @@ on:
       - '.github/workflows/checks-app.yml'
   workflow_dispatch:
 
-concurrency:
-  group: checks-app-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -33,8 +29,15 @@ jobs:
   app:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Push novo cancela a conferência do anterior; a publicação tem a fila dela, mais abaixo.
+    concurrency:
+      group: checks-app-${{ github.ref }}
+      cancel-in-progress: true
     outputs:
       versao: ${{ steps.apk.outputs.versao }}
+    env:
+      # PR de fork não recebe a chave de assinatura: confere tudo, só não gera o APK.
+      ASSINA: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     defaults:
       run:
         working-directory: app
@@ -77,6 +80,7 @@ jobs:
 
       # Mesma chave em toda execução: um APK de teste instala por cima do anterior.
       - name: Chave de assinatura
+        if: env.ASSINA == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -93,8 +97,11 @@ jobs:
           } > android/key.properties
 
       # O número de build cresce a cada execução: um APK novo sempre instala por cima do anterior.
+      # Não renomeie este arquivo: a contagem das execuções recomeça. Se for preciso, suba a base 1000
+      # acima do último build publicado; reexecutar uma execução antiga repete o número dela.
       - name: APK
         id: apk
+        if: env.ASSINA == 'true'
         run: |
           build=$((1000 + GITHUB_RUN_NUMBER))
           versao="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)+$build"
@@ -105,6 +112,7 @@ jobs:
           echo "versao=$versao" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: env.ASSINA == 'true'
         with:
           name: renancash2-apk
           path: ${{ runner.temp }}/apk/
@@ -124,6 +132,11 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A pré-release de teste é uma só para todos os PRs: uma publicação por vez, e nenhuma é cortada
+    # depois de apagar a anterior.
+    concurrency:
+      group: publicar-${{ github.event_name == 'push' && github.run_id || 'app-teste' }}
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
@@ -142,9 +155,12 @@ jobs:
           if [ -n "$PR" ]; then
             tag=app-teste
             titulo="RenanCash 2 · teste ($VERSAO)"
-            notas="APK de teste do PR #$PR, commit ${COMMIT:0:7}. Instala ao lado do RenanCash atual."
-            # Uma só pré-release de teste: sai a anterior, com a tag.
-            gh release delete "$tag" --cleanup-tag --yes 2>/dev/null || true
+            notas="APK de teste do PR #$PR (commit ${COMMIT:0:7}, mesclado à main). Instala ao lado do RenanCash atual."
+            # Uma só pré-release de teste: sai a anterior, com a tag. Falha ao apagar reprova, para o APK novo
+            # não ficar numa tag que aponta para o commit antigo.
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release delete "$tag" --cleanup-tag --yes
+            fi
           else
             tag="app-v$VERSAO"
             titulo="RenanCash 2 · $VERSAO"
