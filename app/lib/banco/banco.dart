@@ -18,29 +18,30 @@ import 'package:budget/banco/cliente.dart';
 import 'package:budget/banco/dados.dart';
 import 'package:budget/functions.dart' show lockAppWaitForRestart;
 import 'package:budget/struct/databaseGlobal.dart';
-import 'package:budget/struct/settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 const enderecoPadrao = 'https://renancash.renanrmsantos14.workers.dev';
 
-final banco = ServicoBanco(getApplicationSupportDirectory);
+final banco = ServicoBanco(_pastaSemBackup);
 
-/// Gancho de `main.dart`, logo depois de `initializeSettings()`: num backup restaurado ou app zerado
-/// (`hasOnboarded` volta a falso), o que falta no banco local não foi apagado pelo usuário.
-Future<void> prepararBanco() async {
-  if (isDatabaseImportedOnThisSession ||
-      appStateSettings['hasOnboarded'] != true) {
-    await banco.esquecerImportadas();
-  }
+/// O arquivo guarda o token do servidor: no Android fica na pasta que o backup automático do sistema não leva. Num
+/// aparelho novo é preciso conectar de novo, e o registro é refeito pelo que está no app.
+Future<Directory> _pastaSemBackup() async {
+  final arquivos = await getApplicationSupportDirectory();
+  return Platform.isAndroid
+      ? Directory('${arquivos.parent.path}/no_backup')
+      : arquivos;
 }
 
 /// Gancho ao abrir e ao voltar para o app. Não espera: o app abre normal sem internet.
 void sincronizarBanco() {
   // Backup recém-importado ou app zerado: até reiniciar, o banco aberto não é o que vale.
   if (lockAppWaitForRestart) return;
-  unawaited(banco.sincronizar());
+  unawaited(banco.sincronizarAoVoltar());
 }
+
+const _entreLeituras = Duration(minutes: 5);
 
 /// O que a tela precisa saber.
 class EstadoBanco {
@@ -100,7 +101,6 @@ class ServicoBanco {
 
   final ArquivoBanco _arquivo;
   DadosBanco? _dados;
-  bool _esquecer = false;
   Future<void> _fila = Future.value();
   Future<void>? _sincronizacao;
 
@@ -153,10 +153,16 @@ class ServicoBanco {
   Future<void> sincronizar() => _sincronizacao ??=
       _emFila(_sincronizar).whenComplete(() => _sincronizacao = null);
 
-  /// Descarta o registro e o cursor antes de qualquer leitura.
-  Future<void> esquecerImportadas() {
-    _esquecer = true;
-    return _emFila(_carregar);
+  /// O Cashew avisa a volta ao app até ao fechar a barra de notificações, e cada leitura relê as transações do banco
+  /// que estão no app. Dentro do intervalo, só lê de novo se a última falhou.
+  Future<void> sincronizarAoVoltar() async {
+    final EstadoBanco(:ultimaSincronizacao, :ultimoErro) = _estado.value;
+    if (ultimoErro == null &&
+        ultimaSincronizacao != null &&
+        DateTime.now().difference(ultimaSincronizacao).abs() < _entreLeituras) {
+      return;
+    }
+    await sincronizar();
   }
 
   /// Uma ação por vez: senão a gravação de uma sincronização em andamento desfaria a escolha de contas. Devolve o erro.
@@ -173,20 +179,7 @@ class ServicoBanco {
     return resultado;
   }
 
-  Future<DadosBanco> _carregar() async {
-    var dados = _dados ??= await _arquivo.ler();
-    if (_esquecer) {
-      if (dados.cursor != null || dados.registro.importadas.isNotEmpty) {
-        dados = dados.copyWith(
-          registro: const Registro(),
-          cursor: () => null,
-        );
-        await _guardar(dados);
-      }
-      _esquecer = false;
-    }
-    return dados;
-  }
+  Future<DadosBanco> _carregar() async => _dados ??= await _arquivo.ler();
 
   Future<void> _guardar(DadosBanco dados) async {
     await _arquivo.gravar(dados);
@@ -216,7 +209,8 @@ class ServicoBanco {
       final carteiras = await chavesDasCarteiras();
       final importa =
           dados.escolhidas.any((e) => carteiras.contains(e.carteira));
-      // Enquanto a conta ficou sem carteira, as transações dela passaram sem entrar.
+      // A carteira voltou sem passar pela tela (backup restaurado). Enquanto a conta ficou sem ela, as transações
+      // passaram sem entrar.
       final voltou = dados.escolhidas.any((e) =>
           dados.semCarteira.contains(e.id) && carteiras.contains(e.carteira));
       // Sem conta para importar, só interessa a lista de contas, que vem inteira em qualquer leitura.
@@ -227,10 +221,11 @@ class ServicoBanco {
               : dados.cursor;
       while (true) {
         final leitura = await lerDoServidor(dados.endereco!, token, desde);
-        final r = await database.transaction(() => _importar(dados, leitura));
-        await _guardar(r.dados);
-        dados = r.dados;
-        if (!r.relerTudo || desde == null) break;
+        final lidos = dados;
+        dados = await database.transaction(() => _importar(lidos, leitura));
+        await _guardar(dados);
+        // Cursor nulo depois de uma leitura parcial: ela não bastou.
+        if (desde == null || !importa || dados.cursor != null) break;
         desde = null;
       }
       _publicar();
@@ -247,12 +242,9 @@ String _mensagemDe(Object erro) => erro is FalhaBanco
     ? erro.mensagem
     : 'Não foi possível gravar no app: $erro';
 
-/// Dentro de uma transação do banco local. Devolve o que guardar em arquivo depois que ela terminar; `relerTudo` quando
-/// a leitura parcial não bastou (conta reconectada ou registro perdido).
-Future<({DadosBanco dados, bool relerTudo})> _importar(
-  DadosBanco dados,
-  Leitura leitura,
-) async {
+/// Dentro de uma transação do banco local. Devolve o que guardar em arquivo depois que ela terminar; com o cursor nulo
+/// quando a leitura parcial não bastou (conta reconectada, registro perdido ou banco local trocado).
+Future<DadosBanco> _importar(DadosBanco dados, Leitura leitura) async {
   final carteiras = await chavesDasCarteiras();
   final comCarteira = [
     for (final e in dados.escolhidas)
@@ -266,34 +258,36 @@ Future<({DadosBanco dados, bool relerTudo})> _importar(
     },
     ultimaSincronizacao: DateTime.now(),
   );
-  if (comCarteira.isEmpty) {
-    return (dados: lidos.copyWith(cursor: () => null), relerTudo: false);
-  }
+  if (comCarteira.isEmpty) return lidos.copyWith(cursor: () => null);
 
   await garantirCategorias();
+  final locais = await transacoesDoBanco();
+  final noApp = {for (final l in locais) l.chave};
+  final apagadas = await transacoesApagadas();
+  // Fora do app sem exclusão registrada, a transação não foi apagada por ninguém: o banco local foi trocado (backup
+  // restaurado, app zerado). Ela volta, e só a leitura completa a traz.
+  final importadas = [
+    for (final i in dados.registro.importadas)
+      if (noApp.contains(i.chave) || apagadas.contains(i.chave)) i,
+  ];
+  final trocado = importadas.length < dados.registro.importadas.length;
   final plano = planejarImportacao(
     resposta: leitura.resposta,
     contas: comCarteira,
     dataInicio: dados.dataInicio!,
-    registro: dados.registro,
-    locais: await transacoesDoBanco(),
+    registro: Registro(importadas),
+    locais: locais,
     titulos: await titulosAssociados(),
   );
   await aplicarPlano(plano);
-  final atualizadas = plano.contas.iterator;
-  return (
-    dados: lidos.copyWith(
-      escolhidas: [
-        for (final e in dados.escolhidas)
-          if (carteiras.contains(e.carteira))
-            (atualizadas..moveNext()).current
-          else
-            e,
-      ],
-      registro: plano.registro,
-      cursor: () => plano.proximoDesde,
-    ),
-    relerTudo: plano.proximoDesde == null,
+  final atualizadas = {
+    for (final (i, e) in comCarteira.indexed) e: plano.contas[i],
+  };
+  return lidos.copyWith(
+    escolhidas: [for (final e in dados.escolhidas) atualizadas[e] ?? e],
+    registro: plano.registro,
+    cursor: () =>
+        trocado && !leitura.resposta.completa ? null : plano.proximoDesde,
   );
 }
 
@@ -311,41 +305,19 @@ Future<DadosBanco> _comContasEscolhidas(
   final escolhidas = <ContaEscolhida>[];
   for (final (:conta, :carteira) in escolhas) {
     final antes = dados.escolhidas.where((e) => e.id == conta).firstOrNull;
+    final doServidor = doBanco[conta];
     final base = antes ??
-        (doBanco[conta] == null
-            ? throw const FalhaBanco('Conta desconhecida.')
-            : ContaEscolhida.deConta(doBanco[conta]!));
+        (doServidor != null
+            ? ContaEscolhida.deConta(doServidor)
+            : throw const FalhaBanco('Conta desconhecida.'));
     if (carteira != null) await conferirCarteira(carteira);
     final destino = carteira ??
         (antes != null && carteiras.contains(antes.carteira)
             ? antes.carteira
             : carteiraDaConta(conta));
-
-    if (carteiras.add(destino)) {
-      await criarCarteira(destino, base.name);
-      // O Cashew apaga as transações junto com a carteira. Se continuassem no registro, a carteira refeita ficaria vazia.
-      importadas = [
-        for (final i in importadas)
-          if (i.carteira != destino && i.carteira != antes?.carteira) i,
-      ];
-    } else if (antes != null && antes.carteira != destino) {
-      // Sem isto, uma reconexão do banco não reconheceria na carteira nova o que entrou pela antiga.
-      importadas = [
-        for (final i in importadas)
-          if (i.carteira == antes.carteira &&
-              i.vinculos.any((v) => antes.ids.contains(v.conta)))
-            Importada(
-              chave: i.chave,
-              carteira: destino,
-              lancado: i.lancado,
-              atual: i.atual,
-              categoria: i.categoria,
-              vinculos: i.vinculos,
-            )
-          else
-            i,
-      ];
-    }
+    final criada = carteiras.add(destino);
+    if (criada) await criarCarteira(destino, base.name);
+    importadas = _noDestino(importadas, antes, destino, criada: criada);
 
     escolhidas.add(ContaEscolhida(
       id: base.id,
@@ -370,4 +342,30 @@ Future<DadosBanco> _comContasEscolhidas(
     semCarteira: {},
     registro: Registro(importadas),
   );
+}
+
+/// O registro depois de a conta `antes` passar a lançar na carteira `destino`.
+List<Importada> _noDestino(
+  List<Importada> importadas,
+  ContaEscolhida? antes,
+  String destino, {
+  required bool criada,
+}) {
+  if (criada) {
+    // O Cashew apaga as transações junto com a carteira. Se continuassem no registro, a carteira refeita ficaria vazia.
+    return [
+      for (final i in importadas)
+        if (i.carteira != destino && i.carteira != antes?.carteira) i,
+    ];
+  }
+  if (antes == null || antes.carteira == destino) return importadas;
+  // Sem isto, uma reconexão do banco não reconheceria na carteira nova o que entrou pela antiga.
+  return [
+    for (final i in importadas)
+      if (i.carteira == antes.carteira &&
+          i.vinculos.any((v) => antes.ids.contains(v.conta)))
+        i.naCarteira(destino)
+      else
+        i,
+  ];
 }

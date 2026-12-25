@@ -31,7 +31,7 @@ Future<void> criarCarteira(String chave, String? nome) async {
     walletPk: chave,
     name: nome ?? 'Conta do banco',
     dateCreated: DateTime.now(),
-    order: (await database.getAllWallets()).length,
+    order: (await database.getTotalCountOfWallets()).first ?? 0,
     currency: 'brl',
     decimals: 2,
     homePageWidgetDisplay: defaultWalletHomePageWidgetDisplay,
@@ -64,6 +64,16 @@ Future<List<TransacaoLocal>> transacoesDoBanco() async {
   return [for (final t in linhas) _local(t)];
 }
 
+/// Chaves das transações do banco apagadas no app, pelo usuário ou pelo importador: o Cashew registra toda exclusão.
+Future<Set<String>> transacoesApagadas() async {
+  final linhas = await (database.select(database.deleteLogs)
+        ..where((l) =>
+            l.type.equals(DeleteLogType.Transaction.index) &
+            l.entryPk.like('$prefixoBanco%')))
+      .get();
+  return {for (final l in linhas) l.entryPk};
+}
+
 /// Mais recentes primeiro, só os de categoria que ainda existe.
 Future<List<TituloAssociado>> titulosAssociados() async {
   final categorias = {
@@ -78,8 +88,8 @@ Future<List<TituloAssociado>> titulosAssociados() async {
 }
 
 Future<void> aplicarPlano(PlanoImportacao plano) async {
-  for (final chave in plano.remover) {
-    await database.deleteTransaction(chave, updateSharedEntry: false);
+  if (plano.remover.isNotEmpty) {
+    await database.deleteTransactions(plano.remover, updateSharedEntry: false);
   }
   for (final l in plano.inserir) {
     await database.createOrUpdateTransaction(

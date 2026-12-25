@@ -18,7 +18,10 @@
 - Compra pendente só aparece quando o banco efetiva; no cartão isso pode levar dias (inferência; medir no QA).
 - Apagada pelo Renan pode voltar uma vez se o banco trocar o id e o aviso de remoção só chegar depois: até o aviso, para o importador são duas compras iguais, e essa precisa entrar (teste "limite conhecido").
 - Banco apaga uma transação e é reconectado antes de o app sincronizar: ela fica no app (sobra visível, nada some).
-- Backup restaurado ou memória do importador perdida: ele reconstrói pelo que está no app. Nessas transações a remoção pelo banco deixa de valer, e o que foi apagado antes pode voltar uma vez.
+- Backup restaurado ou app zerado: o que falta no app sem exclusão registrada pelo Cashew volta a entrar; o que o Renan apagou continua apagado.
+- Memória do importador perdida (aparelho novo, app reinstalado): ele reconstrói pelo que está no app. Nessas transações a remoção pelo banco deixa de valer, e o que foi apagado antes pode voltar uma vez.
+- O token do servidor não vai para o backup automático do Android: num aparelho novo é preciso conectar de novo (inferência pela documentação do Android; não provado em aparelho).
+- Ao abrir e ao voltar para o app, a leitura automática acontece no máximo uma vez a cada cinco minutos; "Sincronizar agora" lê sempre.
 - A conta nova que assume a carteira é reconhecida pela descrição (tipo, subtipo e nome); o servidor não manda o número da conta nem, no Meu Pluggy, o nome do banco.
 - Transação editada cujo id o banco troca, com o aviso de remoção chegando depois: ficam as duas à vista (a editada e a nova). O importador não remove transação que continua no banco.
 - Não confirmados com dado real: data da parcela no cartão e compra em moeda estrangeira.

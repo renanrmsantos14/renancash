@@ -7,12 +7,13 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 ## Cobre
 - `app/packages/banco_nucleo/`: regras puras (o que lançar e o que remover).
 - `app/lib/banco/`: `banco.dart` (API da tela e ganchos), `cliente.dart` (HTTP), `cashew.dart` (banco local), `dados.dart` (arquivo `banco.json`).
-- Ganchos em `main.dart` (`prepararBanco`, `sincronizarBanco` ao voltar) e `navigationFramework.dart` (ao abrir).
+- Ganchos `sincronizarBanco()` em `main.dart` (ao voltar) e `navigationFramework.dart` (ao abrir).
 
 ## Regras que precisam valer
-- Banco local primeiro, numa transação só; `banco.json` depois. O que está no registro e falta no banco local conta como apagado pelo usuário.
-- Token só em `banco.json` (pasta de suporte do app), nunca em `appStateSettings` nem em log.
-- Backup restaurado ou app zerado: registro e cursor saem antes de qualquer leitura.
+- Banco local primeiro, numa transação só; `banco.json` depois.
+- O que está no registro e falta no banco local conta como apagado pelo usuário **só se o Cashew registrou a exclusão** (tabela `DeleteLogs`). Sem esse registro o banco local foi trocado (backup restaurado, app zerado): a entrada sai do registro e a leitura é completa.
+- Token só em `banco.json`, nunca em `appStateSettings` nem em log. No Android o arquivo fica em `no_backup/`, fora do backup automático do sistema.
+- Ao abrir e ao voltar para o app, lê no máximo uma vez a cada cinco minutos, salvo depois de falha. "Sincronizar agora" lê sempre.
 - A sincronização nunca recria carteira apagada; só `escolherContas` cria.
 
 ## Roteiro
@@ -25,4 +26,4 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - `test` está no `app/pubspec.yaml` só para o analyze enxergar os testes do núcleo.
 
 ## Não verificado aqui
-- Servidor real, celular real e APK.
+- Servidor real, celular real e APK. Que `no_backup/` fica mesmo fora do backup do Google só se prova trocando de aparelho.

@@ -3,14 +3,11 @@ import 'dart:io';
 
 import 'package:banco_nucleo/banco_nucleo.dart';
 import 'package:budget/banco/banco.dart' hide banco;
-import 'package:budget/banco/banco.dart' as app show banco;
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
-import 'package:budget/struct/settings.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _senha = 'senha-de-teste';
@@ -114,15 +111,6 @@ Map<String, dynamic> compra(
       'entre_minhas': 0,
     };
 
-class PastaDoApp extends PathProviderPlatform {
-  PastaDoApp(this.pasta);
-
-  final Directory pasta;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => pasta.path;
-}
-
 void main() {
   late Servidor servidor;
   late Directory pasta;
@@ -187,12 +175,10 @@ void main() {
       database.getTransactionFromPk(chaveDaTransacao(id));
   Future<void> salvar(Transaction t) async =>
       database.createOrUpdateTransaction(t, updateSharedEntry: false);
-  Future<void> apagarCarteira(String chave) async {
-    await database.deleteWalletsTransactions(chave);
-    await (database.delete(database.wallets)
-          ..where((w) => w.walletPk.equals(chave)))
-        .go();
-  }
+  Future<Iterable<String>> chaves() async =>
+      (await todas()).map((t) => t.transactionPk);
+  Future<void> apagarCarteira(String chave) async => database.deleteWallet(
+      chave, (await database.getWalletInstance(chave)).order);
 
   Future<void> criarCategoria(String chave, {String? principal}) async {
     await database.createOrUpdateCategory(
@@ -346,7 +332,7 @@ void main() {
         ..transacoes = []
         ..removidas = ['b'];
       await sincronizar();
-      expect((await todas()).map((t) => t.transactionPk), ['mb:a', 'mb:c']);
+      expect(await chaves(), ['mb:a', 'mb:c']);
     });
 
     test('C5: a mesma resposta três vezes dá uma transação', () async {
@@ -410,8 +396,7 @@ void main() {
           compra('nova', conta: 'cartao-2', data: '2026-12-22'),
         ];
       await sincronizar();
-      expect((await todas()).map((t) => t.transactionPk),
-          ['mb:a', 'mb:a2', 'mb:nova']);
+      expect(await chaves(), ['mb:a', 'mb:a2', 'mb:nova']);
       expect((await uma('nova')).walletFk, 'mb:cartao');
       expect(banco.estado.value.contasNovas, isEmpty);
       // A conta sucessora pede leitura completa, feita na mesma sincronização.
@@ -429,7 +414,7 @@ void main() {
         ..removidas = ['p'];
       await sincronizar();
       await sincronizar();
-      expect((await todas()).map((t) => t.transactionPk), ['mb:e']);
+      expect(await chaves(), ['mb:e']);
     });
 
     test('a que o banco apagou sai só se estiver intocada', () async {
@@ -444,7 +429,7 @@ void main() {
         ..transacoes = []
         ..removidas = ['a', 'b'];
       await sincronizar();
-      expect((await todas()).map((t) => t.transactionPk), ['mb:b']);
+      expect(await chaves(), ['mb:b']);
     });
 
     for (final (nome, editar) in <(String, Transaction Function(Transaction))>[
@@ -553,8 +538,7 @@ void main() {
       servidor.durante = null;
       expect(banco.estado.value.contasSemCarteira.map((c) => c.id), ['cartao']);
       expect(banco.estado.value.contasNovas, isEmpty);
-      expect((await todas()).map((t) => t.transactionPk).toSet(),
-          {'mb:b', 'mb:d'});
+      expect((await chaves()).toSet(), {'mb:b', 'mb:d'});
       expect(await database.getWalletInstanceOrNull('mb:cartao'), isNull);
       expect(jsonEncode(arquivo()['registro']), isNot(contains('mb:c"')));
 
@@ -562,8 +546,7 @@ void main() {
       await escolher();
       await sincronizar();
       expect(banco.estado.value.contasSemCarteira, isEmpty);
-      expect((await todas()).map((t) => t.transactionPk).toSet(),
-          {'mb:a', 'mb:b', 'mb:c', 'mb:d'});
+      expect((await chaves()).toSet(), {'mb:a', 'mb:b', 'mb:c', 'mb:d'});
     });
 
     test('duas chamadas ao mesmo tempo fazem uma leitura', () async {
@@ -590,44 +573,50 @@ void main() {
   });
 
   group('releitura completa', () {
-    test('backup restaurado descarta registro e cursor', () async {
-      servidor.transacoes = [compra('a'), compra('b', data: '2026-12-21')];
+    test('backup restaurado: volta o que faltou, não o que o usuário apagou',
+        () async {
+      servidor.transacoes = [
+        compra('a'),
+        compra('b', data: '2026-12-21'),
+        compra('c', data: '2026-12-22'),
+      ];
       await configurar();
       await sincronizar();
-      // O backup é de antes da "b": a falta dela não é do usuário.
+      await database.deleteTransaction('mb:a', updateSharedEntry: false);
+      // O backup é de antes da "b": ela some sem exclusão registrada no Cashew.
       await (database.delete(database.transactions)
             ..where((t) => t.transactionPk.equals('mb:b')))
           .go();
-      reabrir();
-      await banco.esquecerImportadas();
-      expect(arquivo()['cursor'], isNull);
-      expect((arquivo()['registro'] as Map)['importadas'], isEmpty);
       servidor.leituras.clear();
       await sincronizar();
-      expect(servidor.leituras, [null]);
-      expect((await todas()).map((t) => t.transactionPk), ['mb:a', 'mb:b']);
+      expect(servidor.leituras, [isNotNull, null]);
+      expect((await chaves()).toSet(), {'mb:b', 'mb:c'});
+
+      // O resto do registro continua valendo: a "c", intocada, sai quando o banco a apaga.
+      servidor
+        ..transacoes = [compra('b', data: '2026-12-21')]
+        ..removidas = ['c'];
+      await sincronizar();
+      expect(await chaves(), ['mb:b']);
     });
 
-    test('os ganchos do app só descartam depois de restaurar', () async {
-      servidor.transacoes = [compra('a')];
+    test('ao voltar para o app, só lê de novo depois do intervalo ou de falha',
+        () async {
       await configurar();
-      await sincronizar();
-      PathProviderPlatform.instance = PastaDoApp(pasta);
-      addTearDown(() => isDatabaseImportedOnThisSession = false);
+      await banco.sincronizarAoVoltar();
+      expect(servidor.leituras, isEmpty);
 
-      appStateSettings['hasOnboarded'] = true;
-      await prepararBanco();
-      expect(arquivo()['cursor'], isNotNull);
+      reabrir();
+      await banco.sincronizarAoVoltar();
+      await banco.sincronizarAoVoltar();
+      expect(servidor.leituras, hasLength(1));
 
-      isDatabaseImportedOnThisSession = true;
-      await prepararBanco();
-      expect(arquivo()['cursor'], isNull);
-
-      servidor.leituras.clear();
-      sincronizarBanco();
-      await app.banco.sincronizar();
-      expect(servidor.leituras, [null]);
-      expect(await todas(), hasLength(1));
+      servidor.status = 500;
+      await banco.sincronizar();
+      servidor.status = null;
+      await banco.sincronizarAoVoltar();
+      expect(servidor.leituras, hasLength(3));
+      expect(banco.estado.value.ultimoErro, isNull);
     });
 
     test('mudar a data de início ou as contas lê tudo de novo', () async {
@@ -639,7 +628,7 @@ void main() {
       await parear();
       await escolher(contas: [(conta: 'cartao', carteira: null)]);
       await sincronizar();
-      expect((await todas()).map((t) => t.transactionPk), ['mb:a']);
+      expect(await chaves(), ['mb:a']);
 
       servidor.leituras.clear();
       await escolher(
@@ -688,11 +677,9 @@ void main() {
       servidor.transacoes = [compra('a')];
       await configurar();
       await sincronizar();
-      // O mesmo que apagar a carteira "0": o Cashew passa esta para a chave "0".
-      final carteira = await database.getWalletInstance('mb:cartao');
-      await database.createOrUpdateWallet(carteira.copyWith(walletPk: '0'));
-      await salvar((await uma('a')).copyWith(walletFk: '0'));
-      await apagarCarteira('mb:cartao');
+      // O que o Cashew faz ao apagar a carteira "0": passa esta para a chave "0".
+      await database.convertToPrimaryWallet(
+          await database.getWalletInstance('mb:cartao'));
       await sincronizar();
       expect(banco.estado.value.contasSemCarteira, hasLength(1));
 
@@ -708,7 +695,7 @@ void main() {
         ]
         ..transacoes = [compra('a'), compra('x', conta: 'cartao-2')];
       await sincronizar();
-      expect((await todas()).map((t) => t.transactionPk), ['mb:a']);
+      expect(await chaves(), ['mb:a']);
     });
 
     test('recusa carteira que não existe ou noutra moeda', () async {

@@ -88,6 +88,15 @@ class Importada {
   final String? categoria;
   final List<Vinculo> vinculos;
 
+  Importada naCarteira(String carteira) => Importada(
+        chave: chave,
+        carteira: carteira,
+        lancado: lancado,
+        atual: atual,
+        categoria: categoria,
+        vinculos: vinculos,
+      );
+
   Map<String, dynamic> toJson() => {
         'chave': chave,
         'carteira': carteira,
@@ -102,8 +111,9 @@ class Importada {
 /// Memória do importador, que o app guarda em arquivo.
 ///
 /// O que está aqui e não está no banco local conta como apagado pelo usuário e não volta. Por isso: grave o plano inteiro
-/// no banco local e só depois este registro (se uma gravação falhar, não guarde o registro nem o cursor); e, ao restaurar
-/// um backup ou zerar o app, descarte o registro e o cursor.
+/// no banco local e só depois este registro (se uma gravação falhar, não guarde o registro nem o cursor); e tire daqui,
+/// antes de planejar, o que saiu do banco local sem ter sido apagado no app (backup restaurado, app zerado), pedindo
+/// leitura completa.
 class Registro {
   const Registro([this.importadas = const []]);
 
