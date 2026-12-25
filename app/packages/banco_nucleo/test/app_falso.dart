@@ -77,13 +77,21 @@ class AppFalso {
 
   void perderRegistro() => _registro = jsonEncode(const Registro().toJson());
 
-  /// O usuário escolhe mais uma conta; `carteira` quando ela continua uma carteira que já existe.
-  void escolher(Map<String, dynamic> conta, {String? carteira}) =>
-      _contas = jsonEncode([
-        for (final c in contas) c.toJson(),
-        ContaEscolhida.deConta(ContaBanco.fromJson(conta), carteira: carteira)
-            .toJson(),
-      ]);
+  /// O usuário escolhe mais uma conta; `carteira` quando ela continua uma carteira que já existe. A tela não garante
+  /// a ordem da lista: `primeira` põe a conta antes das outras.
+  void escolher(
+    Map<String, dynamic> conta, {
+    String? carteira,
+    bool primeira = false,
+  }) {
+    final nova =
+        ContaEscolhida.deConta(ContaBanco.fromJson(conta), carteira: carteira);
+    _contas = jsonEncode([
+      for (final c in primeira ? [nova, ...contas] : [...contas, nova])
+        c.toJson(),
+    ]);
+  }
+
   void apagar(String chave) => locais.remove(chave);
 
   void editar(

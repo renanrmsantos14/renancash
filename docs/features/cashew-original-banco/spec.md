@@ -18,14 +18,16 @@
 - Compra pendente só aparece quando o banco efetiva; no cartão isso pode levar dias (inferência; medir no QA).
 - Apagada pelo Renan pode voltar uma vez se o banco trocar o id e o aviso de remoção só chegar depois: até o aviso, para o importador são duas compras iguais, e essa precisa entrar (teste "limite conhecido").
 - Banco apaga uma transação e é reconectado antes de o app sincronizar: ela fica no app (sobra visível, nada some).
-- Carteira de uma conta que troca de chave sem as transações saírem do app (o Cashew faz isso ao apagar a carteira principal; também ao juntar duas carteiras): a conta passa a lançar onde as transações dela estão. Carteira apagada junto com as transações: a conta para, até ser marcada de novo na tela.
+- Carteira de uma conta que troca de chave sem as transações saírem do app (o Cashew faz isso ao apagar a carteira principal; também ao juntar duas carteiras): a conta passa a lançar onde as transações dela estão. Carteira apagada com transações da conta dentro: a conta para, até ser marcada de novo na tela, mesmo que alguma transação dela tenha ficado noutra carteira. Marcar de novo traz o que saiu com a carteira; o que o Renan apagou antes, uma a uma, continua apagado, e o que ele levou para outra carteira não entra outra vez.
+- "Saiu com a carteira" é lido do registro de exclusões do Cashew: transação apagada à mão menos de um minuto antes de a carteira ser apagada conta como apagada junto com ela. Carteira nova escolhida na tela e apagada ainda vazia: a conta volta a lançar onde as transações dela estão.
 - Backup restaurado ou app zerado: o que falta no app sem exclusão registrada pelo Cashew volta a entrar; o que o Renan apagou continua apagado.
 - A sincronização entre aparelhos do próprio Cashew (login Google) não é suportada junto com o banco: uma exclusão vinda de outro aparelho não fica registrada e a transação voltaria. O modo demonstração do Cashew apaga o registro de exclusões ao sair.
 - A transação entra ao meio-dia do dia que o banco informa. Com o aparelho num fuso a doze horas ou mais de distância, ela aparece no dia vizinho e passa a contar como editada (não some, pode sobrar).
 - Memória do importador perdida (aparelho novo, app reinstalado): ele reconstrói pelo que está no app. Nessas transações a remoção pelo banco deixa de valer, e o que foi apagado antes pode voltar uma vez.
 - O token do servidor não vai para o backup automático do Android: num aparelho novo é preciso conectar de novo (inferência pela documentação do Android; não provado em aparelho).
-- Ao abrir e ao voltar para o app, a leitura automática acontece no máximo uma vez a cada cinco minutos; "Sincronizar agora" lê sempre.
-- A conta nova que assume a carteira é reconhecida pela descrição (tipo, subtipo e nome); o servidor não manda o número da conta nem, no Meu Pluggy, o nome do banco.
+- Ao abrir o app a leitura acontece sempre; ao voltar para ele, no máximo uma vez a cada cinco minutos. "Sincronizar agora" lê sempre.
+- A conta nova que assume a carteira é reconhecida pela descrição (tipo, subtipo e nome); o servidor não manda o número da conta nem, no Meu Pluggy, o nome do banco. Desconectar uma conta e conectar outra de outro banco com o mesmo tipo e o mesmo nome faz a nova continuar a carteira da antiga.
+- Pagamento de fatura é reconhecido pelo texto. Uma conta de terceiro que o banco descreva como "pagamento de fatura" (telefone, internet) entra como ajuste de saldo e precisa ser corrigida à mão a cada mês (não visto em dado real; conferir no QA).
 - Transação editada cujo id o banco troca, com o aviso de remoção chegando depois: ficam as duas à vista (a editada e a nova). O importador não remove transação que continua no banco.
 - Não confirmados com dado real: data da parcela no cartão e compra em moeda estrangeira.
 

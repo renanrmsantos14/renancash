@@ -13,9 +13,10 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Banco local primeiro, numa transação só; `banco.json` depois.
 - O que está no registro e falta no banco local conta como apagado pelo usuário **só se o Cashew registrou a exclusão** (tabela `DeleteLogs`). Sem esse registro o banco local foi trocado (backup restaurado, app zerado): a entrada sai do registro e a leitura é completa.
 - Token só em `banco.json`, nunca em `appStateSettings` nem em log. No Android o arquivo fica em `no_backup/`, fora do backup automático do sistema.
-- Ao abrir e ao voltar para o app, lê no máximo uma vez a cada cinco minutos, salvo depois de falha. "Sincronizar agora" lê sempre.
+- Ao abrir o app lê sempre; ao voltar para ele, no máximo uma vez a cada cinco minutos, salvo depois de falha. "Sincronizar agora" lê sempre.
 - A sincronização nunca recria carteira apagada; só `escolherContas` cria, e grava o arquivo antes de fechar a transação que cria a carteira.
-- Carteira que troca de chave com as transações dentro (apagar a carteira "0" do Cashew, juntar carteiras): a conta segue as transações, na leitura e ao salvar a escolha.
+- Carteira que troca de chave com as transações dentro (apagar a carteira "0" do Cashew, juntar carteiras): a conta segue as transações, na leitura e ao salvar a escolha. Carteira apagada com transações da conta (exclusão da transação registrada pelo Cashew até um minuto antes da exclusão da carteira): a conta para.
+- Marcar de novo uma conta parada traz só o que saiu com a carteira; o apagado uma a uma antes e o que está noutra carteira ficam como estão.
 
 ## Roteiro
 1. Em `app/`: `flutter pub get`, `flutter test test/banco` → `All tests passed!`. Usa servidor falso em loopback e Drift em memória (precisa de `libsqlite3.so` no sistema).

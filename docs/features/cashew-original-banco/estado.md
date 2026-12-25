@@ -5,12 +5,12 @@
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
 - Etapa: 5 de 7 Construir
-- Próximo passo: tarefa 3 (ligação do importador com o app) · sozinho
+- Próximo passo: integrar a tela (tarefa 4), revisão de bugs do serviço e prova da publicação (tarefa 5) · sozinho
 - Branch e PR: claude/focused-newton-9ygfku · https://github.com/renanrmsantos14/renancash/pull/133
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
 - Go: 24/12/2026 19:18 por Renan (card)
 - PROD: ainda não
-- Atualizado: 24/12/2026 20:30
+- Atualizado: 25/12/2026
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -34,7 +34,11 @@
 | 24/12/2026 | O importador nunca remove transação que continua no banco | o atalho da "substituta" podia tirar uma compra viva quando havia duas iguais | Claude (técnica, achado da revisão) |
 | 25/12/2026 | Banco local trocado (backup, app zerado) é reconhecido pelo registro de exclusões do próprio Cashew, não por sinais do app | mais preciso (o que o Renan apagou continua apagado) e tira um gancho do original | Claude (técnica, achado da revisão) |
 | 25/12/2026 | Arquivo do banco (com o token) fora do backup automático do Android | o token dá leitura de todas as transações; num aparelho novo basta conectar de novo | Claude (técnica; assumido) |
-| 25/12/2026 | Leitura automática no máximo a cada 5 minutos | o Cashew avisa "voltou ao app" até ao fechar a barra de notificações | Claude (técnica) |
+| 25/12/2026 | A conta do banco segue as transações quando a carteira troca de chave (apagar a carteira principal do Cashew, juntar carteiras) | o Cashew passa outra carteira para a chave "0" com as transações dentro; tratar como apagada trazia de volta o que o Renan apagou e dividia o saldo | Claude (técnica, achado da revisão) |
+| 25/12/2026 | Carteira apagada com transações é distinguida de carteira juntada ou trocada pelo registro de exclusões do Cashew (transação apagada até um minuto antes da carteira) | sem isso a conta seguia uma transação que o Renan tinha levado para outra carteira; marcar de novo passa a respeitar o que foi apagado uma a uma | Claude (técnica, achado da revisão) |
+| 25/12/2026 | Fatura reconhecida pelo texto vale mais que título aprendido | título casa por trecho; um título curto ("inter") faria a fatura do cartão contar como gasto em dobro | Claude (técnica) |
+| 25/12/2026 | Publicação: pré-release `app-teste` para o PR (trocada a cada push) e `app-v<versão>` na `main`; build `1000 + execução` | um endereço fixo para instalar durante o QA; número crescente para instalar por cima | Claude (técnica) |
+| 25/12/2026 | Leitura automática ao voltar ao app no máximo a cada 5 minutos | o Cashew avisa "voltou ao app" até ao fechar a barra de notificações | Claude (técnica) |
 | 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; **assumido, a confirmar no card** | Claude (assumido) |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
@@ -48,8 +52,8 @@
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |
 |---|---|---|---|---|---|
 | 1 | Cópia fiel do Cashew em `app/`, ajustes de build, id, nome e ícone, "Checks do app" no CI e trava "original intacto" | — | C1 | Sonnet | 24/12: "Checks do app" verde, APK no artefato |
-| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 61 testes, 3 passadas de simplificação e code-review |
-| 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | 25/12: 34 testes com servidor falso e banco em memória; em revisão |
+| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 62 testes, 3 passadas de simplificação e code-review; 25/12: volta de revisão sem defeito, 4 guardas ganharam teste |
+| 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | 25/12: 41 testes com servidor falso e banco em memória, 2 passadas de simplificação (4 defeitos corrigidos); falta a revisão de bugs |
 | 4 | Tela Configurações › Banco (tela: skill escolhida em `ui-regras`) | 3 | C2, C3, C13 | Sonnet | |
 | 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | |
 | 6 | QA no celular do Renan por 3 dias | 4, 5 | C15 | — | |
@@ -67,7 +71,6 @@ Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e
 - Login Google e backup no Drive não funcionam sem Firebase próprio (inferência; igual ao fork de hoje).
 - Tarefa 4 precisa oferecer, para conta nova sem sucessão automática, "continua a carteira X": escolhida como conta à parte, repete na carteira nova o que já entrou (teste no núcleo).
 - Saldo da carteira começa em zero na data de início e não bate com o do banco; conferência de saldo segue como candidato a voltar.
-- Projeto sem `CLAUDE.md` com "Ambiente cloud": criar (Flutter 3.24.5 roda na VM: `pub get`, `analyze`, `dart test`; APK só no CI).
 
 ## Retro
 -

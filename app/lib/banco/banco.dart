@@ -73,7 +73,7 @@ class EstadoBanco {
   final List<ContaBanco> contas;
   final List<ContaEscolhida> escolhidas;
 
-  /// Escolhidas que pararam de importar porque a carteira foi apagada no app.
+  /// Escolhidas que pararam de importar: a carteira foi apagada no app e as transações não estão noutra, em real.
   final List<ContaEscolhida> contasSemCarteira;
   final DateTime? dataInicio;
 
@@ -133,7 +133,8 @@ class ServicoBanco {
       });
 
   /// Guarda as contas marcadas e cria as carteiras que faltam. Marcar uma conta que está em `contasSemCarteira` cria a
-  /// carteira de novo e traz outra vez as transações dela. Não sincroniza: chame `sincronizar()` em seguida.
+  /// carteira de novo e traz outra vez as transações que saíram com ela. Não sincroniza: chame `sincronizar()` em
+  /// seguida.
   Future<String?> escolherContas({
     required List<EscolhaDeConta> contas,
     required DateTime dataInicio,
@@ -149,7 +150,8 @@ class ServicoBanco {
             cursor: () => null,
           ));
         });
-        _publicar();
+        // Nenhuma leitura aconteceu: o erro e o pedido de reconexão da última continuam valendo.
+        _publicar(erro: _estado.value.ultimoErro);
       });
 
   /// Uma por vez: chamada durante outra, espera a que está em andamento. Sem conexão configurada não faz nada.
@@ -213,8 +215,8 @@ class ServicoBanco {
       dados = await _seguindoAsTransacoes(dados, carteiras);
       final importa =
           dados.escolhidas.any((e) => carteiras.contains(e.carteira));
-      // A carteira voltou sem passar pela tela (backup restaurado). Enquanto a conta ficou sem ela, as transações
-      // passaram sem entrar.
+      // A conta voltou a ter carteira sem passar pela tela (backup restaurado, ou as transações dela foram achadas
+      // noutra carteira). Enquanto ficou sem, as transações passaram sem entrar.
       final voltou = dados.escolhidas.any((e) =>
           dados.semCarteira.contains(e.id) && carteiras.contains(e.carteira));
       // Sem conta para importar, só interessa a lista de contas, que vem inteira em qualquer leitura.
@@ -306,7 +308,8 @@ Future<DadosBanco> _comContasEscolhidas(
     for (final c in dados.contas) c['id'] as String: ContaBanco.fromJson(c),
   };
   final marcadas = {for (final e in escolhas) e.conta};
-  var importadas = dados.registro.importadas;
+  var importadas =
+      await _semAsQueSairamComACarteira(dados.registro.importadas, carteiras);
   final escolhidas = <ContaEscolhida>[];
   for (final (:conta, :carteira) in escolhas) {
     final antes = dados.escolhidas.where((e) => e.id == conta).firstOrNull;
@@ -320,9 +323,8 @@ Future<DadosBanco> _comContasEscolhidas(
         (antes != null && carteiras.contains(antes.carteira)
             ? antes.carteira
             : carteiraDaConta(conta));
-    final criada = carteiras.add(destino);
-    if (criada) await criarCarteira(destino, base.name);
-    importadas = _noDestino(importadas, antes, destino, criada: criada);
+    if (carteiras.add(destino)) await criarCarteira(destino, base.name);
+    importadas = _noDestino(importadas, antes, destino);
 
     escolhidas.add(base.com(
       carteira: destino,
@@ -346,7 +348,8 @@ Future<DadosBanco> _comContasEscolhidas(
 
 /// A carteira de uma conta some sem as transações saírem do app quando o Cashew lhe troca a chave (ao apagar a carteira
 /// principal, outra assume a chave "0") ou quando o usuário junta duas carteiras. A conta passa a lançar onde as
-/// transações dela estão. Sem transação no app, ou com elas espalhadas, a conta fica sem carteira.
+/// transações dela estão. Carteira apagada com transações da conta dentro, sem transação no app, com elas espalhadas
+/// ou numa carteira noutra moeda: a conta fica sem carteira.
 Future<DadosBanco> _seguindoAsTransacoes(
   DadosBanco dados,
   Set<String> carteiras,
@@ -362,12 +365,18 @@ Future<DadosBanco> _seguindoAsTransacoes(
   var escolhidas = dados.escolhidas;
   var importadas = dados.registro.importadas;
   for (final sumida in sumidas) {
-    final destinos = {
+    final dela = [
       for (final i in importadas)
-        if (i.carteira == sumida && ondeEsta.containsKey(i.chave))
-          ondeEsta[i.chave]!,
+        if (i.carteira == sumida) i.chave,
+    ];
+    final comEla = await apagadasComACarteira(sumida);
+    final destinos = {
+      for (final chave in dela)
+        if (ondeEsta[chave] case final onde?) onde,
     };
-    if (destinos.length != 1 || !await carteiraEmReal(destinos.single)) {
+    if (dela.any(comEla.contains) ||
+        destinos.length != 1 ||
+        !await carteiraEmReal(destinos.single)) {
       continue;
     }
     escolhidas = [
@@ -385,20 +394,29 @@ Future<DadosBanco> _seguindoAsTransacoes(
   );
 }
 
+/// O registro sem o que o Cashew apagou junto com uma carteira: é o que volta quando a conta é marcada de novo. O que o
+/// usuário apagou uma a uma, ou levou para outra carteira, continua no registro e não entra outra vez.
+Future<List<Importada>> _semAsQueSairamComACarteira(
+  List<Importada> importadas,
+  Set<String> carteiras,
+) async {
+  final sairam = {
+    for (final sumida
+        in {for (final i in importadas) i.carteira}.difference(carteiras))
+      sumida: await apagadasComACarteira(sumida),
+  };
+  return [
+    for (final i in importadas)
+      if (!(sairam[i.carteira]?.contains(i.chave) ?? false)) i,
+  ];
+}
+
 /// O registro depois de a conta `antes` passar a lançar na carteira `destino`.
 List<Importada> _noDestino(
   List<Importada> importadas,
   ContaEscolhida? antes,
-  String destino, {
-  required bool criada,
-}) {
-  if (criada) {
-    // O Cashew apaga as transações junto com a carteira. Se continuassem no registro, a carteira refeita ficaria vazia.
-    return [
-      for (final i in importadas)
-        if (i.carteira != destino && i.carteira != antes?.carteira) i,
-    ];
-  }
+  String destino,
+) {
   if (antes == null || antes.carteira == destino) return importadas;
   // Sem isto, uma reconexão do banco não reconheceria na carteira nova o que entrou pela antiga.
   return [

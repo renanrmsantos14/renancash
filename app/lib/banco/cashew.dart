@@ -77,6 +77,31 @@ Future<Set<String>> transacoesApagadas() async {
   return {for (final l in linhas) l.entryPk};
 }
 
+// Ao apagar uma carteira, o Cashew registra a exclusão das transações dela e, em seguida, a da carteira; ao juntar
+// carteiras ou trocar a principal, só a da carteira. O intervalo cobre uma carteira de milhares de transações.
+const _juntoComACarteira = Duration(minutes: 1);
+
+/// Chaves das transações do banco que saíram do app na mesma hora em que a carteira foi apagada.
+Future<Set<String>> apagadasComACarteira(String carteira) async {
+  final exclusao = await (database.select(database.deleteLogs)
+        ..where((l) =>
+            l.type.equals(DeleteLogType.TransactionWallet.index) &
+            l.entryPk.equals(carteira))
+        ..orderBy([(l) => OrderingTerm.desc(l.dateTimeModified)])
+        ..limit(1))
+      .getSingleOrNull();
+  if (exclusao == null) return {};
+  final quando = exclusao.dateTimeModified;
+  final linhas = await (database.select(database.deleteLogs)
+        ..where((l) =>
+            l.type.equals(DeleteLogType.Transaction.index) &
+            l.entryPk.like('$prefixoBanco%') &
+            l.dateTimeModified
+                .isBetweenValues(quando.subtract(_juntoComACarteira), quando)))
+      .get();
+  return {for (final l in linhas) l.entryPk};
+}
+
 /// Mais recentes primeiro, só os de categoria que ainda existe.
 Future<List<TituloAssociado>> titulosAssociados() async {
   final categorias = {

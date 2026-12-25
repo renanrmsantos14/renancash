@@ -235,6 +235,36 @@ void main() {
       }
     });
 
+    test('C8: cópia parada não vale mais que a posterior, ativa ou não', () {
+      final c1 = conta('c1', removida: 1);
+      final nova = tx('n', 'c3', '2026-12-10', 'Compra Padaria', -9);
+      for (final velha in ['a', 'z']) {
+        final antiga = tx(velha, 'c1', '2026-12-10', 'COMPRA', -9);
+        final mudada = tx('m', 'c2', '2026-12-10', 'Compra Padaria', -9);
+        AppFalso reconectado() => AppFalso([inter])
+          ..sincronizar([inter], [antiga])
+          ..sincronizar([c1, conta('c2')],
+              [antiga, tx('m', 'c2', '2026-12-10', 'COMPRA', -9)])
+          ..sincronizar([c1, conta('c2')], [mudada, antiga]);
+
+        // A posterior saiu da resposta sem aviso, mas a conta dela continua ativa.
+        final ativa = reconectado()
+          ..sincronizar([c1, conta('c2')], [antiga])
+          ..sincronizar([c1, conta('c2')],
+              [antiga, tx('n', 'c2', '2026-12-10', 'Compra Padaria', -9)]);
+        expect(ativa.locais.keys, ['mb:$velha'], reason: 'ativa, $velha');
+
+        // A posterior continua no banco, numa conta que também foi desconectada.
+        final desconectada = reconectado()
+          ..sincronizar(
+              [c1, conta('c2', removida: 1), conta('c3')], [mudada, antiga])
+          ..sincronizar([c1, conta('c2', removida: 1), conta('c3')],
+              [nova, mudada, antiga]);
+        expect(desconectada.locais.keys, ['mb:$velha'],
+            reason: 'desconectada, $velha');
+      }
+    });
+
     test('C8: banco troca o id de uma transação → continua uma', () {
       for (final completa in [true, false]) {
         final app = AppFalso([inter]);
@@ -373,10 +403,11 @@ void main() {
         tx('t5', 'k1', '2026-12-10', 'ESTORNO LOJA', -9),
         tx('t6', 'k1', '2026-12-10', 'PAGAMENTO*LOJA', 9),
         tx('t7', 'k1', '2026-12-10', 'PAGAMENTOS SA', -9),
+        tx('t8', 'k1', '2026-12-10', 'ESTORNO PAGAMENTO LOJA', -9),
       ]);
       expect({for (final l in plano.inserir) l.categoria},
           {categoriaAClassificar});
-      expect(plano.inserir, hasLength(7));
+      expect(plano.inserir, hasLength(8));
     });
   });
 
@@ -637,9 +668,17 @@ void main() {
       final novas = outro.sincronizar([inter, conta('c2')], [t]);
       expect(novas.contasNovas.single.id, 'c1');
       expect(novas.inserir, isEmpty);
-      outro.escolher(inter);
-      expect(outro.sincronizar([inter, conta('c2')], [t]).inserir.single.chave,
-          'mb:t');
+      // Em qualquer posição da lista: o id atual vale mais que o mesmo id guardado como anterior da sucessora.
+      for (final primeira in [false, true]) {
+        final escolhida = AppFalso([inter])
+          ..sincronizar([inter], [])
+          ..sincronizar([conta('c1', removida: 1), conta('c2')], [])
+          ..escolher(inter, primeira: primeira);
+        expect(
+          escolhida.sincronizar([inter, conta('c2')], [t]).inserir.single.chave,
+          'mb:t',
+        );
+      }
     });
 
     test('sem o nome do banco, a de mesmo nome assume a carteira', () {

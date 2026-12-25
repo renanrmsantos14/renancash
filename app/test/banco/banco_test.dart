@@ -187,6 +187,21 @@ void main() {
       (await todas()).map((t) => t.transactionPk);
   Future<void> apagarCarteira(String chave) async => database.deleteWallet(
       chave, (await database.getWalletInstance(chave)).order);
+  Future<void> criarCarteiraEmReal(String chave) =>
+      database.createOrUpdateWallet(TransactionWallet(
+        walletPk: chave,
+        name: 'Carteira',
+        dateCreated: DateTime(2026),
+        order: 0,
+        currency: 'brl',
+        decimals: 2,
+      ));
+  // O que foi apagado até aqui passa a ter sido apagado há uma hora, e não junto com o que vier depois.
+  Future<void> envelhecerExclusoes() =>
+      database.update(database.deleteLogs).write(DeleteLogsCompanion(
+            dateTimeModified:
+                Value(DateTime.now().subtract(const Duration(hours: 1))),
+          ));
 
   Future<void> criarCategoria(String chave, {String? principal}) async {
     await database.createOrUpdateCategory(
@@ -274,6 +289,8 @@ void main() {
 
       servidor.status = 500;
       await banco.sincronizar();
+      expect(banco.estado.value.reconectar, isTrue);
+      await escolher();
       expect(banco.estado.value.reconectar, isTrue);
 
       servidor.status = null;
@@ -488,6 +505,11 @@ void main() {
       expect(estado.ultimaSincronizacao, isNotNull);
       expect(await todas(), hasLength(1));
       expect(arquivo(), antes);
+
+      // Aberto de novo sem internet, a tela ainda sabe quando foi a última leitura boa.
+      reabrir();
+      await banco.sincronizar();
+      expect(banco.estado.value.ultimaSincronizacao, isNotNull);
     });
 
     for (final cru in ['<html>', '[]', '{"agora": 1}']) {
@@ -730,14 +752,7 @@ void main() {
     test('apagar a carteira principal do Cashew: a conta segue na que assumiu',
         () async {
       // O Cashew passa para a chave "0" a carteira seguinte, com as transações dela.
-      await database.createOrUpdateWallet(TransactionWallet(
-        walletPk: '0',
-        name: 'Carteira',
-        dateCreated: DateTime(2026),
-        order: 0,
-        currency: 'brl',
-        decimals: 2,
-      ));
+      await criarCarteiraEmReal('0');
       servidor.transacoes = [
         compra('a', conta: 'corrente'),
         compra('b', conta: 'corrente'),
@@ -745,6 +760,7 @@ void main() {
       await configurar();
       await sincronizar();
       await database.deleteTransaction('mb:a', updateSharedEntry: false);
+      await envelhecerExclusoes();
       await apagarCarteira('0');
       expect(await database.getWalletInstanceOrNull('mb:corrente'), isNull);
       expect((await uma('b')).walletFk, '0');
@@ -801,6 +817,58 @@ void main() {
       await sincronizar();
       expect(banco.estado.value.contasSemCarteira, hasLength(2));
       expect(await todas(), isEmpty);
+    });
+
+    test(
+        'carteira apagada com transações: a conta não segue a que ficou noutra',
+        () async {
+      // Valores diferentes: iguais, a que o banco apaga adiante passaria por trocada de id.
+      final z = compra('z', valor: 20);
+      final a = compra('a', valor: 30);
+      servidor.transacoes = [compra('m', valor: 10), z, a];
+      await configurar();
+      await sincronizar();
+      // Uma levada para outra carteira, uma apagada antes, e a carteira apagada com o resto.
+      await salvar((await uma('m')).copyWith(walletFk: 'mb:corrente'));
+      await database.deleteTransaction('mb:z', updateSharedEntry: false);
+      await envelhecerExclusoes();
+      await apagarCarteira('mb:cartao');
+      servidor
+        ..transacoes = [z, a, compra('n', data: '2026-12-22')]
+        ..removidas = ['m'];
+      await sincronizar();
+      expect(banco.estado.value.contasSemCarteira.map((c) => c.id), ['cartao']);
+      expect(await chaves(), ['mb:m']);
+
+      // Marcar de novo traz o que saiu com a carteira; não o que foi apagado antes, nem outra vez o que está noutra.
+      await escolher();
+      await sincronizar();
+      expect(
+        {for (final t in await todas()) t.transactionPk: t.walletFk},
+        {'mb:m': 'mb:corrente', 'mb:a': 'mb:cartao', 'mb:n': 'mb:cartao'},
+      );
+    });
+
+    test('carteira trocada na tela e depois apagada: a conta não volta sozinha',
+        () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      await criarCarteiraEmReal('outra');
+      await escolher(contas: [(conta: 'cartao', carteira: 'outra')]);
+      servidor.transacoes = [compra('a'), compra('n', data: '2026-12-22')];
+      await sincronizar();
+      expect((await uma('n')).walletFk, 'outra');
+
+      await apagarCarteira('outra');
+      servidor.transacoes = [
+        compra('a'),
+        compra('n', data: '2026-12-22'),
+        compra('o', data: '2026-12-23'),
+      ];
+      await sincronizar();
+      expect(banco.estado.value.contasSemCarteira.map((c) => c.id), ['cartao']);
+      expect(await chaves(), ['mb:a']);
     });
 
     test('conta ativa não vira anterior de outra na mesma carteira', () async {
