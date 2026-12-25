@@ -6,7 +6,12 @@ import 'resposta.dart';
 import 'texto.dart';
 
 const _limiteNome = 250;
+const _prefixoDoSaldo = '${prefixoBanco}saldo-inicial:';
+const _nomeDoSaldo = 'Saldo inicial';
 final _formatoData = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// Fim da chave do saldo inicial, `mb:saldo-inicial:<conta>:<AAAA-MM-DD>` ou com `:<n>` depois.
+final _dataNaChaveDoSaldo = RegExp(r':\d{4}-\d{2}-\d{2}(:\d+)?$');
 
 /// O que o app deve fazer com uma resposta do servidor.
 class PlanoImportacao {
@@ -21,7 +26,7 @@ class PlanoImportacao {
 
   final List<Lancamento> inserir;
 
-  /// Chaves de transações intocadas que o banco apagou.
+  /// Chaves de transações intocadas que o banco apagou, e a do saldo inicial intocado que foi refeito.
   final List<String> remover;
 
   /// Registro a guardar depois de gravar o banco local.
@@ -43,6 +48,7 @@ String chaveDaTransacao(String idBanco) => '$prefixoBanco$idBanco';
 /// Decide o que lançar e o que remover. Pura: a mesma entrada dá sempre o mesmo plano.
 ///
 /// `locais` são todas as transações do app com chave `mb:`; as demais são ignoradas. `dataInicio` é `AAAA-MM-DD`.
+/// `totais` é o total de cada carteira como o app o mostra, em centavos: conta também o que não veio do banco.
 /// Ao mudar a data de início ou as contas escolhidas, a leitura seguinte precisa ser completa (sem `desde`).
 PlanoImportacao planejarImportacao({
   required RespostaBanco resposta,
@@ -52,6 +58,7 @@ PlanoImportacao planejarImportacao({
   required Registro registro,
   required List<TransacaoLocal> locais,
   required List<TituloAssociado> titulos,
+  required Map<String, int> totais,
 }) {
   if (!_formatoData.hasMatch(dataInicio)) {
     throw ArgumentError.value(dataInicio, 'dataInicio', 'use AAAA-MM-DD');
@@ -234,6 +241,105 @@ PlanoImportacao planejarImportacao({
     memoria.excluir(item);
   }
 
+  // Saldo inicial: uma transação de ajuste faz a carteira da conta corrente bater com o saldo do banco, uma vez. Depois
+  // só as transações mexem no saldo. Vale o que está na carteira, onde quer que tenha entrado, e o que o usuário apagou
+  // dela, que não volta. É da carteira, não da conta: fica onde foi lançado quando a conta passa a lançar noutra.
+  bool ehSaldo(_Item i) => i.chave.startsWith(_prefixoDoSaldo);
+  void lancarSaldo(String base, String carteira, int centavos) {
+    // A conta pode ter saldo inicial noutra carteira, com a mesma data de início.
+    var chave = '$base:$dataInicio';
+    for (var n = 2; memoria.temChave(chave); n++) {
+      chave = '$base:$dataInicio:$n';
+    }
+    final conteudo = Conteudo(
+      data: dataInicio,
+      centavos: centavos,
+      descricao: _nomeDoSaldo,
+    );
+    memoria.incluir(_Item(
+      chave: chave,
+      carteira: carteira,
+      lancado: conteudo,
+      atual: conteudo,
+      categoria: categoriaAjuste,
+      vinculos: const [],
+    ));
+    inserir.add(Lancamento(
+      chave: chave,
+      carteira: carteira,
+      nome: _nomeDoSaldo,
+      centavos: centavos,
+      data: dataInicio,
+      categoria: categoriaAjuste,
+    ));
+  }
+
+  // Data de início recuada: o saldo inicial intocado vai para a data nova, e o que entra com data anterior à dele sai
+  // do valor. O total da carteira não muda, e a diferença para o banco que já existia continua à vista. Não usa o saldo
+  // do banco nem depende de a conta ainda lançar na carteira.
+  final entram = List.of(inserir);
+  final absorvidas = <String>{};
+  for (final i in memoria.itens.where(ehSaldo).toList()) {
+    final local = locaisPorChave[i.chave];
+    if (local == null ||
+        !_intocada(i, local) ||
+        i.lancado.data.compareTo(dataInicio) <= 0) {
+      continue;
+    }
+    var centavos = i.lancado.centavos;
+    for (final l in entram) {
+      if (l.carteira == local.carteira &&
+          l.data.compareTo(i.lancado.data) < 0 &&
+          absorvidas.add(l.chave)) {
+        centavos -= l.centavos;
+      }
+    }
+    remover.add(i.chave);
+    memoria.excluir(i);
+    lancarSaldo(
+      i.chave.replaceFirst(_dataNaChaveDoSaldo, ''),
+      local.carteira,
+      centavos,
+    );
+  }
+
+  // Nasce na primeira leitura completa em que a carteira tem conta corrente e não tem saldo inicial, pela conta do
+  // "Corrigir saldo total" do Cashew: o saldo do banco menos tudo o que há na carteira. Espera o saldo de todas as
+  // contas correntes dela. A leitura parcial pode não trazer tudo o que o saldo já conta, e por isso só pede a completa.
+  final correntes = <String, List<ContaBanco>>{};
+  for (final c in resposta.contas) {
+    if (c.type == 'BANK' && contasAtivas.contains(c.id)) {
+      (correntes[carteiraDe(c.id)] ??= []).add(c);
+    }
+  }
+  var faltaSaldo = false;
+  for (final MapEntry(key: carteira, value: daCarteira) in correntes.entries) {
+    final saldos = [for (final c in daCarteira) resposta.saldoDe(c)];
+    if (saldos.contains(null) ||
+        memoria.itens.any((i) =>
+            ehSaldo(i) &&
+            (locaisPorChave[i.chave]?.carteira ?? i.carteira) == carteira)) {
+      continue;
+    }
+    if (!resposta.completa) {
+      faltaSaldo = true;
+      continue;
+    }
+    var total = totais[carteira] ?? 0;
+    for (final l in inserir) {
+      if (l.carteira == carteira) total += l.centavos;
+    }
+    for (final removida in remover) {
+      final local = locaisPorChave[removida]!;
+      if (local.carteira == carteira) total -= local.centavos;
+    }
+    lancarSaldo(
+      '$_prefixoDoSaldo${daCarteira.first.id}',
+      carteira,
+      saldos.fold(0, (soma, saldo) => soma + saldo!) - total,
+    );
+  }
+
   return PlanoImportacao(
     inserir: inserir,
     remover: remover,
@@ -241,8 +347,9 @@ PlanoImportacao planejarImportacao({
     contas: resolvidas.escolhidas,
     contasNovas: resolvidas.novas,
     // A sucessora pode ter mandado transações antes de assumir a carteira; só a leitura completa as traz de volta.
-    proximoDesde:
-        resolvidas.houveSucessao && !resposta.completa ? null : resposta.agora,
+    proximoDesde: (resolvidas.houveSucessao || faltaSaldo) && !resposta.completa
+        ? null
+        : resposta.agora,
   );
 }
 

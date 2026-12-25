@@ -10,6 +10,8 @@ Map<String, dynamic> conta(
   String name = 'Conta Banco Inter',
   String bank = 'Banco Inter',
   int removida = 0,
+  num? saldo,
+  String atualizada = '2026-12-24T11:00:00.000Z',
 }) =>
     {
       'id': id,
@@ -17,7 +19,8 @@ Map<String, dynamic> conta(
       'subtype': subtype,
       'name': name,
       'bank': bank,
-      'balance': 100.5,
+      'balance': saldo,
+      'updated_at': atualizada,
       'removida': removida,
     };
 
@@ -70,12 +73,50 @@ class AppFalso {
   String _registro = jsonEncode(const Registro().toJson());
   final locais = <String, TransacaoLocal>{};
 
+  /// Total, em centavos, do que o usuário lançou à mão em cada carteira.
+  final aMao = <String, int>{};
+
   List<ContaEscolhida> get contas => [
         for (final c in jsonDecode(_contas) as List<dynamic>)
           ContaEscolhida.fromJson(c as Map<String, dynamic>),
       ];
 
   void perderRegistro() => _registro = jsonEncode(const Registro().toJson());
+
+  void _trocar(
+    ContaEscolhida Function(ContaEscolhida) conta,
+    Importada Function(Importada) importada,
+  ) {
+    final registro =
+        Registro.fromJson(jsonDecode(_registro) as Map<String, dynamic>);
+    _registro = jsonEncode(
+        Registro([for (final i in registro.importadas) importada(i)]).toJson());
+    _contas = jsonEncode([for (final c in contas) conta(c).toJson()]);
+  }
+
+  /// A conta é desmarcada e marcada de novo noutra carteira, como o serviço faz: o registro do que entrou por ela
+  /// acompanha, e as transações ficam onde estão.
+  void trocarCarteira(String conta, String destino) {
+    final antes = contas.singleWhere((c) => c.id == conta);
+    _trocar(
+      (c) => c.id == conta ? c.com(carteira: destino) : c,
+      (i) => i.carteira == antes.carteira &&
+              i.vinculos.any((v) => antes.ids.contains(v.conta))
+          ? i.naCarteira(destino)
+          : i,
+    );
+  }
+
+  /// O usuário junta a carteira `origem` na `destino`: transações, contas e registro vão junto.
+  void juntar(String origem, String destino) {
+    for (final l in locais.values.toList()) {
+      if (l.carteira == origem) mover(l.chave, destino);
+    }
+    _trocar(
+      (c) => c.carteira == origem ? c.com(carteira: destino) : c,
+      (i) => i.carteira == origem ? i.naCarteira(destino, levada: true) : i,
+    );
+  }
 
   /// O usuário escolhe mais uma conta; `carteira` quando ela continua uma carteira que já existe. A tela não garante
   /// a ordem da lista: `primeira` põe a conta antes das outras.
@@ -93,6 +134,28 @@ class AppFalso {
   }
 
   void apagar(String chave) => locais.remove(chave);
+
+  /// Total de cada carteira, como o app soma: o que veio do banco e o que foi lançado à mão.
+  Map<String, int> total() {
+    final totais = {...aMao};
+    for (final l in locais.values) {
+      totais[l.carteira] = (totais[l.carteira] ?? 0) + l.centavos;
+    }
+    return totais;
+  }
+
+  void mover(String chave, String carteira) {
+    final l = locais[chave]!;
+    locais[chave] = TransacaoLocal(
+      chave: chave,
+      carteira: carteira,
+      nome: l.nome,
+      centavos: l.centavos,
+      data: l.data,
+      categoria: l.categoria,
+      outraEdicao: l.outraEdicao,
+    );
+  }
 
   void editar(
     String chave, {
@@ -118,10 +181,12 @@ class AppFalso {
     List<Map<String, dynamic>> transacoes, {
     List<String> removidas = const [],
     bool completa = true,
+    String? sincronizada = '2026-12-24T11:00:30.000Z',
   }) {
     final resposta = jsonDecode(jsonEncode({
       'agora': '2026-12-24T12:00:00.000Z',
       'completo': completa,
+      'sincronizado_em': sincronizada,
       'contas': contasDoBanco,
       'transacoes': transacoes,
       'removidas': removidas,
@@ -134,6 +199,7 @@ class AppFalso {
           Registro.fromJson(jsonDecode(_registro) as Map<String, dynamic>),
       locais: locais.values.toList(),
       titulos: titulos,
+      totais: total(),
     );
     for (final l in plano.inserir) {
       if (locais.containsKey(l.chave)) {

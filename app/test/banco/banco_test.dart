@@ -46,6 +46,9 @@ class Servidor {
   /// `desde` de cada leitura recebida.
   final leituras = <String?>[];
 
+  /// Fim da última sincronização do servidor que deu certo; as contas de `conta` foram gravadas antes dela.
+  String? sincronizadoEm = '2026-12-24T11:00:30.000Z';
+
   Future<void> _atender(HttpRequest r) async {
     final corpo = await utf8.decodeStream(r);
     var saida = status ?? 200;
@@ -73,6 +76,7 @@ class Servidor {
         'transacoes': transacoes,
         'removidas': removidas,
         'config': {},
+        'sincronizado_em': sincronizadoEm,
       };
     }
     r.response.statusCode = saida;
@@ -89,6 +93,7 @@ Map<String, dynamic> conta(
   String type,
   String name, {
   int removida = 0,
+  num? saldo,
 }) =>
     {
       'id': id,
@@ -96,7 +101,8 @@ Map<String, dynamic> conta(
       'subtype': null,
       'name': name,
       'bank': 'Banco Teste',
-      'balance': 10.5,
+      'balance': saldo,
+      'updated_at': '2026-12-24T11:00:00.000Z',
       'removida': removida,
     };
 
@@ -1617,6 +1623,252 @@ void main() {
     });
   });
 
+  group('saldo inicial', () {
+    const chave = 'mb:saldo-inicial:corrente:2026-12-01';
+    void comSaldo(num saldo) => servidor.contas = [
+          conta('corrente', 'BANK', 'Conta corrente', saldo: saldo),
+          conta('cartao', 'CREDIT', 'Cartão', saldo: 99),
+        ];
+    // Como o Cashew soma o total da carteira: só o que está pago.
+    Future<double> totalDa(String carteira) async => [
+          for (final t in await todas())
+            if (t.walletFk == carteira && t.paid) t.amount,
+        ].fold<double>(0, (soma, valor) => soma + valor);
+    Future<Iterable<String>> saldos() async =>
+        (await chaves()).where((c) => c.startsWith('mb:saldo-inicial:'));
+
+    test('C16: a carteira da conta corrente começa no saldo do banco',
+        () async {
+      comSaldo(1000);
+      servidor.transacoes = [
+        compra('a', conta: 'corrente', valor: -200),
+        compra('b', conta: 'corrente', valor: 50.5),
+        compra('k'),
+      ];
+      await configurar();
+      await sincronizar();
+      final saldo = await database.getTransactionFromPk(chave);
+      expect(
+        (saldo.name, saldo.amount, saldo.categoryFk, saldo.walletFk),
+        ('Saldo inicial', 1149.5, '0', 'mb:corrente'),
+      );
+      expect(saldo.dateCreated.toIso8601String(), startsWith('2026-12-01T12:'));
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+      // Só a conta corrente; e não é refeito quando o saldo do banco muda.
+      comSaldo(5000);
+      await sincronizar();
+      reabrir();
+      await sincronizar();
+      expect(await saldos(), [chave]);
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+
+    test('app que já lançava: ganha na leitura seguinte, que vira completa',
+        () async {
+      servidor.transacoes = [compra('a', conta: 'corrente', valor: -200)];
+      await configurar();
+      await sincronizar();
+      expect(await saldos(), isEmpty);
+
+      comSaldo(1000);
+      servidor.leituras.clear();
+      await sincronizar();
+      expect(servidor.leituras, [isNotNull, isNull]);
+      expect((await database.getTransactionFromPk(chave)).amount, 1200);
+      // Lançado, a leitura parcial volta a bastar.
+      servidor.leituras.clear();
+      await sincronizar();
+      expect(servidor.leituras, [isNotNull]);
+      expect(await saldos(), [chave]);
+    });
+
+    test('conta tudo o que está pago na carteira, também o lançado à mão',
+        () async {
+      servidor.transacoes = [compra('a', conta: 'corrente', valor: -200)];
+      await configurar();
+      await sincronizar();
+      final a = await uma('a');
+      await salvar(a.copyWith(transactionPk: 'manual', amount: 300));
+      await salvar(
+          a.copyWith(transactionPk: 'futura', amount: -50, paid: false));
+      await salvar(a.copyWith(
+          transactionPk: 'alheia', amount: 70, walletFk: 'mb:cartao'));
+
+      comSaldo(1000);
+      await sincronizar();
+      expect((await database.getTransactionFromPk(chave)).amount, 900);
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+
+    test('servidor no meio de uma sincronização: espera ela terminar',
+        () async {
+      // O servidor grava o saldo das contas antes de importar as transações delas.
+      servidor.sincronizadoEm = '2026-12-24T10:59:00.000Z';
+      comSaldo(1000);
+      await configurar();
+      await sincronizar();
+      expect(await saldos(), isEmpty);
+      servidor.leituras.clear();
+      await sincronizar();
+      expect(servidor.leituras, [isNotNull]);
+      servidor.sincronizadoEm = '2026-12-24T11:00:30.000Z';
+      servidor.transacoes = [
+        compra('a', conta: 'corrente', valor: -200),
+        compra('s', conta: 'corrente', valor: 5000),
+      ];
+      await sincronizar();
+      expect(await saldos(), [chave]);
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+
+    test('carteira que já bate com o banco: entra zerado e não é refeito',
+        () async {
+      comSaldo(0);
+      await configurar();
+      await sincronizar();
+      comSaldo(500);
+      await sincronizar();
+      reabrir();
+      await sincronizar();
+      expect((await todas()).map((t) => (t.transactionPk, t.amount)),
+          [(chave, 0)]);
+    });
+
+    test('carteira apagada só com o saldo inicial: a conta para e ele volta',
+        () async {
+      comSaldo(1000);
+      await configurar();
+      await sincronizar();
+      await apagarCarteira('mb:corrente');
+      await sincronizar();
+      expect(paradas(), ['corrente']);
+      expect(await saldos(), isEmpty);
+
+      await escolher();
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await onde(), {chave: 'mb:corrente'});
+    });
+
+    test('apagado à mão não volta', () async {
+      comSaldo(1000);
+      await configurar();
+      await sincronizar();
+      await database.deleteTransaction(chave, updateSharedEntry: false);
+      servidor.leituras.clear();
+      await sincronizar();
+      reabrir();
+      await sincronizar();
+      expect(await todas(), isEmpty);
+      expect(servidor.leituras, [isNotNull, isNotNull]);
+    });
+
+    test('levado para outra carteira: fica lá, e a da conta ganha outro',
+        () async {
+      comSaldo(1000);
+      servidor.transacoes = [compra('a', conta: 'corrente', valor: -200)];
+      await configurar();
+      await sincronizar();
+      await salvar((await database.getTransactionFromPk(chave))
+          .copyWith(walletFk: 'mb:cartao'));
+      await sincronizar();
+      reabrir();
+      await sincronizar();
+      expect(await onde(), {
+        chave: 'mb:cartao',
+        'mb:a': 'mb:corrente',
+        '$chave:2': 'mb:corrente',
+      });
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+
+    test('conta desmarcada e marcada de novo: continua com o mesmo', () async {
+      comSaldo(1000);
+      servidor.transacoes = [compra('a', conta: 'corrente', valor: -200)];
+      await configurar();
+      await sincronizar();
+      await escolher(contas: [(conta: 'cartao', carteira: null)]);
+      await sincronizar();
+      await escolher();
+      await sincronizar();
+      expect(await saldos(), [chave]);
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+
+    test('carteira juntada noutra: o saldo inicial vai junto e não é repetido',
+        () async {
+      comSaldo(1000);
+      servidor.transacoes = [compra('a', conta: 'corrente', valor: -200)];
+      await configurar();
+      await sincronizar();
+      await database.transferTransactionsOnly('mb:corrente', 'mb:cartao');
+      await apagarCarteira('mb:corrente');
+      servidor.transacoes = [
+        compra('a', conta: 'corrente', valor: -200),
+        compra('c', conta: 'corrente', valor: -100, data: '2026-12-22'),
+      ];
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await saldos(), [chave]);
+      expect(await totalDa('mb:cartao'), closeTo(900, 0.001));
+    });
+
+    test('carteira principal apagada: segue na que assumiu, sem repetir',
+        () async {
+      await criarCarteiraEmReal('0');
+      comSaldo(1000);
+      servidor.transacoes = [compra('a', conta: 'corrente', valor: -200)];
+      await configurar();
+      await sincronizar();
+      await apagarCarteira('0');
+      expect((await database.getTransactionFromPk(chave)).walletFk, '0');
+      await sincronizar();
+      reabrir();
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await saldos(), [chave]);
+      expect(await totalDa('0'), closeTo(1000, 0.001));
+    });
+
+    test('banco reconectado: a conta nova igual não ganha outro', () async {
+      comSaldo(1000);
+      servidor.transacoes = [compra('a', conta: 'corrente', valor: -200)];
+      await configurar();
+      await sincronizar();
+      servidor
+        ..contas = [
+          conta('corrente', 'BANK', 'Conta corrente', removida: 1, saldo: 1000),
+          conta('corrente-2', 'BANK', 'Conta corrente', saldo: 700),
+          conta('cartao', 'CREDIT', 'Cartão'),
+        ]
+        ..transacoes = [
+          compra('a', conta: 'corrente', valor: -200),
+          compra('x', conta: 'corrente-2', valor: -200),
+          compra('y', conta: 'corrente-2', valor: -300, data: '2026-12-22'),
+        ];
+      await sincronizar();
+      expect(await saldos(), [chave]);
+      expect(await totalDa('mb:corrente'), closeTo(700, 0.001));
+    });
+
+    test('data de início recuada: vai para a data nova, o total não muda',
+        () async {
+      comSaldo(1000);
+      servidor.transacoes = [
+        compra('a', conta: 'corrente', valor: -200),
+        compra('v', conta: 'corrente', valor: -80, data: '2026-11-20'),
+      ];
+      await configurar();
+      await sincronizar();
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+      await escolher(inicio: DateTime(2026, 11, 1));
+      await sincronizar();
+      expect(await saldos(), ['mb:saldo-inicial:corrente:2026-11-01']);
+      expect((await chaves()).toSet(), containsAll(['mb:a', 'mb:v']));
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+  });
+
   // Os defeitos mais difíceis da regra conta ↔ carteira só apareceram com passos embaralhados. Cada semente é uma
   // sequência fixa de 20 passos; quando falha, a saída traz os passos dados até ali.
   group('sequências aleatórias de carteiras', () {
@@ -1631,12 +1883,23 @@ void main() {
         var conexao = 0;
         String idDa(String conta, int c) => c == 0 ? conta : '$conta-$c';
         String contaDoId(String id) => id.split('-').first;
-        int numero(Transaction t) => t.amount.abs().round() - 1;
+        bool ehSaldo(Transaction t) =>
+            t.transactionPk.startsWith('mb:saldo-inicial:');
+        int numero(Transaction t) =>
+            ehSaldo(t) ? -1 : t.amount.abs().round() - 1;
+        // Saldo inicial: o que se espera sem olhar o código. Ao nascer, a carteira dele bate com o banco; apagado à
+        // mão, nenhum outro nasce; e a carteira em que a conta corrente lança tem o dela.
+        const saldoDoBanco = 1000;
+        var saldosVistos = <String>{};
+        // Carteira de onde o usuário apagou o saldo inicial; deixa de valer quando as carteiras mudam.
+        String? semSaldo;
+        var mexeuNoSaldo = false;
+        var juntou = false;
         void publicar() {
           servidor.contas = [
             for (var c = 0; c <= conexao; c++) ...[
               conta(idDa('corrente', c), 'BANK', 'Conta corrente',
-                  removida: c < conexao ? 1 : 0),
+                  removida: c < conexao ? 1 : 0, saldo: 1000),
               conta(idDa('cartao', c), 'CREDIT', 'Cartão',
                   removida: c < conexao ? 1 : 0),
             ],
@@ -1706,7 +1969,44 @@ void main() {
             }
           }
           final noApp = <int, List<String>>{};
-          for (final t in await todas()) {
+          final tudo = await todas();
+          final saldosNoApp = {
+            for (final t in tudo)
+              if (ehSaldo(t)) t.transactionPk: t.walletFk,
+          };
+          for (final MapEntry(key: chave, value: carteira)
+              in saldosNoApp.entries) {
+            if (saldosVistos.contains(chave)) continue;
+            if (carteira == semSaldo) {
+              fail('saldo inicial apagado à mão de $carteira, e nasceu $chave');
+            }
+            final total = [
+              for (final t in tudo)
+                if (t.walletFk == carteira && t.paid) t.amount,
+            ].fold<double>(0, (soma, valor) => soma + valor);
+            if ((total - saldoDoBanco).abs() > 0.001) {
+              fail('$chave nasceu em $carteira, que ficou com $total');
+            }
+          }
+          saldosVistos = saldosNoApp.keys.toSet();
+          final porCarteira = <String, int>{};
+          for (final carteira in saldosNoApp.values) {
+            porCarteira[carteira] = (porCarteira[carteira] ?? 0) + 1;
+          }
+          if (!juntou &&
+              !mexeuNoSaldo &&
+              porCarteira.values.any((n) => n > 1)) {
+            fail('saldo inicial repetido: $saldosNoApp');
+          }
+          for (final e in ativas()) {
+            if (contaDoId(e.id) == 'corrente' &&
+                !mexeuNoSaldo &&
+                !porCarteira.containsKey(e.carteira)) {
+              fail('${e.id} lança em ${e.carteira}, sem saldo inicial: '
+                  '$saldosNoApp');
+            }
+          }
+          for (final t in (await todas()).where((t) => !ehSaldo(t))) {
             if (!moedas.containsKey(t.walletFk)) {
               fail('${t.transactionPk} está em ${t.walletFk}, que não existe');
             }
@@ -1744,6 +2044,7 @@ void main() {
         }
         await sincronizar();
         lerCasas();
+        await conferir();
 
         for (var passo = 0; passo < 20; passo++) {
           printOnFailure('  no app: ${await onde()}; contas '
@@ -1779,6 +2080,7 @@ void main() {
             case 2 || 3 when carteiras.length > 1:
               final apagada = carteiras.first;
               printOnFailure('$passo: apaga a carteira $apagada');
+              semSaldo = null;
               sairamComACarteira.addAll([
                 for (final t in doBanco)
                   if (t.walletFk == apagada) numero(t),
@@ -1808,6 +2110,8 @@ void main() {
             case 4 || 5 when carteiras.length > 1:
               final [origem, destino, ...] = carteiras;
               printOnFailure('$passo: junta a carteira $origem em $destino');
+              juntou = true;
+              semSaldo = null;
               // Juntar a principal noutra faz dessa outra a principal.
               final some = origem == '0' ? destino : origem;
               final fica = origem == '0' ? '0' : destino;
@@ -1829,11 +2133,16 @@ void main() {
               printOnFailure('$passo: move ${doBanco.first.transactionPk} '
                   'para ${carteiras.first}');
               esquecerPendentes();
+              if (ehSaldo(doBanco.first)) mexeuNoSaldo = true;
               await salvar(doBanco.first.copyWith(walletFk: carteiras.first));
             case 7 when doBanco.isNotEmpty:
               printOnFailure('$passo: apaga ${doBanco.first.transactionPk}');
               esquecerPendentes();
               apagadasAMao.add(numero(doBanco.first));
+              if (ehSaldo(doBanco.first)) {
+                semSaldo = doBanco.first.walletFk;
+                mexeuNoSaldo = true;
+              }
               await database.deleteTransaction(doBanco.first.transactionPk,
                   updateSharedEntry: false);
             case 8 || 9:
