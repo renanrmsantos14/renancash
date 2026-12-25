@@ -47,6 +47,7 @@ String chaveDaTransacao(String idBanco) => '$prefixoBanco$idBanco';
 PlanoImportacao planejarImportacao({
   required RespostaBanco resposta,
   required List<ContaEscolhida> contas,
+  List<ContaEscolhida> paradas = const [],
   required String dataInicio,
   required Registro registro,
   required List<TransacaoLocal> locais,
@@ -56,7 +57,7 @@ PlanoImportacao planejarImportacao({
     throw ArgumentError.value(dataInicio, 'dataInicio', 'use AAAA-MM-DD');
   }
 
-  final resolvidas = resolverContas(contas, resposta.contas);
+  final resolvidas = resolverContas(contas, resposta.contas, paradas: paradas);
   final memoria = _Memoria(registro);
   final transacoes = {for (final t in resposta.transacoes) t.id: t};
   final locaisPorChave = {
@@ -116,7 +117,9 @@ PlanoImportacao planejarImportacao({
           );
     memoria.incluir(_Item(
       chave: local.chave,
-      carteira: t != null ? carteiraDe(t.contaId) : local.carteira,
+      // Conta que não é de nenhuma escolha (o arquivo se perdeu e ela já tinha sido trocada no banco): vale a carteira
+      // onde a transação está, que é onde a sucessora vai procurar.
+      carteira: escolhidaPorConta[t?.contaId]?.carteira ?? local.carteira,
       lancado: conteudo,
       atual: conteudo,
       categoria: null,
@@ -176,7 +179,7 @@ PlanoImportacao planejarImportacao({
     (_Item i) => i.lancado,
   ]) {
     if (restantes.isEmpty) break;
-    final indice = _Indice(memoria.itens, conteudoDoItem);
+    final indice = _Indice(memoria.itens, conteudoDoItem, carteiraDe);
     restantes = [
       for (final t in restantes)
         if (!indice.casar(t, carteiraDe(t.contaId), conteudoDe(t))) t,
@@ -186,7 +189,7 @@ PlanoImportacao planejarImportacao({
   // O que sobrou é novo. O índice das novas vale a mesma regra dentro da resposta: a que veio por duas contas da
   // mesma carteira entra uma vez.
   final inserir = <Lancamento>[];
-  final novas = _Indice(const [], (i) => i.atual);
+  final novas = _Indice(const [], (i) => i.atual, carteiraDe);
   final titulosProntos = normalizarTitulos(titulos);
   for (final t in restantes) {
     // A data de início só barra o que é novo: id trocado de transação que já entrou casa em qualquer data.
@@ -248,7 +251,7 @@ String _idDaChave(String chave) => chave.substring(prefixoBanco.length);
 bool _intocada(_Item item, TransacaoLocal local) =>
     !local.outraEdicao &&
     local.categoria == item.categoria &&
-    local.carteira == item.carteira &&
+    local.carteira == (item.ondeEntrou ?? item.carteira) &&
     local.centavos == item.lancado.centavos &&
     local.data == item.lancado.data &&
     local.nome == _nomeDe(item.lancado.descricao);
@@ -274,11 +277,12 @@ class _Item {
     required this.atual,
     required this.categoria,
     required this.vinculos,
-  });
+  }) : ondeEntrou = null;
 
   _Item.de(Importada i)
       : chave = i.chave,
         carteira = i.carteira,
+        ondeEntrou = i.ondeEntrou,
         lancado = i.lancado,
         atual = i.atual,
         categoria = i.categoria,
@@ -286,6 +290,7 @@ class _Item {
 
   final String chave;
   final String carteira;
+  final String? ondeEntrou;
   final Conteudo lancado;
   Conteudo atual;
   final String? categoria;
@@ -293,6 +298,7 @@ class _Item {
 
   Importada get importada => Importada(
         chave: chave,
+        ondeEntrou: ondeEntrou,
         carteira: carteira,
         lancado: lancado,
         atual: atual,
@@ -328,15 +334,23 @@ class _Memoria {
 
 /// Acha a importada de mesmo conteúdo para uma transação que chegou com id desconhecido.
 class _Indice {
-  _Indice(Iterable<_Item> itens, this._conteudo) {
+  _Indice(Iterable<_Item> itens, this._conteudo, this._carteiraDe) {
     itens.forEach(incluir);
   }
 
   final Conteudo Function(_Item) _conteudo;
+  final String Function(String conta) _carteiraDe;
   final _itens = <String, List<_Item>>{};
 
-  void incluir(_Item item) =>
-      (_itens[_identidade(item.carteira, _conteudo(item))] ??= []).add(item);
+  /// Na carteira do registro e na de cada conta por onde a transação veio: a conta pode ter mudado de carteira.
+  void incluir(_Item item) {
+    for (final carteira in {
+      item.carteira,
+      for (final v in item.vinculos) _carteiraDe(v.conta),
+    }) {
+      (_itens[_identidade(carteira, _conteudo(item))] ??= []).add(item);
+    }
+  }
 
   /// Vincula `t` à primeira importada igual que não tenha outro id presente na mesma conta: dois ids ao mesmo tempo na
   /// mesma conta são duas compras; ids em contas diferentes, ou no lugar de um apagado, são a mesma.

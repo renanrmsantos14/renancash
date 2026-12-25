@@ -90,6 +90,16 @@ void main() {
           )),
       ['Conta de investimentos com um nome bem comprido'],
     ),
+    '7-sincronizando': (
+      () => ServicoFalso(estado(
+            contas: [corrente, cartao],
+            escolhidas: guardadas,
+            dataInicio: '2026-12-01',
+            ultima: ultima,
+            sincronizando: true,
+          )),
+      [],
+    ),
     '6-reconectar': (
       () => ServicoFalso(estado(
             contas: [corrente, cartao],

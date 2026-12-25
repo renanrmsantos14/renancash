@@ -15,16 +15,26 @@ Future<Set<String>> chavesDasCarteiras() async => {
       for (final w in await database.getAllWallets()) w.walletPk,
     };
 
-Future<bool> carteiraEmReal(String chave) async =>
-    (await database.getWalletInstanceOrNull(chave))?.currency == 'brl';
+Future<Set<String>> chavesDasCarteirasEmReal() async => {
+      for (final w in await database.getAllWallets())
+        if (w.currency == moedaDoBanco) w.walletPk,
+    };
 
 /// O banco manda valores em real: noutra moeda o app os converteria errado.
+const moedaDoBanco = 'brl';
+
+/// A carteira principal do Cashew. A chave nunca some: apagada, outra carteira assume a chave.
+const carteiraPrincipal = '0';
+
+Future<bool> carteiraEmReal(String chave) async =>
+    (await database.getWalletInstanceOrNull(chave))?.currency == moedaDoBanco;
+
 Future<void> conferirCarteira(String chave) async {
   final carteira = await database.getWalletInstanceOrNull(chave);
   if (carteira == null) {
     throw const FalhaBanco('A carteira escolhida não existe mais.');
   }
-  if (carteira.currency != 'brl') {
+  if (carteira.currency != moedaDoBanco) {
     throw FalhaBanco('A carteira "${carteira.name}" não está em real.');
   }
 }
@@ -35,7 +45,7 @@ Future<void> criarCarteira(String chave, String? nome) async {
     name: nome ?? 'Conta do banco',
     dateCreated: DateTime.now(),
     order: (await database.getTotalCountOfWallets()).first ?? 0,
-    currency: 'brl',
+    currency: moedaDoBanco,
     decimals: 2,
     homePageWidgetDisplay: defaultWalletHomePageWidgetDisplay,
   ));
@@ -81,25 +91,56 @@ Future<Set<String>> transacoesApagadas() async {
 // carteiras ou trocar a principal, só a da carteira. O intervalo cobre uma carteira de milhares de transações.
 const _juntoComACarteira = Duration(minutes: 1);
 
-/// Chaves das transações do banco que saíram do app na mesma hora em que a carteira foi apagada.
-Future<Set<String>> apagadasComACarteira(String carteira) async {
-  final exclusao = await (database.select(database.deleteLogs)
-        ..where((l) =>
-            l.type.equals(DeleteLogType.TransactionWallet.index) &
-            l.entryPk.equals(carteira))
-        ..orderBy([(l) => OrderingTerm.desc(l.dateTimeModified)])
-        ..limit(1))
-      .getSingleOrNull();
-  if (exclusao == null) return {};
-  final quando = exclusao.dateTimeModified;
+typedef _Exclusao = ({String carteira, Set<String> transacoes});
+
+/// As carteiras apagadas, na ordem, cada uma com as transações do banco que saíram do app com ela: as registradas entre
+/// a exclusão da carteira anterior e a dela.
+Future<List<_Exclusao>> _exclusoes() async {
   final linhas = await (database.select(database.deleteLogs)
         ..where((l) =>
-            l.type.equals(DeleteLogType.Transaction.index) &
-            l.entryPk.like('$prefixoBanco%') &
-            l.dateTimeModified
-                .isBetweenValues(quando.subtract(_juntoComACarteira), quando)))
+            l.type.equals(DeleteLogType.TransactionWallet.index) |
+            (l.type.equals(DeleteLogType.Transaction.index) &
+                l.entryPk.like('$prefixoBanco%')))
+        ..orderBy([(l) => OrderingTerm.asc(l.rowId)]))
       .get();
-  return {for (final l in linhas) l.entryPk};
+  final exclusoes = <_Exclusao>[];
+  var antes = <DeleteLog>[];
+  for (final l in linhas) {
+    if (l.type == DeleteLogType.Transaction) {
+      antes.add(l);
+      continue;
+    }
+    final desde = l.dateTimeModified.subtract(_juntoComACarteira);
+    exclusoes.add((
+      carteira: l.entryPk,
+      transacoes: {
+        for (final t in antes)
+          if (!t.dateTimeModified.isBefore(desde)) t.entryPk,
+      },
+    ));
+    antes = [];
+  }
+  return exclusoes;
+}
+
+/// Quantas vezes a carteira foi apagada no app. Juntar carteiras e trocar a principal registram a exclusão da carteira que
+/// sai, nunca a da principal: a da principal só existe quando o usuário a apagou.
+Future<int> exclusoesDaCarteira(String carteira) async =>
+    (await _exclusoes()).where((e) => e.carteira == carteira).length;
+
+/// Chaves das transações do banco que saíram do app com a carteira, ou com outra apagada depois dela: juntada ou
+/// promovida a principal, as transações dela passam a morar noutra. `vezes`: quantas das últimas exclusões da carteira
+/// contam.
+Future<Set<String>> apagadasComACarteira(String carteira,
+    {int vezes = 1}) async {
+  final exclusoes = await _exclusoes();
+  final dela = [
+    for (final (i, e) in exclusoes.indexed)
+      if (e.carteira == carteira) i,
+  ];
+  if (dela.isEmpty || vezes < 1) return {};
+  final primeira = dela[dela.length > vezes ? dela.length - vezes : 0];
+  return {for (final e in exclusoes.skip(primeira)) ...e.transacoes};
 }
 
 /// Mais recentes primeiro, só os de categoria que ainda existe.

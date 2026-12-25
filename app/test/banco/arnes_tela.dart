@@ -27,6 +27,7 @@ class ServicoFalso implements ServicoBanco {
   final chamadas = <String>[];
   String? erroDeParear;
   String? erroDeEscolher;
+  String? erroDeDesconectar;
   ({String endereco, String senha, String nomeDoAparelho})? pareamento;
   List<EscolhaDeConta>? contas;
   DateTime? data;
@@ -43,6 +44,18 @@ class ServicoFalso implements ServicoBanco {
     return erroDeParear;
   }
 
+  /// Só conta as chamadas: a tela chama sempre ao abrir.
+  int conferencias = 0;
+
+  @override
+  Future<String?> conferirCarteiras() async {
+    conferencias++;
+    return null;
+  }
+
+  /// O estado que o serviço de verdade publicaria depois de salvar. Sem ele, o estado não muda.
+  EstadoBanco? depoisDeEscolher;
+
   @override
   Future<String?> escolherContas({
     required List<EscolhaDeConta> contas,
@@ -51,6 +64,9 @@ class ServicoFalso implements ServicoBanco {
     chamadas.add('escolherContas');
     this.contas = contas;
     data = dataInicio;
+    if (erroDeEscolher == null && depoisDeEscolher != null) {
+      estado.value = depoisDeEscolher!;
+    }
     return erroDeEscolher;
   }
 
@@ -63,7 +79,7 @@ class ServicoFalso implements ServicoBanco {
   @override
   Future<String?> desconectar() async {
     chamadas.add('desconectar');
-    return null;
+    return erroDeDesconectar;
   }
 }
 

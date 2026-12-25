@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'arnes_tela.dart';
 
 const _avisoSemCarteira =
-    'A carteira desta conta foi apagada no app. Marque de novo para criar a carteira e trazer as transações de volta.';
+    'A carteira desta conta foi apagada ou deixou de estar em real. Marque de novo para criar a carteira e trazer as transações de volta.';
 const _avisoReconectar =
-    'O servidor recusou este aparelho. Digite a senha para conectar de novo.';
+    'O servidor recusou este aparelho. Digite a senha do servidor.';
 
 void main() {
   setUpAll(prepararApp);
@@ -33,9 +33,9 @@ void main() {
     await tocar(tester, 'Conectar');
     expect(servico.chamadas, isEmpty);
 
-    await tester.enterText(find.byType(TextField), 'segredo');
-    expect(
-        tester.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
+    await tester.enterText(find.byType(TextField).first, 'segredo');
+    expect(tester.widget<TextField>(find.byType(TextField).first).obscureText,
+        isTrue);
     await tester.pump();
     await tocar(tester, 'Conectar');
 
@@ -57,18 +57,25 @@ void main() {
     expect(find.text('Senha incorreta'), findsNothing);
   });
 
-  testWidgets('2: marca duas contas, salva a lista completa e sincroniza',
+  testWidgets('2: marca duas contas, salva as marcadas e sincroniza',
       (tester) async {
+    final contas = [
+      contaJson('a', nome: 'Conta corrente'),
+      contaJson('b', nome: 'Cartão', type: 'CREDIT'),
+      contaJson('c', nome: 'Poupança'),
+      contaJson('d', nome: 'Antiga', removida: true),
+    ];
+    final salvas = [
+      escolhida('a', 'Conta corrente'),
+      escolhida('b', 'Cartão', type: 'CREDIT'),
+    ];
     final servico = ServicoFalso(estado(
-      contas: [
-        contaJson('a', nome: 'Conta corrente'),
-        contaJson('b', nome: 'Cartão', type: 'CREDIT'),
-        contaJson('c', nome: 'Poupança'),
-        contaJson('d', nome: 'Antiga', removida: true),
-      ],
+      contas: contas,
       ultima: DateTime(2026, 12, 24, 10, 32),
-    ));
+    ))
+      ..depoisDeEscolher = estado(contas: contas, escolhidas: salvas);
     await abrir(tester, servico);
+    expect(servico.conferencias, 1);
 
     expect(find.text('Antiga'), findsNothing);
     expect(find.text('Nova'), findsNothing);
@@ -88,6 +95,43 @@ void main() {
     expect(servico.contas,
         [(conta: 'a', carteira: null), (conta: 'b', carteira: null)]);
     expect(servico.data, DateTime(hoje.year, hoje.month));
+    expect(find.text('Salvar contas'), findsNothing);
+
+    // Salvo, o que vale é o estado: a marca feita na tela não segura a conta que ficou sem carteira.
+    servico.estado.value =
+        estado(contas: contas, escolhidas: salvas, semCarteira: {'b'});
+    await assentar(tester);
+    expect(marcada(tester, 'b'), isFalse);
+    expect(find.text(_avisoSemCarteira), findsOneWidget);
+  });
+
+  testWidgets('2: a data escolhida é a que vai', (tester) async {
+    final servico = ServicoFalso(estado(
+      contas: [contaJson('a', nome: 'Conta corrente')],
+      escolhidas: [escolhida('a', 'Conta corrente')],
+      dataInicio: '2026-11-15',
+    ));
+    await abrir(tester, servico);
+
+    await tocar(tester, 'Começar em');
+    await tocar(tester, '20');
+    await tocar(tester, 'OK');
+    expect(find.text('Entram as transações a partir de 20/11/2026.'),
+        findsOneWidget);
+    await tocar(tester, 'Salvar contas');
+    expect(servico.data, DateTime(2026, 11, 20));
+  });
+
+  testWidgets('2: durante a leitura não dá para salvar', (tester) async {
+    final servico = ServicoFalso(estado(
+      contas: [contaJson('a', nome: 'Conta corrente')],
+      sincronizando: true,
+    ));
+    await abrir(tester, servico);
+
+    await tocar(tester, 'Conta corrente');
+    await tocar(tester, 'Salvar contas');
+    expect(servico.chamadas, isEmpty);
   });
 
   testWidgets('2: erro ao salvar aparece e não sincroniza', (tester) async {
@@ -127,8 +171,8 @@ void main() {
 
     servico.estado.value = estado(sincronizando: true);
     await assentar(tester);
-    expect(find.text('Ainda não leu'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('Nenhuma leitura ainda'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tocar(tester, 'Sincronizando…');
     expect(servico.chamadas, ['sincronizar']);
   });
@@ -153,6 +197,7 @@ void main() {
     expect(find.text(_avisoSemCarteira), findsOneWidget);
 
     await tocar(tester, 'Cartão');
+    expect(find.text(_avisoSemCarteira), findsNothing);
     // Já era escolhida: volta para a própria carteira, sem perguntar.
     expect(find.text('Carteira nova'), findsNothing);
     await tocar(tester, 'Salvar contas');
@@ -188,6 +233,14 @@ void main() {
     await tocar(tester, 'Casa');
     expect(find.text('Continua a carteira Casa'), findsOneWidget);
 
+    // Voltar atrás desfaz a escolha.
+    await tocar(tester, 'Continua a carteira Casa');
+    await tocar(tester, 'Carteira nova');
+    expect(find.text('Continua a carteira Casa'), findsNothing);
+    await tocar(tester, 'Carteira nova');
+    await tocar(tester, 'Continua a carteira…');
+    await tocar(tester, 'Casa');
+
     await tocar(tester, 'Salvar contas');
     expect(servico.contas,
         [(conta: 'a', carteira: null), (conta: 'n', carteira: 'w-casa')]);
@@ -197,7 +250,7 @@ void main() {
     await assentar(tester);
   });
 
-  testWidgets('conta desconectada continua na lista enviada, sem caixa',
+  testWidgets('conta desconectada aparece sem caixa e não vai na lista',
       (tester) async {
     final servico = ServicoFalso(estado(
       contas: [
@@ -212,8 +265,8 @@ void main() {
     expect(find.byType(Checkbox), findsOneWidget);
     await tocar(tester, 'Conta religada');
     await tocar(tester, 'Salvar contas');
-    expect(servico.contas,
-        [(conta: 'n', carteira: null), (conta: 'velha', carteira: null)]);
+    // O serviço a mantém sozinho.
+    expect(servico.contas, [(conta: 'n', carteira: null)]);
   });
 
   testWidgets('6: reconectar pede a senha e mantém as contas visíveis',
@@ -227,11 +280,12 @@ void main() {
     await abrir(tester, servico);
 
     expect(find.text(_avisoReconectar), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Senha do servidor'), findsOneWidget);
     expect(find.text('Conta corrente'), findsOneWidget);
+    expect(find.byType(Checkbox), findsNothing);
     expect(find.text('Sincronizar agora'), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'segredo');
+    await tester.enterText(find.byType(TextField).first, 'segredo');
     await tester.pump();
     await tocar(tester, 'Conectar');
     expect(servico.chamadas, ['parear']);
@@ -253,10 +307,13 @@ void main() {
     await assentar(tester);
     expect(servico.chamadas, isEmpty);
 
+    servico.erroDeDesconectar = 'Não deu para gravar no aparelho.';
     await tocar(tester, 'Desconectar');
     await tester.tap(find.text('Desconectar').last);
     await assentar(tester);
     expect(servico.chamadas, ['desconectar']);
+    // Sem contas na tela, o erro aparece do mesmo jeito.
+    expect(find.text('Não deu para gravar no aparelho.'), findsOneWidget);
   });
 
   testWidgets('voltar com alteração não salva pergunta antes', (tester) async {
@@ -267,13 +324,14 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await assentar(tester);
-    expect(find.text('Descartar alterações?'), findsOneWidget);
-    await tocar(tester, 'Cancelar');
+    // O aviso é o do Cashew; sem as traduções carregadas, o teste vê as chaves dos textos.
+    expect(find.text('discard-changes'), findsOneWidget);
+    await tocar(tester, 'cancel');
     expect(marcada(tester, 'a'), isTrue);
 
     await tester.binding.handlePopRoute();
     await assentar(tester);
-    await tocar(tester, 'Descartar');
+    await tocar(tester, 'discard');
     expect(find.text('início'), findsOneWidget);
     expect(servico.chamadas, isEmpty);
   });
@@ -287,10 +345,7 @@ void main() {
 
   testWidgets('lista vazia do servidor', (tester) async {
     await abrir(tester, ServicoFalso(estado()));
-    expect(
-        find.text(
-            'O servidor não tem contas. Conecte o banco no painel do servidor.'),
-        findsOneWidget);
+    expect(find.text('Sem contas no servidor'), findsOneWidget);
     expect(find.text('Salvar contas'), findsNothing);
   });
 

@@ -853,6 +853,28 @@ void main() {
       expect(plano.inserir, isEmpty);
       expect(app.locais, hasLength(2));
     });
+
+    test(
+        'arquivo perdido: a conta antiga vale pela carteira onde a transação está',
+        () {
+      // Aparelho novo: o app tem as transações, mas não sabe mais que a conta antiga lançava na carteira "0".
+      final antes = AppFalso([])
+        ..escolher(inter, carteira: '0')
+        ..sincronizar([inter], txs);
+      final app = AppFalso([])
+        ..locais.addAll(antes.locais)
+        ..escolher(conta('c2'), carteira: '0');
+      final plano = app.sincronizar([
+        conta('c1', removida: 1),
+        conta('c2'),
+      ], [
+        ...txs,
+        tx('n1', 'c2', '2026-12-10', 'LOJA', -30),
+        tx('n2', 'c2', '2026-12-11', 'BAR', -20),
+      ]);
+      expect(plano.inserir, isEmpty);
+      expect(app.locais.keys, ['mb:t1', 'mb:t2']);
+    });
   });
 
   group('Bordas', () {

@@ -11,15 +11,24 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Ganchos `sincronizarBanco()` em `main.dart` (ao voltar) e `navigationFramework.dart` (ao abrir).
 
 ## Regras que precisam valer
-- Banco local primeiro, numa transação só; `banco.json` depois.
+- Banco local e `banco.json` na mesma transação, na leitura e ao salvar a escolha: o arquivo é gravado antes de ela fechar, e a falha de um desfaz o outro.
+- `banco.json` ilegível (até com bytes inválidos) volta a "não conectado", sem travar.
 - O que está no registro e falta no banco local conta como apagado pelo usuário **só se o Cashew registrou a exclusão** (tabela `DeleteLogs`). Sem esse registro o banco local foi trocado (backup restaurado, app zerado): a entrada sai do registro e a leitura é completa.
 - Token só em `banco.json`, nunca em `appStateSettings` nem em log. No Android o arquivo fica em `no_backup/`, fora do backup automático do sistema.
 - Ao abrir o app lê sempre; ao voltar para ele, no máximo uma vez a cada cinco minutos, salvo depois de falha. "Sincronizar agora" lê sempre.
-- A sincronização nunca recria carteira apagada; só `escolherContas` cria, e grava o arquivo antes de fechar a transação que cria a carteira.
-- Carteira que troca de chave com as transações dentro (apagar a carteira "0" do Cashew, juntar carteiras): a conta segue as transações, na leitura e ao salvar a escolha. Carteira apagada com transações da conta (exclusão da transação registrada pelo Cashew até um minuto antes da exclusão da carteira): a conta para.
+- A sincronização nunca recria carteira apagada; só `escolherContas` cria, e só para conta nova ou para conta que a tela já mostrava parada (`contasSemCarteira` antes de salvar).
+- As carteiras são conferidas em três momentos, com a mesma função: ao abrir a tela (`conferirCarteiras`, sem servidor), antes de cada leitura e dentro da transação de cada gravação.
+- Carteira que troca de chave com as transações dentro (apagar a carteira "0" do Cashew, juntar carteiras): a conta segue as transações. Carteira apagada com transações da conta: a conta para, e parada não segue mais nada (nem o registro dela).
+- "Saiu com a carteira" vem de `DeleteLogs` na ordem de gravação (`rowId`), agrupado por carteira apagada: as transações registradas entre a exclusão da carteira anterior e a dela, até um minuto antes. Contam a exclusão da carteira e as de qualquer carteira apagada depois; na principal, todas as exclusões ainda não conferidas.
+- Só carteira em real vale (`chavesDasCarteirasEmReal`): noutra moeda a conta para sem mudar de chave e retoma quando a moeda volta. A principal só vira `mb:principal-apagada` quando foi apagada.
+- O registro de conta desmarcada segue as transações quando a carteira dele some (senão a conta que a continua duplica).
+- `Importada.ondeEntrou`: onde a transação está no app quando a conta passou a lançar noutra carteira; é com ele que "intocada" compara. Fica nulo quando a transação mudou de carteira junto com a conta.
+- No núcleo, o índice de conteúdo procura na carteira do registro e na carteira atual de cada conta por onde a transação veio; a conta parada entra na disputa pela sucessora (`paradas`).
+- A chave "0" nunca some: apagada, outra carteira assume a chave. A exclusão é vista pela contagem de exclusões da carteira "0" no Cashew (`exclusoesDaPrincipal` em `banco.json`; nulo = ainda não conferido, nunca tratado como exclusão nova).
 - Marcar de novo uma conta parada traz só o que saiu com a carteira; o apagado uma a uma antes e o que está noutra carteira ficam como estão.
-
-- A tela manda para `escolherContas` a lista completa. Conta desconectada no banco vai junto (sem caixa), salvo se a carteira dela foi apagada ou se uma conta nova marcada vai continuar essa carteira.
+- Conta desmarcada e marcada de novo: o registro do que já entrou por ela acompanha a carteira nova, com as contas que ela continuava (senão a reconexão do banco duplica).
+- A tela manda para `escolherContas` só as contas marcadas. A conta desconectada no banco (sem caixa) o serviço mantém sozinho, até a carteira dela ser apagada ou uma conta marcada escolher continuar essa carteira. Duas contas que só dividem a carteira não viram uma a anterior da outra.
+- Regra nova no serviço ou na tela ganha teste que falha sem ela: confira trocando a linha e rodando o teste.
 
 ## Roteiro
 1. Em `app/`: `flutter pub get`, `flutter test test/banco` → `All tests passed!`. Usa servidor falso em loopback e Drift em memória (precisa de `libsqlite3.so` no sistema).

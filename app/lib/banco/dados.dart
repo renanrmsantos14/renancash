@@ -11,6 +11,7 @@ class DadosBanco {
     this.contas = const [],
     this.escolhidas = const [],
     this.semCarteira = const {},
+    this.exclusoesDaPrincipal,
     this.dataInicio,
     this.registro = const Registro(),
     this.cursor,
@@ -37,6 +38,7 @@ class DadosBanco {
       ],
       semCarteira:
           (json['semCarteira'] as List<dynamic>).cast<String>().toSet(),
+      exclusoesDaPrincipal: json['exclusoesDaPrincipal'] as int?,
       dataInicio: json['dataInicio'] as String?,
       registro: registro,
       cursor: cursor,
@@ -54,6 +56,10 @@ class DadosBanco {
   /// Ids de contas escolhidas cuja carteira não existe mais no app.
   final Set<String> semCarteira;
 
+  /// Quantas vezes a carteira principal tinha sido apagada no app na última conferência das carteiras. Nulo: ainda não
+  /// houve conferência.
+  final int? exclusoesDaPrincipal;
+
   /// `AAAA-MM-DD`.
   final String? dataInicio;
   final Registro registro;
@@ -69,6 +75,7 @@ class DadosBanco {
     List<Map<String, dynamic>>? contas,
     List<ContaEscolhida>? escolhidas,
     Set<String>? semCarteira,
+    int? exclusoesDaPrincipal,
     String? dataInicio,
     Registro? registro,
     String? Function()? cursor,
@@ -80,6 +87,7 @@ class DadosBanco {
         contas: contas ?? this.contas,
         escolhidas: escolhidas ?? this.escolhidas,
         semCarteira: semCarteira ?? this.semCarteira,
+        exclusoesDaPrincipal: exclusoesDaPrincipal ?? this.exclusoesDaPrincipal,
         dataInicio: dataInicio ?? this.dataInicio,
         registro: registro ?? this.registro,
         cursor: cursor == null ? this.cursor : cursor(),
@@ -92,6 +100,7 @@ class DadosBanco {
         'contas': contas,
         'escolhidas': [for (final e in escolhidas) e.toJson()],
         'semCarteira': semCarteira.toList(),
+        'exclusoesDaPrincipal': exclusoesDaPrincipal,
         'dataInicio': dataInicio,
         'registro': registro.toJson(),
         'cursor': cursor,
@@ -111,9 +120,11 @@ class ArquivoBanco {
   Future<DadosBanco> ler() async {
     final arquivo = await _arquivo;
     if (!await arquivo.exists()) return const DadosBanco();
-    final texto = await arquivo.readAsString();
+    // Erro de disco sobe; conteúdo estragado, não.
+    final bytes = await arquivo.readAsBytes();
     try {
-      return DadosBanco.fromJson(jsonDecode(texto) as Map<String, dynamic>);
+      return DadosBanco.fromJson(
+          jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
     } catch (_) {
       // Ilegível: volta a "não conectado". Reconectar relê tudo e reconhece o que já está no app.
       return const DadosBanco();

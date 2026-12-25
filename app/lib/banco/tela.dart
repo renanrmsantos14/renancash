@@ -5,8 +5,7 @@ library;
 import 'package:banco_nucleo/banco_nucleo.dart';
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
-import 'package:budget/banco/cashew.dart' show diaDe;
-import 'package:budget/colors.dart';
+import 'package:budget/banco/cashew.dart' show diaDe, moedaDoBanco;
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/editWalletsPage.dart' show selectWalletPopup;
@@ -19,12 +18,13 @@ import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/radioItems.dart';
 import 'package:budget/widgets/settingsContainers.dart';
-import 'package:budget/widgets/tappable.dart';
+import 'package:budget/widgets/statusBox.dart';
 import 'package:budget/widgets/textInput.dart';
-import 'package:budget/widgets/textWidgets.dart';
 import 'package:budget/widgets/transactionEntry/transactionEntryTag.dart'
     show TransactionTag;
 import 'package:budget/widgets/util/showDatePicker.dart';
+import 'package:budget/widgets/viewAllTransactionsButton.dart'
+    show LowKeyButton;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -59,8 +59,8 @@ class _TelaBancoState extends State<TelaBanco> {
 
   final _senha = TextEditingController();
 
-  /// Só existe depois que o usuário abre "Avançado".
-  TextEditingController? _endereco;
+  late final _endereco =
+      TextEditingController(text: _servico.estado.value.endereco);
   bool _avancado = false;
   bool _ocupado = false;
   String? _erro;
@@ -71,9 +71,16 @@ class _TelaBancoState extends State<TelaBanco> {
   DateTime? _data;
 
   @override
+  void initState() {
+    super.initState();
+    // Sem internet: quem acabou de apagar uma carteira já vê a conta parada.
+    _servico.conferirCarteiras();
+  }
+
+  @override
   void dispose() {
     _senha.dispose();
-    _endereco?.dispose();
+    _endereco.dispose();
     super.dispose();
   }
 
@@ -96,29 +103,12 @@ class _TelaBancoState extends State<TelaBanco> {
         _data != null && diaDe(_data!) != diaDe(_dataGuardada(estado));
   }
 
-  /// A lista completa que o serviço espera. A conta desconectada no banco continua valendo, a não ser que uma conta
-  /// marcada vá continuar a carteira dela (aí o serviço herda o histórico) ou que a carteira tenha sido apagada.
-  List<EscolhaDeConta> _escolhas(EstadoBanco estado) {
-    final ativas = [
-      for (final c in estado.contas)
-        if (!c.removida) c.id,
-    ];
-    final escolhas = <EscolhaDeConta>[
-      for (final id in ativas)
-        if (_marcada(estado, id))
-          (conta: id, carteira: _carteiras[id]?.walletPk),
-    ];
-    final destinos = {for (final e in escolhas) e.carteira};
-    final semCarteira = {for (final e in estado.contasSemCarteira) e.id};
-    return [
-      ...escolhas,
-      for (final e in estado.escolhidas)
-        if (!ativas.contains(e.id) &&
-            !semCarteira.contains(e.id) &&
-            !destinos.contains(e.carteira))
-          (conta: e.id, carteira: null),
-    ];
-  }
+  /// As contas marcadas. As desconectadas no banco, que não têm caixa, o serviço mantém sozinho.
+  List<EscolhaDeConta> _escolhas(EstadoBanco estado) => [
+        for (final c in estado.contas)
+          if (!c.removida && _marcada(estado, c.id))
+            (conta: c.id, carteira: _carteiras[c.id]?.walletPk),
+      ];
 
   void _descartarEdicoes() {
     _marcas.clear();
@@ -143,7 +133,7 @@ class _TelaBancoState extends State<TelaBanco> {
   }
 
   Future<void> _conectar(EstadoBanco estado) async {
-    final endereco = _endereco?.text ?? estado.endereco;
+    final endereco = _endereco.text;
     final senha = _senha.text;
     if (senha.isEmpty || _ocupado) return;
     final conectou = await _executar(() async => _servico.parear(
@@ -196,10 +186,9 @@ class _TelaBancoState extends State<TelaBanco> {
       title: 'Continua a carteira',
       allowEditWallet: false,
       selectedWallet: _carteiras[conta],
-      // O banco manda valores em real: só carteira em real pode continuar.
       removeWalletPks: [
         for (final w in Provider.of<AllWallets>(context, listen: false).list)
-          if (w.currency != 'brl') w.walletPk,
+          if (w.currency != moedaDoBanco) w.walletPk,
       ],
     );
     if (carteira != null && mounted) {
@@ -223,20 +212,6 @@ class _TelaBancoState extends State<TelaBanco> {
     await _executar(_servico.desconectar);
   }
 
-  Future<void> _perguntarDescarte() => openPopup(
-        context,
-        title: 'Descartar alterações?',
-        description: 'O que você mudou nas contas não foi salvo.',
-        icon: _icone(Icons.warning_outlined, Icons.warning_rounded),
-        onCancelLabel: 'Cancelar',
-        onCancel: () => popRoute(context),
-        onSubmitLabel: 'Descartar',
-        onSubmit: () {
-          popRoute(context);
-          popRoute(context);
-        },
-      );
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<EstadoBanco>(
@@ -244,7 +219,8 @@ class _TelaBancoState extends State<TelaBanco> {
       builder: (context, estado, _) => WillPopScope(
         onWillPop: () async {
           if (!_alterado(estado)) return true;
-          _perguntarDescarte();
+          // O mesmo aviso das outras telas de edição do Cashew.
+          discardChangesPopup(context, forceShow: true);
           return false;
         },
         child: PageFramework(
@@ -257,8 +233,8 @@ class _TelaBancoState extends State<TelaBanco> {
               ..._formulario(estado)
             else ...[
               if (estado.reconectar) ...[
-                const _Aviso(
-                    'O servidor recusou este aparelho. Digite a senha para conectar de novo.'),
+                _caixa('Conecte de novo',
+                    'O servidor recusou este aparelho. Digite a senha do servidor.'),
                 ..._formulario(estado),
                 if (estado.escolhidas.isNotEmpty) ...[
                   const SettingsHeader(title: 'Contas'),
@@ -268,6 +244,8 @@ class _TelaBancoState extends State<TelaBanco> {
               ] else ...[
                 ..._leitura(estado),
                 ..._contas(estado),
+                if (_erro != null) _caixa('Não deu certo', _erro!),
+                if (_botaoSalvar(estado) case final botao?) botao,
               ],
               SettingsContainer(
                 title: 'Desconectar',
@@ -297,39 +275,28 @@ class _TelaBancoState extends State<TelaBanco> {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 12, top: 4),
-            child: Tappable(
-              borderRadius: 10,
-              color: Colors.transparent,
-              onTap: () => setState(() {
-                _avancado = !_avancado;
-                _endereco ??= TextEditingController(text: estado.endereco);
-              }),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 8, vertical: 10),
-                child: TextFont(
-                  text: 'Avançado',
-                  fontSize: 14,
-                  textColor: getColor(context, 'black').withOpacity(0.6),
-                ),
-              ),
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 0, 8),
+            child: LowKeyButton(
+              text: 'Avançado',
+              onTap: () => setState(() => _avancado = !_avancado),
             ),
           ),
         ),
         AnimatedExpanded(
           expand: _avancado,
-          child: _endereco == null
-              ? const SizedBox.shrink()
-              : TextInput(
-                  labelText: 'Endereço do servidor',
-                  controller: _endereco,
-                  autocorrect: false,
-                  textCapitalization: TextCapitalization.none,
-                  keyboardType: TextInputType.url,
-                ),
+          // Recolhido, o campo continua na árvore: sem isto o "próximo" do teclado cairia nele.
+          child: ExcludeFocus(
+            excluding: !_avancado,
+            child: TextInput(
+              labelText: 'Endereço do servidor',
+              controller: _endereco,
+              autocorrect: false,
+              textCapitalization: TextCapitalization.none,
+              keyboardType: TextInputType.url,
+            ),
+          ),
         ),
-        if (_erro != null) _Erro(_erro!),
+        if (_erro != null) _caixa('Não conectou', _erro!),
         _botao(
           label: _ocupado ? 'Conectando…' : 'Conectar',
           carregando: _ocupado,
@@ -340,27 +307,30 @@ class _TelaBancoState extends State<TelaBanco> {
 
   List<Widget> _leitura(EstadoBanco estado) {
     final ultima = estado.ultimaSincronizacao;
+    // Uma linha, como as outras ações das Configurações: o botão cheio fica para "Conectar" e "Salvar contas".
     return [
-      Padding(
-        padding:
-            const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 4),
-        child: TextFont(
-          text: ultima == null
-              ? 'Ainda não leu'
-              : 'Última leitura: ${DateFormat("dd/MM/yyyy 'às' HH:mm").format(ultima)}',
-          fontSize: 16,
-          maxLines: 2,
-        ),
+      SettingsContainer(
+        title: estado.sincronizando ? 'Sincronizando…' : 'Sincronizar agora',
+        description: ultima == null
+            ? 'Nenhuma leitura ainda'
+            : 'Última leitura: ${DateFormat("dd/MM/yyyy 'às' HH:mm").format(ultima)}',
+        icon: _icone(Icons.sync_outlined, Icons.sync_rounded),
+        onTap: estado.sincronizando || _ocupado ? null : _servico.sincronizar,
+        afterWidget: estado.sincronizando
+            ? const SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              )
+            : null,
       ),
-      if (estado.ultimoErro != null) _Erro(estado.ultimoErro!),
-      _botao(
-        label: estado.sincronizando ? 'Sincronizando…' : 'Sincronizar agora',
-        carregando: estado.sincronizando,
-        habilitado: !estado.sincronizando && !_ocupado,
-        onTap: _servico.sincronizar,
-      ),
+      if (estado.ultimoErro != null)
+        _caixa('Não sincronizou', estado.ultimoErro!),
     ];
   }
+
+  /// Nem conta ativa no servidor, nem conta escolhida: não há lista para mostrar.
+  bool _semContas(EstadoBanco estado) =>
+      estado.escolhidas.isEmpty && estado.contas.every((c) => c.removida);
 
   List<Widget> _contas(EstadoBanco estado) {
     final ativas = [
@@ -372,12 +342,15 @@ class _TelaBancoState extends State<TelaBanco> {
       for (final e in estado.escolhidas)
         if (!idsAtivos.contains(e.id)) e,
     ];
-    if (ativas.isEmpty && desconectadas.isEmpty) {
+    if (_semContas(estado)) {
       // Sem uma leitura boa não dá para saber se o servidor tem contas.
       if (estado.sincronizando || estado.ultimoErro != null) return [];
       return [
-        const _Aviso(
-            'O servidor não tem contas. Conecte o banco no painel do servidor.'),
+        _caixa(
+          'Sem contas no servidor',
+          'Conecte o banco no painel do servidor e sincronize.',
+          erro: false,
+        ),
       ];
     }
 
@@ -387,9 +360,6 @@ class _TelaBancoState extends State<TelaBanco> {
     final novas = estado.escolhidas.isEmpty
         ? <String>{}
         : {for (final c in estado.contasNovas) c.id};
-    final alterado = _alterado(estado);
-    final vazio = _escolhas(estado).isEmpty && estado.escolhidas.isEmpty;
-
     return [
       const SettingsHeader(title: 'Contas'),
       for (final c in ativas) ...[
@@ -412,15 +382,22 @@ class _TelaBancoState extends State<TelaBanco> {
             _icone(Icons.calendar_today_outlined, Icons.calendar_today_rounded),
         onTap: () => _escolherData(estado),
       ),
-      if (_erro != null) _Erro(_erro!),
-      if (alterado || estado.escolhidas.isEmpty)
-        _botao(
-          label: 'Salvar contas',
-          carregando: _ocupado,
-          habilitado: alterado && !vazio && !_ocupado && !estado.sincronizando,
-          onTap: () => _salvar(estado),
-        ),
     ];
+  }
+
+  /// Só com alteração por salvar, ou na primeira escolha (aí desabilitado até marcar uma conta).
+  Widget? _botaoSalvar(EstadoBanco estado) {
+    final alterado = _alterado(estado);
+    if (_semContas(estado) || !alterado && estado.escolhidas.isNotEmpty) {
+      return null;
+    }
+    final vazio = _escolhas(estado).isEmpty && estado.escolhidas.isEmpty;
+    return _botao(
+      label: 'Salvar contas',
+      carregando: _ocupado,
+      habilitado: alterado && !vazio && !_ocupado && !estado.sincronizando,
+      onTap: () => _salvar(estado),
+    );
   }
 
   Widget _linhaDaConta(
@@ -436,7 +413,7 @@ class _TelaBancoState extends State<TelaBanco> {
         key: ValueKey('conta-${conta.id}'),
         title: conta.name ?? 'Conta sem nome',
         description: semCarteira && !marcada
-            ? 'A carteira desta conta foi apagada no app. Marque de novo para criar a carteira e trazer as transações de volta.'
+            ? 'A carteira desta conta foi apagada ou deixou de estar em real. Marque de novo para criar a carteira e trazer as transações de volta.'
             : conta.bank,
         icon: _iconeDoTipo(conta.type),
         onTap: alternar,
@@ -494,6 +471,21 @@ class _TelaBancoState extends State<TelaBanco> {
       ? _icone(Icons.credit_card_outlined, Icons.credit_card_rounded)
       : _icone(Icons.account_balance_outlined, Icons.account_balance_rounded);
 
+  /// Erro ou aviso, na caixa que o Cashew usa para isso.
+  Widget _caixa(String titulo, String texto, {bool erro = true}) {
+    final cores = Theme.of(context).colorScheme;
+    return StatusBox(
+      title: titulo,
+      description: texto,
+      icon: erro
+          ? _icone(Icons.warning_outlined, Icons.warning_rounded)
+          : _icone(Icons.info_outlined, Icons.info_rounded),
+      color: erro ? cores.error : cores.secondary,
+      padding:
+          const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 6),
+    );
+  }
+
   Widget _botao({
     required String label,
     required bool carregando,
@@ -520,35 +512,6 @@ class _TelaBancoState extends State<TelaBanco> {
                 ),
               ),
           ],
-        ),
-      );
-}
-
-class _Aviso extends StatelessWidget {
-  const _Aviso(this.texto);
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding:
-            const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 8),
-        child: TextFont(text: texto, fontSize: 16, maxLines: 10),
-      );
-}
-
-class _Erro extends StatelessWidget {
-  const _Erro(this.texto);
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding:
-            const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 4),
-        child: TextFont(
-          text: texto,
-          fontSize: 14,
-          maxLines: 30,
-          textColor: Theme.of(context).colorScheme.error,
         ),
       );
 }

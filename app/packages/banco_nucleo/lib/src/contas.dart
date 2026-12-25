@@ -10,8 +10,9 @@ typedef ContasResolvidas = ({
 /// Atualiza as contas escolhidas com a resposta e passa a carteira para a sucessora quando ela é única.
 ContasResolvidas resolverContas(
   List<ContaEscolhida> escolhidas,
-  List<ContaBanco> doBanco,
-) {
+  List<ContaBanco> doBanco, {
+  List<ContaEscolhida> paradas = const [],
+}) {
   final ativas = {
     for (final c in doBanco)
       if (!c.removida) c.id: c,
@@ -35,7 +36,11 @@ ContasResolvidas resolverContas(
         if (_mesmaConta(sumida, n)) n,
     ];
     if (candidatas.length != 1) continue;
-    final disputada = sumidas.where((s) => _mesmaConta(s, candidatas.single));
+    final disputada = [
+      ...sumidas,
+      for (final p in paradas)
+        if (!ativas.containsKey(p.id)) p,
+    ].where((s) => _mesmaConta(s, candidatas.single));
     if (disputada.length == 1) sucessoras[sumida.id] = candidatas.single;
   }
 

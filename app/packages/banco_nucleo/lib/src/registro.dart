@@ -56,6 +56,7 @@ class Importada {
     required this.atual,
     required this.categoria,
     required this.vinculos,
+    this.ondeEntrou,
   });
 
   factory Importada.fromJson(Map<String, dynamic> json) {
@@ -67,6 +68,7 @@ class Importada {
       lancado: lancado,
       atual: atual == null ? lancado : Conteudo.fromJson(atual),
       categoria: json['categoria'] as String?,
+      ondeEntrou: json['ondeEntrou'] as String?,
       vinculos: [
         for (final v in json['vinculos'] as List<dynamic>)
           Vinculo.fromJson(v as Map<String, dynamic>),
@@ -78,6 +80,9 @@ class Importada {
   final String chave;
   final String carteira;
 
+  /// Carteira em que a transação está no app, quando a conta passou a lançar noutra. Nulo = `carteira`.
+  final String? ondeEntrou;
+
   /// Conteúdo no dia em que entrou.
   final Conteudo lancado;
 
@@ -88,7 +93,9 @@ class Importada {
   final String? categoria;
   final List<Vinculo> vinculos;
 
-  Importada naCarteira(String carteira) => Importada(
+  /// `levada`: a transação mudou de carteira no app junto com a conta.
+  Importada naCarteira(String carteira, {bool levada = false}) => Importada(
+        ondeEntrou: levada ? null : ondeEntrou ?? this.carteira,
         chave: chave,
         carteira: carteira,
         lancado: lancado,
@@ -100,6 +107,7 @@ class Importada {
   Map<String, dynamic> toJson() => {
         'chave': chave,
         'carteira': carteira,
+        if (ondeEntrou != null) 'ondeEntrou': ondeEntrou,
         'lancado': lancado.toJson(),
         // Quase sempre igual ao lançado: fora do arquivo, ele fica um quarto menor.
         if (!atual.igualA(lancado)) 'atual': atual.toJson(),
@@ -110,8 +118,8 @@ class Importada {
 
 /// Memória do importador, que o app guarda em arquivo.
 ///
-/// O que está aqui e não está no banco local conta como apagado pelo usuário e não volta. Por isso: grave o plano inteiro
-/// no banco local e só depois este registro (se uma gravação falhar, não guarde o registro nem o cursor); e tire daqui,
+/// O que está aqui e não está no banco local conta como apagado pelo usuário e não volta. Por isso: grave este registro
+/// e o cursor antes de fechar a transação do plano no banco local (se a gravação falhar, o plano é desfeito); e tire daqui,
 /// antes de planejar, o que saiu do banco local sem ter sido apagado no app (backup restaurado, app zerado), pedindo
 /// leitura completa.
 class Registro {

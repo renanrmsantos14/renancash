@@ -5,12 +5,12 @@
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
 - Etapa: 5 de 7 Construir
-- Próximo passo: integrar a tela (tarefa 4), revisão de bugs do serviço e prova da publicação (tarefa 5) · sozinho
+- Próximo passo: QA no celular do Renan por 3 dias (tarefa 6) · com você
 - Branch e PR: claude/focused-newton-9ygfku · https://github.com/renanrmsantos14/renancash/pull/133
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
 - Go: 24/12/2026 19:18 por Renan (card)
 - PROD: ainda não
-- Atualizado: 25/12/2026
+- Atualizado: 24/12/2026
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -32,13 +32,23 @@
 | 24/12/2026 | Pagamento de fatura também é reconhecido pelo texto (só ele), com as expressões do servidor | chega sem categoria do banco; sem isso a fatura viraria receita no cartão e gasto em dobro na conta (C10) | Claude (técnica, achado da revisão) |
 | 24/12/2026 | Sucessão de conta não exige o nome do banco | o Meu Pluggy não informa o banco; sem isso reconectar nunca continuaria a carteira (C8) | Claude (técnica, achado da revisão) |
 | 24/12/2026 | O importador nunca remove transação que continua no banco | o atalho da "substituta" podia tirar uma compra viva quando havia duas iguais | Claude (técnica, achado da revisão) |
-| 25/12/2026 | Banco local trocado (backup, app zerado) é reconhecido pelo registro de exclusões do próprio Cashew, não por sinais do app | mais preciso (o que o Renan apagou continua apagado) e tira um gancho do original | Claude (técnica, achado da revisão) |
-| 25/12/2026 | Arquivo do banco (com o token) fora do backup automático do Android | o token dá leitura de todas as transações; num aparelho novo basta conectar de novo | Claude (técnica; assumido) |
-| 25/12/2026 | A conta do banco segue as transações quando a carteira troca de chave (apagar a carteira principal do Cashew, juntar carteiras) | o Cashew passa outra carteira para a chave "0" com as transações dentro; tratar como apagada trazia de volta o que o Renan apagou e dividia o saldo | Claude (técnica, achado da revisão) |
-| 25/12/2026 | Carteira apagada com transações é distinguida de carteira juntada ou trocada pelo registro de exclusões do Cashew (transação apagada até um minuto antes da carteira) | sem isso a conta seguia uma transação que o Renan tinha levado para outra carteira; marcar de novo passa a respeitar o que foi apagado uma a uma | Claude (técnica, achado da revisão) |
-| 25/12/2026 | Fatura reconhecida pelo texto vale mais que título aprendido | título casa por trecho; um título curto ("inter") faria a fatura do cartão contar como gasto em dobro | Claude (técnica) |
-| 25/12/2026 | Publicação: pré-release `app-teste` para o PR (trocada a cada push) e `app-v<versão>` na `main`; build `1000 + execução` | um endereço fixo para instalar durante o QA; número crescente para instalar por cima | Claude (técnica) |
-| 25/12/2026 | Leitura automática ao voltar ao app no máximo a cada 5 minutos | o Cashew avisa "voltou ao app" até ao fechar a barra de notificações | Claude (técnica) |
+| 24/12/2026 | Banco local trocado (backup, app zerado) é reconhecido pelo registro de exclusões do próprio Cashew, não por sinais do app | mais preciso (o que o Renan apagou continua apagado) e tira um gancho do original | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Arquivo do banco (com o token) fora do backup automático do Android | o token dá leitura de todas as transações; num aparelho novo basta conectar de novo | Claude (técnica; assumido) |
+| 24/12/2026 | A conta do banco segue as transações quando a carteira troca de chave (apagar a carteira principal do Cashew, juntar carteiras) | o Cashew passa outra carteira para a chave "0" com as transações dentro; tratar como apagada trazia de volta o que o Renan apagou e dividia o saldo | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Carteira apagada com transações é distinguida de carteira juntada ou trocada pelo registro de exclusões do Cashew (transação apagada até um minuto antes da carteira) | sem isso a conta seguia uma transação que o Renan tinha levado para outra carteira; marcar de novo passa a respeitar o que foi apagado uma a uma | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Fatura reconhecida pelo texto vale mais que título aprendido | título casa por trecho; um título curto ("inter") faria a fatura do cartão contar como gasto em dobro | Claude (técnica) |
+| 24/12/2026 | Publicação: pré-release `app-teste` para o PR (trocada a cada push) e `app-v<versão>` na `main`; build `1000 + execução` | um endereço fixo para instalar durante o QA; número crescente para instalar por cima | Claude (técnica) |
+| 24/12/2026 | Leitura automática ao voltar ao app no máximo a cada 5 minutos | o Cashew avisa "voltou ao app" até ao fechar a barra de notificações | Claude (técnica) |
+| 24/12/2026 | Carteira principal apagada com transações da conta: a conta para, vista pela contagem de exclusões da carteira "0" no Cashew | a chave "0" nunca some (outra carteira assume); sem isso a conta passava a lançar na carteira errada, até noutra moeda | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Salvar na tela não recria carteira apagada; só marcar de novo a conta que a tela já mostrava parada. A tela confere as carteiras ao abrir | qualquer mudança salva (a data, outra conta) refazia a carteira que o Renan tinha apagado | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Arquivo do importador gravado na mesma transação do banco local, também na leitura | remoção gravada só no app parecia exclusão do Renan, e a transação que a substituía nunca entrava | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Conta marcada de novo vale como na primeira vez (carteira nova, salvo "Continua a carteira"); o registro acompanha a carteira | a tela mostra "Carteira nova"; devolver a antiga em silêncio contrariava a tela, e deixar o registro na antiga duplicava na reconexão | Claude (técnica; assumido) |
+| 24/12/2026 | A regra da conta desconectada no banco fica no serviço; a tela manda só as marcadas | a regra estava na tela e sem teste com o serviço de verdade | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Exclusões do Cashew lidas na ordem de gravação e agrupadas por carteira apagada; contam todas as exclusões ainda não conferidas | duas exclusões entre duas leituras faziam a conta seguir uma transação levada para outra carteira, ou perder o que tinha saído com a primeira | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Só carteira em real vale para a conta; noutra moeda a conta para e retoma quando volta | o banco manda valores em real: R$ 3 entrava como US$ 3 | Claude (técnica, achado da revisão) |
+| 24/12/2026 | O registro de conta desmarcada também segue as transações; o de conta parada não | a conta que a continua não reconhecia na carteira de agora o que já tinha entrado, e duplicava | Claude (técnica, achado da revisão) |
+| 24/12/2026 | O registro guarda onde a transação entrou quando a conta muda de carteira | sem isso a transação parecia movida pelo Renan, e a que o banco substituía ficava duplicada | Claude (técnica, achado da revisão) |
+| 24/12/2026 | Backup restaurado de antes de mexer nas carteiras fica como limite conhecido, sem regra própria | a regra testada acertava um caso e errava outro (conta posta de propósito na principal); não há sinal que diferencie | Claude (técnica) |
 | 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; **assumido, a confirmar no card** | Claude (assumido) |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
@@ -52,10 +62,10 @@
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |
 |---|---|---|---|---|---|
 | 1 | Cópia fiel do Cashew em `app/`, ajustes de build, id, nome e ícone, "Checks do app" no CI e trava "original intacto" | — | C1 | Sonnet | 24/12: "Checks do app" verde, APK no artefato |
-| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 62 testes, 3 passadas de simplificação e code-review; 25/12: volta de revisão sem defeito, 4 guardas ganharam teste |
-| 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | 25/12: 41 testes com servidor falso e banco em memória, 2 passadas de simplificação (4 defeitos corrigidos); falta a revisão de bugs |
-| 4 | Tela Configurações › Banco (tela: skill escolhida em `ui-regras`) | 3 | C2, C3, C13 | Sonnet | |
-| 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | |
+| 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 62 testes, 3 passadas de simplificação e code-review; 24/12: volta de revisão sem defeito, 4 guardas ganharam teste |
+| 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | 24/12: 66 testes com servidor falso e banco em memória (serviço e tela), 2 passadas de simplificação (4 defeitos corrigidos), revisão de bugs com 5 achados corrigidos; volta de revisão com sondas (38 casos e 400 sequências aleatórias): 11 achados, 9 corrigidos com teste e 2 de backup restaurado deixados como limite; 30 regras conferidas trocando a linha e vendo o teste falhar |
+| 4 | Tela Configurações › Banco (tela: skill escolhida em `ui-regras`) | 3 | C2, C3, C13 | Sonnet | 24/12: prints claro e escuro de 6 estados (`prints/`), simplificação, segunda lente (1 defeito e buracos de teste corrigidos) e acabamento com `emil-design-eng`; falta ver no celular |
+| 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | 24/12: pré-release `app-teste` com APK assinado, `releases/latest` igual à de antes; revisão com 6 achados tratados |
 | 6 | QA no celular do Renan por 3 dias | 4, 5 | C15 | — | |
 
 Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e 3 → `flutter test` no CI (nível 4); 4 → prints claro e escuro no CI; 5 → API do GitHub mostra a `releases/latest` igual à de antes e a pré-release com `.apk` e `.sha256`; 6 → celular (nível 5).

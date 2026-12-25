@@ -231,6 +231,27 @@ void main() {
       jsonDecode(File('${pasta.path}/banco.json').readAsStringSync())
           as Map<String, dynamic>;
 
+  Future<Map<String, String>> onde() async =>
+      {for (final t in await todas()) t.transactionPk: t.walletFk};
+  Iterable<String> paradas() =>
+      banco.estado.value.contasSemCarteira.map((c) => c.id);
+  // Com a menor ordem, é a carteira que assume a chave da principal quando ela é apagada.
+  Future<void> primeiraDaFila(String chave) =>
+      (database.update(database.wallets)
+            ..where((w) => w.walletPk.equals(chave)))
+          .write(const WalletsCompanion(order: Value(-1)));
+  Future<void> moedaDaCarteira(String chave, String moeda) async =>
+      database.createOrUpdateWallet((await database.getWalletInstance(chave))
+          .copyWith(currency: Value(moeda)));
+  Map<String, dynamic> lanca(String id, num valor, {String conta = 'cartao'}) =>
+      compra(id, conta: conta, valor: valor, descricao: 'LOJA $valor');
+  final corrente = conta('corrente', 'BANK', 'Conta corrente');
+  List<Map<String, dynamic>> cartaoReconectado() => [
+        corrente,
+        conta('cartao', 'CREDIT', 'Cartão', removida: 1),
+        conta('cartao-2', 'CREDIT', 'Cartão'),
+      ];
+
   group('conexão', () {
     test('senha certa guarda o token e lista as contas', () async {
       await parear();
@@ -544,17 +565,35 @@ void main() {
       expect(await todas(), hasLength(2));
     });
 
-    test('arquivo não gravado: a próxima leitura não duplica', () async {
+    test('arquivo não gravado: a leitura inteira é desfeita e refeita depois',
+        () async {
       servidor.transacoes = [compra('a')];
       await configurar();
+      await sincronizar();
+      // O banco tira uma transação. Gravada só no app, a exclusão passaria por feita pelo usuário, e a transação que
+      // a substitui nunca entraria.
+      servidor
+        ..transacoes = []
+        ..removidas = ['a'];
       final bloqueio = Directory('${pasta.path}/banco.json.novo')..createSync();
       await banco.sincronizar();
       expect(banco.estado.value.ultimoErro, contains('gravar'));
-      expect(await todas(), hasLength(1));
+      expect(await chaves(), ['mb:a']);
       bloqueio.deleteSync();
       reabrir();
+      servidor.transacoes = [compra('a2')];
       await sincronizar();
       expect(await todas(), hasLength(1));
+    });
+
+    test('arquivo ilegível: volta a desconectado em vez de travar', () async {
+      await configurar();
+      File('${pasta.path}/banco.json').writeAsBytesSync([0x7b, 0xff, 0xfe]);
+      reabrir();
+      expect(await banco.conferirCarteiras(), isNull);
+      expect(banco.estado.value.conectado, isFalse);
+      await parear();
+      expect(banco.estado.value.conectado, isTrue);
     });
 
     test('carteira apagada: a conta para, as outras seguem', () async {
@@ -624,6 +663,47 @@ void main() {
       await sincronizar();
       expect(servidor.leituras.last, isNull);
       expect((await chaves()).toSet(), {'mb:b', 'mb:c'});
+    });
+
+    test('carteira apagada: salvar outra mudança não a recria', () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      await apagarCarteira('mb:cartao');
+
+      // A tela ainda mostrava o cartão marcado, sem aviso: o usuário só mudou a data.
+      await escolher(inicio: DateTime(2026, 11, 1));
+      expect(await database.getWalletInstanceOrNull('mb:cartao'), isNull);
+      expect(banco.estado.value.contasSemCarteira.map((c) => c.id), ['cartao']);
+      await sincronizar();
+      expect(await todas(), isEmpty);
+
+      // Com o aviso na tela, marcar de novo refaz a carteira e traz as transações dela.
+      await escolher();
+      await sincronizar();
+      expect(banco.estado.value.contasSemCarteira, isEmpty);
+      expect(await chaves(), ['mb:a']);
+    });
+
+    test('carteira apagada: a tela fica sabendo ao abrir, sem o servidor',
+        () async {
+      await configurar();
+      await sincronizar();
+      await apagarCarteira('mb:cartao');
+      reabrir();
+      expect(await banco.conferirCarteiras(), isNull);
+      expect(banco.estado.value.contasSemCarteira.map((c) => c.id), ['cartao']);
+      expect(servidor.leituras, hasLength(1));
+    });
+
+    test('carteira apagada: a leitura que falha também avisa', () async {
+      await configurar();
+      await sincronizar();
+      await apagarCarteira('mb:cartao');
+      servidor.status = 500;
+      await banco.sincronizar();
+      expect(banco.estado.value.ultimoErro, isNotNull);
+      expect(banco.estado.value.contasSemCarteira.map((c) => c.id), ['cartao']);
     });
 
     test('duas chamadas ao mesmo tempo fazem uma leitura', () async {
@@ -746,7 +826,10 @@ void main() {
       ]);
       await sincronizar();
       expect(await todas(), hasLength(1));
-      expect(banco.estado.value.escolhidas.last.ids, ['novo', 'cartao']);
+      expect(banco.estado.value.escolhidas.map((e) => e.ids), [
+        ['corrente'],
+        ['novo', 'cartao']
+      ]);
     });
 
     test('apagar a carteira principal do Cashew: a conta segue na que assumiu',
@@ -794,6 +877,148 @@ void main() {
         ];
       await sincronizar();
       expect((await chaves()).toSet(), {'mb:b', 'mb:c'});
+    });
+
+    test('carteira principal apagada com as transações da conta: a conta para',
+        () async {
+      await criarCarteiraEmReal('0');
+      await parear();
+      await escolher(contas: [
+        (conta: 'corrente', carteira: '0'),
+        (conta: 'cartao', carteira: null),
+      ]);
+      servidor.transacoes = [
+        compra('a', conta: 'corrente'),
+        compra('m', conta: 'corrente', valor: 10),
+        compra('x'),
+      ];
+      await sincronizar();
+      // Uma transação da conta levada para a carteira do cartão; a principal apagada com a outra dentro. O Cashew passa
+      // a carteira do cartão para a chave da principal.
+      await salvar((await uma('m')).copyWith(walletFk: 'mb:cartao'));
+      await apagarCarteira('0');
+      expect(await database.getWalletInstanceOrNull('mb:cartao'), isNull);
+      expect((await uma('x')).walletFk, '0');
+
+      servidor.transacoes = [
+        compra('a', conta: 'corrente'),
+        compra('m', conta: 'corrente', valor: 10),
+        compra('n', conta: 'corrente', data: '2026-12-22'),
+        compra('x'),
+        compra('y', data: '2026-12-22'),
+      ];
+      // Na segunda leitura a conta continua parada: não vai atrás da transação que ficou na outra carteira.
+      for (var leitura = 0; leitura < 2; leitura++) {
+        await sincronizar();
+        expect(banco.estado.value.contasSemCarteira.map((c) => c.id),
+            ['corrente']);
+        expect(
+          {for (final t in await todas()) t.transactionPk: t.walletFk},
+          {'mb:m': '0', 'mb:x': '0', 'mb:y': '0'},
+        );
+      }
+
+      // Marcada de novo, ganha carteira própria e traz o que saiu com a principal.
+      await escolher();
+      await sincronizar();
+      expect(banco.estado.value.contasSemCarteira, isEmpty);
+      expect(
+        {for (final t in await todas()) t.transactionPk: t.walletFk},
+        {
+          'mb:m': '0',
+          'mb:x': '0',
+          'mb:y': '0',
+          'mb:a': 'mb:corrente',
+          'mb:n': 'mb:corrente',
+        },
+      );
+    });
+
+    test('arquivo de versão anterior: exclusão antiga da principal não para',
+        () async {
+      await criarCarteiraEmReal('0');
+      await criarCarteiraEmReal('outra');
+      await apagarCarteira('0');
+      await parear();
+      await escolher(contas: [(conta: 'corrente', carteira: '0')]);
+      final antigo = arquivo()..remove('exclusoesDaPrincipal');
+      File('${pasta.path}/banco.json').writeAsStringSync(jsonEncode(antigo));
+      reabrir();
+      servidor.transacoes = [compra('a', conta: 'corrente')];
+      await sincronizar();
+      expect(banco.estado.value.contasSemCarteira, isEmpty);
+      expect((await uma('a')).walletFk, '0');
+    });
+
+    test('conta desmarcada e marcada de novo: a reconexão do banco não duplica',
+        () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      servidor
+        ..contas = [
+          conta('corrente', 'BANK', 'Conta corrente'),
+          conta('cartao', 'CREDIT', 'Cartão', removida: 1),
+          conta('novo', 'CREDIT', 'Cartão com outro nome'),
+        ]
+        ..transacoes = [compra('a'), compra('x', conta: 'novo')];
+      await sincronizar();
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'novo', carteira: 'mb:cartao'),
+      ]);
+      await sincronizar();
+
+      // Desmarcada, salva, e marcada de novo como a tela mostra: carteira nova.
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'novo', carteira: null),
+      ]);
+      final novo = banco.estado.value.escolhidas.last;
+      expect(novo.carteira, 'mb:novo');
+      expect(novo.ids, ['novo', 'cartao']);
+      await sincronizar();
+
+      // O banco reconecta outra vez e manda o histórico com ids novos.
+      servidor
+        ..contas = [
+          conta('corrente', 'BANK', 'Conta corrente'),
+          conta('novo', 'CREDIT', 'Cartão com outro nome', removida: 1),
+          conta('novo-2', 'CREDIT', 'Cartão com outro nome'),
+        ]
+        ..transacoes = [
+          compra('z', conta: 'novo-2'),
+          compra('w', conta: 'novo-2', data: '2026-12-22'),
+        ];
+      await sincronizar();
+      expect(
+        {for (final t in await todas()) t.transactionPk: t.walletFk},
+        {'mb:a': 'mb:cartao', 'mb:w': 'mb:novo'},
+      );
+    });
+
+    test('conta desconectada no banco continua valendo até a carteira sumir',
+        () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      servidor.contas = [
+        conta('corrente', 'BANK', 'Conta corrente'),
+        conta('cartao', 'CREDIT', 'Cartão', removida: 1),
+      ];
+      await sincronizar();
+
+      // A tela só manda as contas que dá para marcar.
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      expect(banco.estado.value.escolhidas.map((e) => e.id),
+          ['corrente', 'cartao']);
+
+      await apagarCarteira('mb:cartao');
+      await sincronizar();
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      expect(banco.estado.value.escolhidas.map((e) => e.id), ['corrente']);
+      expect(await database.getWalletInstanceOrNull('mb:cartao'), isNull);
     });
 
     test('carteiras juntadas: a conta segue as transações; sem elas, para',
@@ -890,10 +1115,8 @@ void main() {
         conta('cartao', 'CREDIT', 'Cartão', removida: 1),
       ];
       await sincronizar();
-      await escolher(contas: [
-        (conta: 'corrente', carteira: 'mb:cartao'),
-        (conta: 'cartao', carteira: null),
-      ]);
+      // Desconectado, a tela não o manda mais: as duas contas só dividem a carteira, uma não continua a outra.
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
       expect(banco.estado.value.escolhidas.map((e) => e.ids), [
         ['corrente'],
         ['cartao']
@@ -906,6 +1129,33 @@ void main() {
       // O cartão desmarcado, ainda ativo no banco: a outra conta não herda o id dele.
       await escolher(contas: [(conta: 'corrente', carteira: 'mb:cartao')]);
       expect(banco.estado.value.escolhidas.single.ids, ['corrente']);
+    });
+
+    test(
+        'contas que dividem a carteira: marcada de novo, uma não herda a outra',
+        () async {
+      await parear();
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'cartao', carteira: 'mb:corrente'),
+      ]);
+      // A mesma compra chega pelas duas contas e entra uma vez (no cartão o banco manda a compra positiva).
+      servidor.transacoes = [
+        compra('a'),
+        compra('b', conta: 'corrente', valor: -35.9),
+      ];
+      await sincronizar();
+      expect(await todas(), hasLength(1));
+
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'cartao', carteira: 'mb:corrente'),
+      ]);
+      expect(banco.estado.value.escolhidas.map((e) => e.ids), [
+        ['corrente'],
+        ['cartao']
+      ]);
     });
 
     test('recusa carteira que não existe ou noutra moeda', () async {
@@ -925,6 +1175,341 @@ void main() {
       ));
       expect(await com('dolar'), 'A carteira "Viagem" não está em real.');
       expect(banco.estado.value.escolhidas, isEmpty);
+    });
+  });
+
+  group('carteira mexida mais de uma vez, noutra moeda ou restaurada', () {
+    test('principal apagada duas vezes sem conferência: a conta para e volta',
+        () async {
+      await criarCarteiraEmReal('0');
+      await criarCarteiraEmReal('w1');
+      await criarCarteiraEmReal('w2');
+      await parear();
+      await escolher(contas: [(conta: 'corrente', carteira: '0')]);
+      servidor.transacoes = [
+        lanca('a', 1, conta: 'corrente'),
+        lanca('m', 2, conta: 'corrente'),
+      ];
+      await sincronizar();
+
+      await apagarCarteira('0');
+      await envelhecerExclusoes();
+      await apagarCarteira('0');
+      await sincronizar();
+      expect(paradas(), ['corrente']);
+      expect(await todas(), isEmpty);
+
+      // O que saiu com a primeira exclusão também volta.
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      await sincronizar();
+      expect(await onde(), {'mb:a': 'mb:corrente', 'mb:m': 'mb:corrente'});
+    });
+
+    test('carteira juntada e a de destino apagada depois: a conta para',
+        () async {
+      servidor.transacoes = [lanca('a', 1), lanca('m', 2)];
+      await configurar();
+      await criarCarteiraEmReal('x');
+      await criarCarteiraEmReal('y');
+      await sincronizar();
+      await salvar((await uma('m')).copyWith(walletFk: 'x'));
+
+      await database.transferTransactionsOnly('mb:cartao', 'y');
+      await apagarCarteira('mb:cartao');
+      await envelhecerExclusoes();
+      await apagarCarteira('y');
+      servidor.transacoes = [...servidor.transacoes, lanca('n', 3)];
+      await sincronizar();
+      // Não vai atrás da que o usuário tinha levado para outra carteira.
+      expect(paradas(), ['cartao']);
+      expect(await onde(), {'mb:m': 'x'});
+
+      await escolher();
+      await sincronizar();
+      expect(await onde(),
+          {'mb:m': 'x', 'mb:a': 'mb:cartao', 'mb:n': 'mb:cartao'});
+    });
+
+    test(
+        'carteira que assume a principal: o que saiu com a principal não a para',
+        () async {
+      await criarCarteiraEmReal('0');
+      servidor.transacoes = [lanca('a', 1), lanca('m', 2)];
+      await configurar();
+      await sincronizar();
+      await salvar((await uma('m')).copyWith(walletFk: '0'));
+
+      await primeiraDaFila('mb:cartao');
+      await apagarCarteira('0');
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await onde(), {'mb:a': '0'});
+    });
+
+    test(
+        'conta desmarcada: o registro segue as transações para a carteira juntada',
+        () async {
+      await criarCarteiraEmReal('0');
+      servidor.transacoes = [lanca('a', 1)];
+      await configurar();
+      await sincronizar();
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      await database.transferTransactionsOnly('mb:cartao', '0');
+      await apagarCarteira('mb:cartao');
+      await sincronizar();
+
+      servidor
+        ..contas = cartaoReconectado()
+        ..transacoes = [lanca('a', 1), lanca('a2', 1, conta: 'cartao-2')];
+      await sincronizar();
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'cartao-2', carteira: '0'),
+      ]);
+      await sincronizar();
+      expect(await onde(), {'mb:a': '0'});
+    });
+
+    test('conta que troca de carteira: a que o banco substitui ainda sai',
+        () async {
+      servidor.transacoes = [lanca('a', 1)];
+      await configurar();
+      await criarCarteiraEmReal('outra');
+      await sincronizar();
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'cartao', carteira: 'outra'),
+      ]);
+      await sincronizar();
+      expect(await onde(), {'mb:a': 'mb:cartao'});
+
+      servidor
+        ..transacoes = [compra('a2', valor: 1.1, descricao: 'LOJA 1')]
+        ..removidas = ['a'];
+      await sincronizar();
+      expect(await onde(), {'mb:a2': 'outra'});
+    });
+
+    test('conta parada não vai atrás da transação levada para outra carteira',
+        () async {
+      servidor.transacoes = [lanca('a', 1), lanca('m', 2)];
+      await configurar();
+      await criarCarteiraEmReal('x');
+      await sincronizar();
+      await salvar((await uma('m')).copyWith(walletFk: 'x'));
+      await apagarCarteira('mb:cartao');
+      // Salvar tira do registro o que saiu com a carteira: sobra a que foi levada para outra.
+      await escolher();
+      expect(paradas(), ['cartao']);
+
+      servidor.transacoes = [...servidor.transacoes, lanca('n', 3)];
+      await sincronizar();
+      expect(paradas(), ['cartao']);
+      expect(await onde(), {'mb:m': 'x'});
+    });
+
+    test('principal apagada: a conta parada não vai atrás da que foi levada',
+        () async {
+      await criarCarteiraEmReal('0');
+      await criarCarteiraEmReal('x');
+      await parear();
+      await escolher(contas: [(conta: 'corrente', carteira: '0')]);
+      servidor.transacoes = [
+        lanca('a', 1, conta: 'corrente'),
+        lanca('m', 2, conta: 'corrente'),
+      ];
+      await sincronizar();
+      await salvar((await uma('m')).copyWith(walletFk: 'x'));
+      // A carteira `x` assume a chave da principal, com a transação que tinha sido levada para ela.
+      await apagarCarteira('0');
+
+      servidor.transacoes = [
+        ...servidor.transacoes,
+        lanca('n', 3, conta: 'corrente'),
+      ];
+      for (var leitura = 0; leitura < 2; leitura++) {
+        await sincronizar();
+        expect(paradas(), ['corrente']);
+        expect(await onde(), {'mb:m': '0'});
+      }
+    });
+
+    test('carteira da conta noutra moeda: a conta para até voltar para real',
+        () async {
+      servidor.transacoes = [lanca('a', 1)];
+      await configurar();
+      await sincronizar();
+      await moedaDaCarteira('mb:cartao', 'usd');
+      servidor.transacoes = [...servidor.transacoes, lanca('n', 3)];
+      await sincronizar();
+      expect(paradas(), ['cartao']);
+      expect(await onde(), {'mb:a': 'mb:cartao'});
+
+      // Marcada de novo sem escolher outra carteira: recusa em vez de lançar em dólar.
+      expect(
+        await banco.escolherContas(
+          contas: [(conta: 'cartao', carteira: null)],
+          dataInicio: DateTime(2026, 12, 1),
+        ),
+        'A carteira "Cartão" não está em real.',
+      );
+
+      await moedaDaCarteira('mb:cartao', 'brl');
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await onde(), {'mb:a': 'mb:cartao', 'mb:n': 'mb:cartao'});
+    });
+
+    test('principal juntada numa carteira noutra moeda: a conta para',
+        () async {
+      await criarCarteiraEmReal('0');
+      await criarCarteiraEmReal('viagem');
+      await moedaDaCarteira('viagem', 'usd');
+      await parear();
+      await escolher(contas: [(conta: 'corrente', carteira: '0')]);
+      servidor.transacoes = [lanca('a', 1, conta: 'corrente')];
+      await sincronizar();
+
+      await database.transferTransactionsOnly('0', 'viagem');
+      await database
+          .convertToPrimaryWallet(await database.getWalletInstance('viagem'));
+      servidor.transacoes = [
+        ...servidor.transacoes,
+        lanca('n', 3, conta: 'corrente'),
+      ];
+      await sincronizar();
+      expect(paradas(), ['corrente']);
+      expect(await onde(), {'mb:a': '0'});
+
+      // Não foi apagada: de volta ao real, a conta retoma sozinha.
+      await moedaDaCarteira('0', 'brl');
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await onde(), {'mb:a': '0', 'mb:n': '0'});
+    });
+
+    test(
+        'carteira escolhida noutra moeda: marcada de novo, a conta ganha a dela',
+        () async {
+      await criarCarteiraEmReal('outra');
+      await parear();
+      await escolher(contas: [(conta: 'cartao', carteira: 'outra')]);
+      await moedaDaCarteira('outra', 'usd');
+      await sincronizar();
+      expect(paradas(), ['cartao']);
+
+      await escolher(contas: [(conta: 'cartao', carteira: null)]);
+      expect(banco.estado.value.escolhidas.single.carteira, 'mb:cartao');
+      expect(paradas(), isEmpty);
+    });
+
+    test('carteiras juntadas: a que o banco substitui ainda sai', () async {
+      servidor.transacoes = [lanca('a', 1)];
+      await configurar();
+      await criarCarteiraEmReal('x');
+      await sincronizar();
+      await database.transferTransactionsOnly('mb:cartao', 'x');
+      await apagarCarteira('mb:cartao');
+      await sincronizar();
+
+      servidor
+        ..transacoes = [compra('a2', valor: 1.1, descricao: 'LOJA 1')]
+        ..removidas = ['a'];
+      await sincronizar();
+      expect(await onde(), {'mb:a2': 'x'});
+    });
+
+    test(
+        'arquivo perdido, contas marcadas uma de cada vez: a reconexão não duplica',
+        () async {
+      servidor.transacoes = [lanca('a', 1), lanca('m', 2)];
+      await configurar();
+      await sincronizar();
+      await salvar((await uma('m')).copyWith(walletFk: 'mb:corrente'));
+      File('${pasta.path}/banco.json').deleteSync();
+      reabrir();
+      await parear();
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      await sincronizar();
+      await escolher();
+      await sincronizar();
+
+      servidor
+        ..contas = cartaoReconectado()
+        ..transacoes = [
+          ...servidor.transacoes,
+          lanca('a2', 1, conta: 'cartao-2'),
+          lanca('m2', 2, conta: 'cartao-2'),
+        ];
+      await sincronizar();
+      expect(await onde(), {'mb:a': 'mb:cartao', 'mb:m': 'mb:corrente'});
+    });
+
+    test('contas que dividiam a carteira: separadas, a reconexão não duplica',
+        () async {
+      await parear();
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'cartao', carteira: 'mb:corrente'),
+      ]);
+      // A mesma compra chega pelas duas contas e entra uma vez.
+      servidor.transacoes = [
+        lanca('a', 5),
+        lanca('b', -5, conta: 'corrente'),
+      ];
+      servidor.transacoes[1]['description'] = 'LOJA 5';
+      await sincronizar();
+      expect(await todas(), hasLength(1));
+      await escolher(contas: [(conta: 'corrente', carteira: null)]);
+      await escolher();
+      await sincronizar();
+
+      servidor
+        ..contas = [
+          conta('corrente', 'BANK', 'Conta corrente', removida: 1),
+          conta('corrente-2', 'BANK', 'Conta corrente'),
+          conta('cartao', 'CREDIT', 'Cartão'),
+        ]
+        ..transacoes = [
+          ...servidor.transacoes,
+          compra('b2', conta: 'corrente-2', valor: -5, descricao: 'LOJA 5'),
+        ];
+      await sincronizar();
+      expect(await todas(), hasLength(1));
+    });
+
+    test(
+        'dois cartões iguais, um parado: a sucessora dele não vai para o outro',
+        () async {
+      servidor
+        ..contas = [
+          conta('A', 'CREDIT', 'Cartão'),
+          conta('B', 'CREDIT', 'Cartão'),
+        ]
+        ..transacoes = [lanca('a', 1, conta: 'A'), lanca('b', 2, conta: 'B')];
+      await parear();
+      await escolher(contas: [
+        (conta: 'A', carteira: null),
+        (conta: 'B', carteira: null),
+      ]);
+      await sincronizar();
+      await apagarCarteira('mb:A');
+      await sincronizar();
+
+      // O banco derruba os dois, e nesta leitura só a nova conta do parado chegou.
+      servidor
+        ..contas = [
+          conta('A', 'CREDIT', 'Cartão', removida: 1),
+          conta('B', 'CREDIT', 'Cartão', removida: 1),
+          conta('A2', 'CREDIT', 'Cartão'),
+        ]
+        ..transacoes = [
+          ...servidor.transacoes,
+          lanca('a2', 1, conta: 'A2'),
+        ];
+      await sincronizar();
+      expect(await onde(), {'mb:b': 'mb:B'});
     });
   });
 }
