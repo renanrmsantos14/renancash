@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'arnes_tela.dart';
 
@@ -27,6 +28,11 @@ void main() {
   setUpAll(() async {
     if (pasta == null) return;
     await prepararApp();
+    packageInfoGlobal = PackageInfo(
+        appName: 'RenanCash 2',
+        packageName: 'br.renan.renancash2',
+        version: '5.4.3',
+        buildNumber: '1011');
     await _fonte('Avenir', [
       'assets/fonts/AvenirLTStd-Roman.otf',
       'assets/fonts/AvenirLTStd-Black.otf',

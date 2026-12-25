@@ -102,10 +102,13 @@ jobs:
       - name: APK
         id: apk
         if: env.ASSINA == 'true'
+        env:
+          CANAL: ${{ github.event_name == 'pull_request' && '--dart-define=CANAL_TESTE=true' || '' }}
         run: |
           build=$((1000 + GITHUB_RUN_NUMBER))
           versao="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)+$build"
-          flutter build apk --release --build-number="$build"
+          # APK de PR enxerga a pré-release de teste; o da main só as oficiais (app/lib/banco/atualizador.dart).
+          flutter build apk --release --build-number="$build" $CANAL
           mkdir "$RUNNER_TEMP/apk"
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/apk/renancash2-$versao.apk"
           (cd "$RUNNER_TEMP/apk" && sha256sum "renancash2-$versao.apk" > "renancash2-$versao.apk.sha256")

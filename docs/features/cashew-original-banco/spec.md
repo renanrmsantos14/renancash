@@ -52,6 +52,14 @@
 - Conta corrente sem saldo informado pelo servidor fica sem saldo inicial até a primeira leitura em que ele vier. O mesmo enquanto o servidor não terminar uma sincronização com sucesso depois de gravar a conta.
 - O que a espera pelo servidor não cobre (o Worker não muda nesta feature): se a importação das transações de uma conta falha e a sincronização termina mesmo assim, o saldo inicial pode nascer sem elas, e quando chegam somam por cima; e a conexão removida e ligada de novo no painel fica com saldo zero até a sincronização seguinte. Nos dois casos a carteira difere do banco e se acerta com o "Corrigir saldo total" do Cashew. Sinal por conta no servidor fica como candidato.
 
+## Atualizador
+Entrou depois do contrato, a pedido do Renan (card de 25/12): sem ele cada versão nova era baixada à mão pelo link.
+- **Onde procura.** A lista de releases do repositório no GitHub (as 100 mais recentes). Vale o APK `renancash2-<versão>+<build>.apk` de maior build acima do instalado; o do RenanCash antigo (`renancash-…`) e rascunho ficam de fora.
+- **Dois canais.** O APK de PR (pré-release `app-teste`) também enxerga a `app-teste`; o oficial, da `main` (`app-v*`), não. Sem isso todo PR aberto viraria aviso de versão nova para quem usa o app.
+- **Só instala o que confere.** Precisa do `.sha256` ao lado do APK, do endereço das releases deste repositório e do tamanho publicado. Baixou diferente (tamanho ou SHA-256): apaga o arquivo e não abre o instalador.
+- **Quando avisa.** Ao abrir e ao voltar ao app, no máximo uma procura por hora, calada sem internet. "Depois" cala a mesma versão até o dia seguinte. Em Configurações › Banco, "Procurar atualização" sempre responde.
+- **Limites.** O SHA-256 vem da mesma release do APK: protege de download corrompido, não de quem controla a release; a assinatura do APK é a barreira final. A API do GitHub sem login aceita 60 consultas por hora por endereço de rede. Na primeira vez o Android pede para liberar o RenanCash 2 como fonte de instalação. Do APK oficial para um de teste só baixando à mão. Quem está num APK de teste recebe o maior build, mesmo que seja de outro PR. Sair do app durante o download pode impedir o instalador de abrir: é só procurar de novo. Sem teste automático: a oferta, a barra de progresso e o instalador.
+
 ## Cenários de aceite
 Uma linha por cenário. O ID nunca muda nem é reaproveitado; cenário que sai vira `retirado`.
 
@@ -73,6 +81,7 @@ Uma linha por cenário. O ID nunca muda nem é reaproveitado; cenário que sai v
 | C14 | O app novo é publicado → o RenanCash atual não oferece atualização para ele | passou (local) | API do GitHub: pré-release `app-teste` publicada e `releases/latest` continuou `v5.4.95+509`; o aviso no app atual, no celular |
 | C15 | No celular do Renan, 3 dias de compras do Inter → todas aparecem, sem digitar e sem duplicar | pendente | — |
 | C16 | Conecto uma conta corrente → a carteira dela mostra o saldo do banco, por uma transação "Saldo inicial" fora do gasto e da receita; cartão não ganha | passou (local) | regra no núcleo (`dart test`, grupo "Saldo inicial") e ligação com o Cashew (`flutter test test/banco`, grupo "saldo inicial"), no [Checks do app](https://github.com/renanrmsantos14/renancash/pull/133/checks); o saldo do Santander e do Inter no celular é o QA |
+| C17 | Sai um APK novo → ao abrir o app aparece "Versão nova"; "Atualizar" baixa, confere e abre o instalador; arquivo que não confere não é instalado | passou (local) | regras de escolha e de download (`flutter test test/banco/atualizador_test.dart`, 24 testes; 21 regras desfeitas, todas acusadas menos uma equivalente; revisão independente com 11 achados, 8 corrigidos); aviso, download e instalador no celular: não provado |
 
 Estados: `pendente` · `em andamento` · `passou` · `passou (local)` · `falhou` · `não provado` · `retirado`.
 `passou` só com prova na superfície que ele usa (link do print, vídeo, PR ou saída). Código pronto sem essa prova é `em andamento`.

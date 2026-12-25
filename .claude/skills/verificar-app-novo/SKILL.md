@@ -7,7 +7,7 @@ description: "Verifica a base do app novo (app/, RenanCash 2): cópia fiel do Ca
 ## Cobre
 - `app/`: cópia de `jameskokoska/Cashew` `budget/` no commit `9cfbe50` (v5.4.3+416). É o Cashew original; o código nosso fica em `app/lib/banco/`, `app/packages/banco_nucleo/` e `app/test/banco/`.
 - `scripts/conferir-original.sh` com `scripts/original/`: `manifesto.sha256` (hash de cada arquivo do original), `alterados.txt` (hash aprovado de cada arquivo do original que mudamos, com o motivo), `novos.txt` (onde arquivo novo é aceito) e `fora-da-copia.txt`.
-- `.github/workflows/checks-app.yml` ("Checks do app"): trava, `pub get` com o lock travado, analyze, testes e APK release assinado no artefato `renancash2-apk`; o job `publicar` põe o APK numa pré-release (`app-teste` para um PR, trocada a cada push; `app-v<versão>` na `main`).
+- `.github/workflows/checks-app.yml` ("Checks do app"): trava, `pub get` com o lock travado, analyze, testes e APK release assinado no artefato `renancash2-apk`; o job `publicar` põe o APK numa pré-release (`app-teste` para um PR, trocada a cada push; `app-v<versão>` na `main`). O APK de PR é compilado com `--dart-define=CANAL_TESTE=true` (o atualizador dele enxerga a `app-teste`); o da `main`, sem.
 
 ## Regras que precisam valer
 - Nenhuma tela, cor, texto ou navegação do Cashew muda. Arquivo do original só muda com o hash novo e o motivo em `alterados.txt`; arquivo novo só nas pastas de `novos.txt`.

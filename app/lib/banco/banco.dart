@@ -14,6 +14,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:banco_nucleo/banco_nucleo.dart';
+import 'package:budget/banco/atualizador.dart';
 import 'package:budget/banco/cashew.dart';
 import 'package:budget/banco/cliente.dart';
 import 'package:budget/banco/dados.dart';
@@ -39,6 +40,7 @@ Future<Directory> _pastaSemBackup() async {
 void sincronizarBanco() {
   // Backup recém-importado ou app zerado: até reiniciar, o banco aberto não é o que vale.
   if (lockAppWaitForRestart) return;
+  unawaited(procurarAtualizacaoAoAbrir());
   unawaited(banco.sincronizarAoVoltar());
 }
 
