@@ -75,10 +75,6 @@ Future<Leitura> lerDoServidor(
   if (r.status != 200) throw FalhaBanco(_respostaInesperada(r.status));
   try {
     final json = r.corpo as Map<String, dynamic>;
-    // O app grava o nome sem espaços nas pontas; sem isto toda transação com espaço sobrando pareceria editada.
-    for (final t in json['transacoes'] as List<dynamic>) {
-      t['description'] = (t['description'] as String?)?.trim();
-    }
     return (
       resposta: RespostaBanco.fromJson(json),
       contas: (json['contas'] as List<dynamic>).cast<Map<String, dynamic>>(),

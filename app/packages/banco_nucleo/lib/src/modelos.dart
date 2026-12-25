@@ -52,6 +52,9 @@ class ContaEscolhida {
   /// Ids que esta conta já teve, antes de reconectar o banco.
   final List<String> idsAnteriores;
 
+  /// O id atual e os que a conta já teve.
+  List<String> get ids => [id, ...idsAnteriores];
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'carteira': carteira,

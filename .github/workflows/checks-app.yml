@@ -63,23 +63,12 @@ jobs:
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
       - name: Testes
-        run: |
-          if [ -n "$(find test -name '*_test.dart' -print -quit 2>/dev/null)" ]; then
-            flutter test
-          else
-            echo "Sem testes em app/test."
-          fi
+        run: flutter test
 
-      # Pacotes novos em app/packages têm testes próprios, que o `flutter test` de app/ não roda.
+      # O núcleo do banco é um pacote à parte: o `flutter test` do app não roda os testes dele.
       - name: Testes do núcleo do banco
-        run: |
-          if [ -d packages/banco_nucleo/test ]; then
-            cd packages/banco_nucleo
-            dart pub get
-            dart test
-          else
-            echo "Sem testes em app/packages/banco_nucleo."
-          fi
+        run: dart pub get && dart test
+        working-directory: app/packages/banco_nucleo
 
       # Mesma chave em toda execução: um APK de teste instala por cima do anterior.
       - name: Chave de assinatura

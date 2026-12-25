@@ -80,9 +80,9 @@ class EstadoBanco {
   final DateTime? ultimaSincronizacao;
   final String? ultimoErro;
 
-  /// Contas ativas que o usuário ainda não escolheu.
+  /// Contas ativas que o usuário ainda não escolheu. Só o id atual conta: uma conexão antiga religada aparece de novo.
   List<ContaBanco> get contasNovas {
-    final conhecidas = {for (final e in escolhidas) ...e.ids};
+    final conhecidas = {for (final e in escolhidas) e.id};
     return [
       for (final c in contas)
         if (!c.removida && !conhecidas.contains(c.id)) c,
