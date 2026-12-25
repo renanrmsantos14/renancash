@@ -1618,7 +1618,7 @@ void main() {
   });
 
   // Os defeitos mais difíceis da regra conta ↔ carteira só apareceram com passos embaralhados. Cada semente é uma
-  // sequência fixa de 14 passos; quando falha, a saída traz os passos dados até ali.
+  // sequência fixa de 20 passos; quando falha, a saída traz os passos dados até ali.
   group('sequências aleatórias de carteiras', () {
     for (var semente = 0; semente < 400; semente++) {
       test('semente $semente', () async {
@@ -1745,7 +1745,7 @@ void main() {
         await sincronizar();
         lerCasas();
 
-        for (var passo = 0; passo < 14; passo++) {
+        for (var passo = 0; passo < 20; passo++) {
           printOnFailure('  no app: ${await onde()}; contas '
               '${banco.estado.value.escolhidas.map((e) => (
                     e.id,
@@ -1765,8 +1765,8 @@ void main() {
           // noutra carteira, ou para.
           bool temTransacaoEm(String conta, String carteira) => doBanco.any(
               (t) => t.walletFk == carteira && contaDe[numero(t)] == conta);
-          switch (sorte.nextInt(12)) {
-            case < 4:
+          switch (sorte.nextInt(14)) {
+            case 0 || 1:
               for (var i = 0; i < 2; i++) {
                 nasceuEm[contaDe.length] = conexao;
                 contaDe[contaDe.length] =
@@ -1776,7 +1776,7 @@ void main() {
               publicar();
               await sincronizar();
               await conferir();
-            case 4 when carteiras.length > 1:
+            case 2 || 3 when carteiras.length > 1:
               final apagada = carteiras.first;
               printOnFailure('$passo: apaga a carteira $apagada');
               sairamComACarteira.addAll([
@@ -1805,7 +1805,7 @@ void main() {
                 }
               }
               await apagarCarteira(apagada);
-            case 5 when carteiras.length > 1:
+            case 4 || 5 when carteiras.length > 1:
               final [origem, destino, ...] = carteiras;
               printOnFailure('$passo: junta a carteira $origem em $destino');
               // Juntar a principal noutra faz dessa outra a principal.
@@ -1836,7 +1836,7 @@ void main() {
               apagadasAMao.add(numero(doBanco.first));
               await database.deleteTransaction(doBanco.first.transactionPk,
                   updateSharedEntry: false);
-            case 8:
+            case 8 || 9:
               expect(await banco.conferirCarteiras(), isNull);
               final uma = sorte.nextBool() ? 'corrente' : 'cartao';
               printOnFailure('$passo: salva só a conta $uma');
@@ -1844,13 +1844,19 @@ void main() {
               final voltam = paradas().map(contaDoId).contains(uma)
                   ? {...?levadasDa.remove(uma)}
                   : <int>{};
+              final outra =
+                  idDa(uma == 'corrente' ? 'cartao' : 'corrente', conexao);
+              final outraParada = paradas().contains(outra);
               await escolher(
                   contas: [(conta: idDa(uma, conexao), carteira: null)]);
               await sincronizar();
+              // A outra não foi marcada: a parada continua com o aviso, a ativa deixa de ser escolhida.
+              expect(paradas().contains(outra), outraParada);
+              expect(ativas().map((e) => e.id), isNot(contains(outra)));
               sairamComACarteira.removeAll(voltam);
               lerCasas();
               await conferir();
-            case 9:
+            case 10:
               expect(await banco.conferirCarteiras(), isNull);
               printOnFailure('$passo: marca as duas contas');
               final voltam = {
@@ -1864,7 +1870,7 @@ void main() {
               levadasDa.clear();
               lerCasas();
               await conferir();
-            case 10:
+            case 11 || 12:
               printOnFailure('$passo: sincroniza');
               await sincronizar();
               await conferir();
@@ -1876,7 +1882,7 @@ void main() {
                 await sincronizar();
                 await conferir();
               }
-            case 11:
+            case 13:
               printOnFailure('$passo: fecha e abre o app');
               reabrir();
               expect(await banco.conferirCarteiras(), isNull);
