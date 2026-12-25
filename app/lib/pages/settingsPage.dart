@@ -58,6 +58,7 @@ import 'package:budget/functions.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:app_settings/app_settings.dart';
+import 'package:budget/banco/tela.dart';
 import 'package:budget/widgets/outlinedButtonStacked.dart';
 
 //To get SHA1 Key run
@@ -607,6 +608,14 @@ class SettingsPageContent extends StatelessWidget {
         ),
 
         SettingsHeader(title: "import-and-export".tr()),
+
+        SettingsContainerOpenPage(
+          openPage: const TelaBanco(),
+          title: "Banco",
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.account_balance_outlined
+              : Icons.account_balance_rounded,
+        ),
 
         ExportCSV(),
 

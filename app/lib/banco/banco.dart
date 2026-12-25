@@ -45,6 +45,20 @@ const _entreLeituras = Duration(minutes: 5);
 
 /// O que a tela precisa saber.
 class EstadoBanco {
+  /// Só para os testes da tela montarem um estado sem servidor.
+  @visibleForTesting
+  EstadoBanco.deDados(
+    DadosBanco dados, {
+    String? ultimoErro,
+    bool reconectar = false,
+    bool sincronizando = false,
+  }) : this._(
+          dados,
+          ultimoErro: ultimoErro,
+          reconectar: reconectar,
+          sincronizando: sincronizando,
+        );
+
   EstadoBanco._(
     DadosBanco dados, {
     this.ultimoErro,

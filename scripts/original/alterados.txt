@@ -9,6 +9,7 @@ d17ff7b5365cce14bffee54e46324909446b81e88db48cd97d975a7c7b01679f  app/lib/main.d
 b35c9467c9d5e44d7ca5286e1d500644be4c575ed19802fbcbd884304cf3a58b  app/lib/pages/premiumPage.dart  # recursos Pro liberados: a loja não tem produtos para o id novo
 376a79678ae72806f0c62f177dbba5c6989fc08002c6b82dae5989654b48c304  app/lib/widgets/util/checkWidgetLaunch.dart  # widgets: classe no pacote Kotlin, não no applicationId
 7afa6360742111120841315e6a69bd748d995d8162fcebc829051617ddf5ca09  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir
+70b1b08bc7ae2e86247eb3ee5c6fe9fd4177991ade829b633b471d2503332e19  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações (abre app/lib/banco/tela.dart)
 removido  app/test/widget_test.dart  # removido: teste modelo do Flutter, já falha no original
 
 # Ícone próprio do RenanCash (copiado de budget/)
