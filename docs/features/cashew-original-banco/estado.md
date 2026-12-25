@@ -5,12 +5,12 @@
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
 - Etapa: 7 de 7 Entregar e retro
-- Próximo passo: QA no celular do Renan por 3 dias (tarefa 6) com o APK da pré-release `app-teste`; depois, card do merge · com você
+- Próximo passo: QA no celular do Renan por 3 dias (tarefa 6) com o APK da pré-release `app-teste`, agora com o saldo inicial (tarefa 7); depois, card do merge · com você
 - Branch e PR: claude/focused-newton-9ygfku · https://github.com/renanrmsantos14/renancash/pull/133
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
 - Go: 24/12/2026 19:18 por Renan (card)
 - PROD: ainda não
-- Atualizado: 24/12/2026
+- Atualizado: 25/12/2026
 
 ## Decisões
 | Data | Decisão | Por quê | Quem decidiu |
@@ -55,6 +55,8 @@
 | 24/12/2026 | Segurança: revisado, 2 achados corrigidos (erro com dados da transação; token que ficava depois de zerar o app) | o terceiro, sobre a chave de assinatura no CI, não nasce deste PR e está em Pendências | Claude |
 | 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; a editada nunca sai | Renan (card de 24/12, 23:40) |
 | 24/12/2026 | Trava da retro aprovada: teste de sequências aleatórias com invariantes no CI do app, em PR próprio sobre a branch da feature | os 11 defeitos da regra conta ↔ carteira só apareceram com sequências aleatórias | Renan (card de 24/12, 23:40) |
+| 25/12/2026 | Saldo inicial automático na conta corrente: uma transação de ajuste de saldo para a carteira bater com o banco; depois só as transações mexem no saldo | no QA a carteira do Santander apareceu negativa: o app só somava as transações desde a data de início. Reajustar a cada leitura esconderia transação faltando ou duplicada | Renan (card de 25/12) |
+| 25/12/2026 | A conta do saldo inicial é a do "Corrigir saldo total" do Cashew (saldo do banco menos o total da carteira), só na leitura completa, e vale o saldo inicial que está na carteira | a 1ª versão somava o que o importador tinha lançado por conta: a revisão com sondas achou 8 defeitos (4 altos) e as sequências aleatórias, saldo repetido | técnica |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
 - Duplicada: pendente e parcela futura são apagadas e regravadas a cada sincronização, e o id pode mudar; reconexão do banco traz ids novos para as mesmas transações.
@@ -71,7 +73,8 @@
 | 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | 24/12: 66 testes com servidor falso e banco em memória (serviço e tela), 2 passadas de simplificação (4 defeitos corrigidos), revisão de bugs com 5 achados corrigidos; volta de revisão com sondas (38 casos e 400 sequências aleatórias): 11 achados, 9 corrigidos com teste e 2 de backup restaurado deixados como limite; 29 regras conferidas trocando a linha e vendo o teste falhar; revisão da etapa 6 contra a spec: 1 médio e 4 baixos, 3 corrigidos com teste, 1 na spec e 1 em Pendências (86 testes) |
 | 4 | Tela Configurações › Banco (tela: skill escolhida em `ui-regras`) | 3 | C2, C3, C13 | Sonnet | 24/12: prints claro e escuro de 6 estados (`prints/`), simplificação, segunda lente (1 defeito e buracos de teste corrigidos) e acabamento com `emil-design-eng`; falta ver no celular |
 | 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | 24/12: pré-release `app-teste` com APK assinado, `releases/latest` igual à de antes; revisão com 6 achados tratados |
-| 6 | QA no celular do Renan por 3 dias | 4, 5 | C15 | — | |
+| 6 | QA no celular do Renan por 3 dias | 4, 5 | C15 | — | 25/12: 1º achado, saldo do Santander negativo (tarefa 7) |
+| 7 | Saldo inicial automático da conta corrente (achado do QA) | 2, 3 | C16 | Opus na revisão | 25/12: regra no núcleo e ligação com o total da carteira do Cashew; revisão com sondas (8 achados, regra refeita); regras desfeitas uma a uma, todas pegas pelos testes; 400 sequências aleatórias com o saldo conferido |
 
 Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e 3 → `flutter test` no CI (nível 4); 4 → prints claro e escuro no CI; 5 → API do GitHub mostra a `releases/latest` igual à de antes e a pré-release com `.apk` e `.sha256`; 6 → celular (nível 5).
 
@@ -87,7 +90,7 @@ Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e
 - Tarefa 4 precisa oferecer, para conta nova sem sucessão automática, "continua a carteira X": escolhida como conta à parte, repete na carteira nova o que já entrou (teste no núcleo).
 - Segurança, fora deste PR: a `main` não tem proteção e a chave de assinatura é segredo de repositório, então qualquer branch com push consegue lê-la num workflow, com ou sem este PR. Endurecer pede proteção da `main`, segredos num `environment` restrito a ela e chave própria para o APK de teste (que deixaria de instalar por cima do publicado). Decisão do Renan.
 - Aprender a categoria pela seleção múltipla e por subcategoria: o Cashew original não faz; candidato a voltar se fizer falta no QA.
-- Saldo da carteira começa em zero na data de início e não bate com o do banco; conferência de saldo segue como candidato a voltar.
+- Conferência de saldo banco × app (avisar quando a carteira descola do banco) segue como candidato a voltar; o valor de partida ficou resolvido pelo saldo inicial.
 
 ## Retro
 - A regra conta ↔ carteira (apagar, juntar, mover, trocar a moeda) foi escrita caso a caso. Três revisões por leitura não acharam o que 38 sondas e 400 sequências aleatórias acharam: 11 defeitos e duas voltas no serviço.
@@ -95,3 +98,4 @@ Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e
 - Correção de revisor aplicada sem teste que falhasse sem ela: duas foram desfeitas, e a de backup restaurado saiu por acertar um caso e errar outro.
 - Números e datas escritos à mão no estado e no PR (testes, regras conferidas, fuso) divergiram e pediram commits só de acerto.
 - Trava proposta no card da entrega: teste de sequências aleatórias com invariantes (nada duplica, nada some) no CI do app, em PR próprio.
+- Saldo inicial: a 1ª versão passou em 29 testes e em 17 trocas de regra, todos escritos por quem escreveu a regra, e tinha 8 defeitos. Quem achou foi o revisor com sondas próprias e o teste de sequências aleatórias. Os ajudantes de teste mandavam saldo fixo em toda conta, e por isso a falta da regra nunca apareceu antes do QA.

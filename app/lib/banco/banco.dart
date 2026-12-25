@@ -326,6 +326,7 @@ Future<DadosBanco> _importar(DadosBanco lidosAntes, Leitura leitura) async {
     registro: Registro(importadas),
     locais: locais,
     titulos: await titulosAssociados(),
+    totais: await totaisDasCarteiras(),
   );
   await aplicarPlano(plano);
   final atualizadas = {

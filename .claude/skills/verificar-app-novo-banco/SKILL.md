@@ -31,6 +31,10 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Conta parada que a tela mostrava desmarcada e não veio marcada continua em `escolhidas` e em `semCarteira` (senão perde o aviso e não retoma quando a carteira volta para real). Marcada de novo, a tela mostra a linha da carteira, como para conta nova.
 - Erro que não é `FalhaBanco` vai para a tela só com o tipo: o texto do SQLite traz o comando e os dados da transação.
 - "Apagar todos os dados" do Cashew chama `banco.esquecerTudo()` antes de zerar o banco local (gancho em `app/lib/pages/aboutPage.dart`, registrado em `scripts/original/alterados.txt`). O gancho em si não tem teste: prova no celular.
+- Saldo inicial: só conta corrente (`BANK`) ativa e com `balance`, um por carteira, só na leitura completa (a parcial devolve cursor nulo e o serviço relê). Valor: soma dos saldos das contas correntes da carteira menos o total dela (`totaisDasCarteiras`: tudo o que está pago, como o "Corrigir saldo total" do Cashew), contando o que entra e o que sai na mesma leitura.
+- Vale o saldo inicial que está na carteira (onde a transação está no app) e o que o usuário apagou dela (pelo registro). Ele é da carteira: não tem vínculo com a conta e fica onde foi lançado quando a conta passa a lançar noutra. Chave `mb:saldo-inicial:<conta>:<data de início>`, com `:2`, `:3` quando a chave já existe.
+- Saldo inicial não é reajustado. Data de início recuada: o que entra com data anterior à dele sai do valor, e ele vai para a data nova, se estiver intocado.
+- Nos testes, a conta só manda saldo quando o teste pede (`saldo:` nos ajudantes `conta`): com saldo em toda conta, cada teste ganharia uma transação a mais.
 - Regra nova no serviço ou na tela ganha teste que falha sem ela: confira trocando a linha e rodando o teste.
 
 ## Roteiro

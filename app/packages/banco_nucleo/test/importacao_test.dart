@@ -931,4 +931,374 @@ void main() {
       expect(() => Registro.fromJson({'versao': 2}), throwsFormatException);
     });
   });
+
+  group('Saldo inicial', () {
+    final corrente = conta('c1', saldo: 1000);
+    final txs = [
+      tx('t1', 'c1', '2026-12-10', 'MERCADO', -200),
+      tx('t2', 'c1', '2026-12-12', 'SALARIO', 50.5),
+    ];
+    const chave = 'mb:saldo-inicial:c1:2026-12-01';
+    int total(AppFalso app, String carteira) => app.total()[carteira] ?? 0;
+    Iterable<String> saldos(AppFalso app) =>
+        app.locais.keys.where((k) => k.startsWith('mb:saldo-inicial:'));
+
+    test('C16: a carteira da conta corrente começa no saldo do banco', () {
+      final app = AppFalso([inter]);
+      final saldo = app.sincronizar([corrente], txs).inserir.last;
+      expect(
+        (saldo.chave, saldo.carteira, saldo.nome, saldo.data, saldo.centavos),
+        (chave, 'mb:c1', 'Saldo inicial', '2026-12-01', 114950),
+      );
+      expect(saldo.categoria, categoriaAjuste);
+      expect(total(app, 'mb:c1'), 100000);
+    });
+
+    test('C16: sem transação desde a data de início, é o saldo do banco', () {
+      final app = AppFalso([inter]);
+      expect(app.sincronizar([corrente], []).inserir.single.centavos, 100000);
+    });
+
+    test('pendente e anterior à data de início ficam fora da conta', () {
+      final app = AppFalso([inter])
+        ..sincronizar([
+          corrente
+        ], [
+          ...txs,
+          tx('p', 'c1', '2026-12-13', 'PENDENTE', -70, status: 'PENDING'),
+          tx('v', 'c1', '2026-11-30', 'VESPERA', -80),
+        ]);
+      expect(app.locais[chave]!.centavos, 114950);
+    });
+
+    for (final completa in [true, false]) {
+      test('uma vez só: depois só as transações mexem (completa: $completa)',
+          () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        final plano = app.sincronizar(
+          [conta('c1', saldo: 5000)],
+          [...txs, tx('t3', 'c1', '2026-12-14', 'BAR', -100)],
+          completa: completa,
+        );
+        expect([for (final l in plano.inserir) l.chave], ['mb:t3']);
+        expect(plano.remover, isEmpty);
+        expect(plano.proximoDesde, isNotNull);
+        expect(total(app, 'mb:c1'), 90000);
+      });
+    }
+
+    test('cartão e conta sem saldo informado não ganham saldo inicial', () {
+      final app = AppFalso([inter, cc]);
+      app.sincronizar([
+        inter,
+        conta('k1',
+            type: 'CREDIT',
+            subtype: 'CREDIT_CARD',
+            name: 'Cartão Banco Inter',
+            saldo: 500),
+      ], [
+        ...txs,
+        tx('k', 'k1', '2026-12-10', 'LOJA', 30),
+      ]);
+      expect(saldos(app), isEmpty);
+    });
+
+    test('conta desconectada não ganha saldo inicial', () {
+      final app = AppFalso([inter]);
+      app.sincronizar([conta('c1', saldo: 1000, removida: 1)], txs);
+      expect(app.locais, isEmpty);
+    });
+
+    test('apagado à mão não volta, e a leitura parcial continua bastando', () {
+      final app = AppFalso([inter])..sincronizar([corrente], txs);
+      app.apagar(chave);
+      for (final completa in [true, false]) {
+        final plano = app.sincronizar([corrente], txs, completa: completa);
+        expect(plano.inserir, isEmpty);
+        expect(plano.proximoDesde, isNotNull);
+      }
+    });
+
+    test('leitura parcial não lança: pede a completa, que lança', () {
+      final app = AppFalso([inter])..sincronizar([inter], txs);
+      final parcial = app.sincronizar([corrente], [], completa: false);
+      expect(parcial.inserir, isEmpty);
+      expect(parcial.proximoDesde, isNull);
+      expect(app.sincronizar([corrente], txs).inserir.single.centavos, 114950);
+      expect(total(app, 'mb:c1'), 100000);
+    });
+
+    test('banco reconectado numa leitura parcial: espera o que a completa traz',
+        () {
+      final app = AppFalso([inter])..sincronizar([inter], txs);
+      final contas = [conta('c1', removida: 1), conta('c2', saldo: 700)];
+      app.sincronizar(contas, [], completa: false);
+      app.sincronizar(contas, [
+        ...txs,
+        tx('n1', 'c2', '2026-12-10', 'MERCADO', -200),
+        tx('n3', 'c2', '2026-12-15', 'BAR', -300),
+      ]);
+      expect(total(app, 'mb:c1'), 70000);
+    });
+
+    group('conta o que está na carteira', () {
+      for (final (nome, mexer) in <(String, void Function(AppFalso))>[
+        ('apagada', (a) => a.apagar('mb:t1')),
+        ('editada', (a) => a.editar('mb:t1', centavos: -15000)),
+        ('levada para outra carteira', (a) => a.mover('mb:t1', 'outra')),
+        ('lançada à mão', (a) => a.aMao['mb:c1'] = 80000),
+      ]) {
+        test('transação $nome antes do saldo inicial', () {
+          final app = AppFalso([inter])..sincronizar([inter], txs);
+          mexer(app);
+          app.sincronizar([corrente], txs);
+          expect(total(app, 'mb:c1'), 100000);
+        });
+      }
+
+      test('a que o banco mudou depois de entrar vale como está no app', () {
+        final app = AppFalso([inter])..sincronizar([inter], txs);
+        app.sincronizar(
+          [corrente],
+          [tx('t1', 'c1', '2026-12-10', 'MERCADO', -250), txs.last],
+        );
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('a que o banco apagou de outra carteira não entra na conta', () {
+        final cartaoInter = conta('k1',
+            type: 'CREDIT', subtype: 'CREDIT_CARD', name: 'Cartão Banco Inter');
+        final app = AppFalso([inter, cc])
+          ..sincronizar([inter, cartaoInter],
+              [...txs, tx('k', 'k1', '2026-12-10', 'LOJA', 30)]);
+        final plano =
+            app.sincronizar([corrente, cartaoInter], txs, removidas: ['k']);
+        expect(plano.remover, ['mb:k']);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('a que o banco apagou na mesma leitura já não conta', () {
+        final app = AppFalso([inter])..sincronizar([inter], txs);
+        final plano =
+            app.sincronizar([corrente], [txs.last], removidas: ['t1']);
+        expect(plano.remover, ['mb:t1']);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+    });
+
+    test('banco reconectado: a sucessora não ganha outro', () {
+      final app = AppFalso([inter])..sincronizar([corrente], txs);
+      final plano = app.sincronizar([
+        conta('c1', saldo: 1000, removida: 1),
+        conta('c2', saldo: 700),
+      ], [
+        ...txs,
+        tx('n1', 'c2', '2026-12-10', 'MERCADO', -200),
+        tx('n2', 'c2', '2026-12-12', 'SALARIO', 50.5),
+        tx('n3', 'c2', '2026-12-15', 'BAR', -300),
+      ]);
+      expect(plano.contas.single.id, 'c2');
+      expect(saldos(app), [chave]);
+      expect(total(app, 'mb:c1'), 70000);
+    });
+
+    group('conta nova, sem sucessão automática', () {
+      final nova = conta('c2', name: 'Conta Inter', saldo: 700);
+      final contas = [conta('c1', saldo: 1000, removida: 1), nova];
+      final depois = [
+        ...txs,
+        tx('n1', 'c2', '2026-12-10', 'MERCADO', -200),
+        tx('n3', 'c2', '2026-12-15', 'BAR', -300),
+      ];
+
+      test('continua a carteira: não ganha outro, nem se foi apagado', () {
+        for (final apagado in [false, true]) {
+          final app = AppFalso([inter])..sincronizar([corrente], txs);
+          if (apagado) app.apagar(chave);
+          app.escolher(nova, carteira: 'mb:c1');
+          app.sincronizar(contas, depois);
+          expect(saldos(app), apagado ? isEmpty : [chave]);
+        }
+      });
+
+      test('continua uma carteira sem saldo inicial: ela passa a bater', () {
+        final app = AppFalso([inter])..sincronizar([inter], txs);
+        app.escolher(nova, carteira: 'mb:c1');
+        app.sincronizar(contas, depois);
+        expect(total(app, 'mb:c1'), 70000);
+      });
+
+      test('como conta à parte: ganha o dela na carteira nova', () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.escolher(nova);
+        app.sincronizar(contas, depois);
+        expect(saldos(app), [chave, 'mb:saldo-inicial:c2:2026-12-01']);
+        expect(total(app, 'mb:c2'), 70000);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+    });
+
+    test('duas contas correntes na mesma carteira: um só, com a soma', () {
+      final outra = conta('c2', name: 'Conta Inter 2', saldo: 300);
+      final app = AppFalso([inter])..escolher(outra, carteira: 'mb:c1');
+      app.sincronizar([
+        corrente,
+        outra
+      ], [
+        tx('a', 'c1', '2026-12-10', 'LOJA', -30),
+        tx('b', 'c2', '2026-12-11', 'BAR', -50),
+        // A mesma tarifa nas duas contas entra uma vez na carteira.
+        tx('f1', 'c1', '2026-12-12', 'TARIFA', -30),
+        tx('f2', 'c2', '2026-12-12', 'TARIFA', -30),
+      ]);
+      expect(saldos(app), [chave]);
+      expect(total(app, 'mb:c1'), 130000);
+    });
+
+    group('conta que passa a lançar noutra carteira', () {
+      final depois = [...txs, tx('t3', 'c1', '2026-12-20', 'BAR', -100)];
+      const naNova = '$chave:2';
+
+      test('ganha o saldo inicial da carteira nova; a antiga fica como está',
+          () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.trocarCarteira('c1', 'X');
+        app.sincronizar([conta('c1', saldo: 900)], depois);
+        expect(saldos(app), [chave, naNova]);
+        expect(total(app, 'X'), 90000);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('com o saldo inicial apagado à mão na antiga: a nova ganha o dela',
+          () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.apagar(chave);
+        app.trocarCarteira('c1', 'X');
+        app.sincronizar([conta('c1', saldo: 900)], depois);
+        expect(total(app, 'X'), 90000);
+        // De volta à antiga, o apagado continua apagado.
+        app.trocarCarteira('c1', 'mb:c1');
+        expect(app.sincronizar([conta('c1', saldo: 900)], depois).inserir,
+            isEmpty);
+      });
+
+      test('de volta a uma carteira com a chave da que foi juntada noutra', () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.juntar('mb:c1', 'X');
+        app.trocarCarteira('c1', 'mb:c1');
+        app.sincronizar([conta('c1', saldo: 900)], depois);
+        expect(app.locais[chave]!.carteira, 'X');
+        expect(app.locais[naNova]!.carteira, 'mb:c1');
+        expect(total(app, 'mb:c1'), 90000);
+        expect(total(app, 'X'), 100000);
+      });
+    });
+
+    group('data de início', () {
+      final comVespera = [...txs, tx('v', 'c1', '2026-11-20', 'VESPERA', -80)];
+      const nova = 'mb:saldo-inicial:c1:2026-11-01';
+
+      test('recuada: o intocado vai para a data nova e o total não muda', () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        app.dataInicio = '2026-11-01';
+        final plano = app.sincronizar([corrente], comVespera);
+        expect(plano.remover, [chave]);
+        expect([for (final l in plano.inserir) l.chave], ['mb:v', nova]);
+        expect(app.locais[nova]!.data, '2026-11-01');
+        expect(total(app, 'mb:c1'), 100000);
+        // De novo na mesma data: nada a refazer.
+        final repetida = app.sincronizar([corrente], comVespera);
+        expect(repetida.inserir, isEmpty);
+        expect(repetida.remover, isEmpty);
+      });
+
+      test('recuada: a diferença para o banco que já existia continua à vista',
+          () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        // O banco não mandou uma compra de 400.
+        final hoje = [conta('c1', saldo: 600)];
+        app.dataInicio = '2026-11-01';
+        app.sincronizar(hoje, comVespera);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('recuada sem nada mais antigo: fica na data em que está', () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.dataInicio = '2026-11-01';
+        final plano = app.sincronizar([corrente], txs);
+        expect(plano.inserir, isEmpty);
+        expect(plano.remover, isEmpty);
+      });
+
+      test('recuada com o saldo inicial editado: fica como está', () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        app.editar(chave, centavos: 5);
+        app.dataInicio = '2026-11-01';
+        final plano = app.sincronizar([corrente], comVespera);
+        expect(plano.remover, isEmpty);
+        expect([for (final l in plano.inserir) l.chave], ['mb:v']);
+        expect(app.locais[chave]!.centavos, 5);
+      });
+
+      test('recuada com o saldo inicial apagado: não volta', () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        app.apagar(chave);
+        app.dataInicio = '2026-11-01';
+        app.sincronizar([corrente], comVespera);
+        expect(saldos(app), isEmpty);
+      });
+
+      test('recuada depois de a conta trocar de carteira: só o da nova muda',
+          () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        app.trocarCarteira('c1', 'X');
+        app.sincronizar([corrente], comVespera);
+        app.dataInicio = '2026-11-01';
+        app.sincronizar([corrente], comVespera);
+        expect(saldos(app), [chave, 'mb:saldo-inicial:c1:2026-11-01']);
+        expect(total(app, 'X'), 100000);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('recuada numa carteira com dois saldos iniciais: um só absorve', () {
+        final outra = conta('c2', name: 'Conta Inter 2', saldo: 300);
+        final app = AppFalso([inter, outra])
+          ..sincronizar([corrente, outra], comVespera);
+        app.juntar('mb:c2', 'mb:c1');
+        app.dataInicio = '2026-11-01';
+        app.sincronizar([corrente, outra], comVespera);
+        expect(total(app, 'mb:c1'), 130000);
+      });
+
+      test('adiantada: nada muda', () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        app.dataInicio = '2026-12-11';
+        final plano = app.sincronizar([corrente], comVespera);
+        expect(plano.inserir, isEmpty);
+        expect(plano.remover, isEmpty);
+      });
+    });
+
+    group('registro perdido', () {
+      test('o que está no app não é repetido', () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.perderRegistro();
+        expect(app.sincronizar([corrente], txs).inserir, isEmpty);
+      });
+    });
+
+    for (final perdido in [false, true]) {
+      test(
+          'levado para outra carteira: fica lá, e a da conta ganha outro '
+          '(registro perdido: $perdido)', () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.mover(chave, 'outra');
+        if (perdido) app.perderRegistro();
+        app.sincronizar([corrente], txs);
+        expect(app.locais[chave]!.carteira, 'outra');
+        expect(app.locais['$chave:2']!.carteira, 'mb:c1');
+        expect(total(app, 'mb:c1'), 100000);
+      });
+    }
+  });
 }

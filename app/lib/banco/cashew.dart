@@ -77,6 +77,21 @@ Future<List<TransacaoLocal>> transacoesDoBanco() async {
   return [for (final t in linhas) _local(t)];
 }
 
+/// Total de cada carteira, em centavos, como o Cashew soma em "Corrigir saldo total": tudo o que está pago nela.
+Future<Map<String, int>> totaisDasCarteiras() async {
+  final t = database.transactions;
+  final total = t.amount.sum();
+  final linhas = await (database.selectOnly(t)
+        ..addColumns([t.walletFk, total])
+        ..where(t.paid.equals(true))
+        ..groupBy([t.walletFk]))
+      .get();
+  return {
+    for (final l in linhas)
+      l.read(t.walletFk)!: ((l.read(total) ?? 0) * 100).round(),
+  };
+}
+
 /// Chaves das transações do banco apagadas no app, pelo usuário ou pelo importador: o Cashew registra toda exclusão.
 Future<Set<String>> transacoesApagadas() async {
   final linhas = await (database.select(database.deleteLogs)
