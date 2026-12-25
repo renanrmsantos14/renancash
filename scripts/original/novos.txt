@@ -1,0 +1,5 @@
+# Onde arquivo novo é aceito em app/. Pasta termina em "/"; sem "/" vale só o arquivo exato.
+app/lib/banco/
+app/packages/banco_nucleo/
+app/test/banco/
+app/pubspec.lock

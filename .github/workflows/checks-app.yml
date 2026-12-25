@@ -1,0 +1,174 @@
+name: Checks do app
+
+# App novo (app/, Cashew original com o banco): trava "original intacto",
+# analyze, testes e APK assinado. O APK sai como artefato e como pré-release:
+# de um PR, na pré-release fixa "app-teste" (cada push troca o APK); da main,
+# numa pré-release própria "app-v<versão>". Sempre pré-release, nunca "latest":
+# o atualizador do app antigo lê releases/latest e pega o primeiro .apk.
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'scripts/conferir-original.sh'
+      - 'scripts/original/**'
+      - '.github/workflows/checks-app.yml'
+  # Commit direto na main também passa pela trava.
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'scripts/conferir-original.sh'
+      - 'scripts/original/**'
+      - '.github/workflows/checks-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Push novo cancela a conferência do anterior; a publicação tem a fila dela, mais abaixo.
+    concurrency:
+      group: checks-app-${{ github.ref }}
+      cancel-in-progress: true
+    outputs:
+      versao: ${{ steps.apk.outputs.versao }}
+    env:
+      # PR de fork não recebe a chave de assinatura: confere tudo, só não gera o APK.
+      ASSINA: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # Antes de tudo, sobre o checkout limpo (nada gerado pelo Flutter ainda).
+      - name: Trava do original
+        run: bash scripts/conferir-original.sh
+        working-directory: .
+
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@f2c4f6686ca8e8d6e6d0f28410eeef506ed66aff # v2.18.0
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      # O pubspec.lock é versionado: o CI usa exatamente as versões dele.
+      - run: flutter pub get --enforce-lockfile
+
+      # Avisos herdados do Cashew não reprovam; erros sim.
+      - name: Analyze (só erros reprovam)
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
+      - name: Testes
+        run: flutter test
+
+      # O núcleo do banco é um pacote à parte: o `flutter test` do app não roda os testes dele.
+      - name: Testes do núcleo do banco
+        run: dart pub get && dart test
+        working-directory: app/packages/banco_nucleo
+
+      # Mesma chave em toda execução: um APK de teste instala por cima do anterior.
+      - name: Chave de assinatura
+        if: env.ASSINA == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KS_PASS"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > android/key.properties
+
+      # O número de build cresce a cada execução: um APK novo sempre instala por cima do anterior.
+      # Não renomeie este arquivo: a contagem das execuções recomeça. Se for preciso, suba a base 1000
+      # acima do último build publicado; reexecutar uma execução antiga repete o número dela.
+      - name: APK
+        id: apk
+        if: env.ASSINA == 'true'
+        env:
+          CANAL: ${{ github.event_name == 'pull_request' && '--dart-define=CANAL_TESTE=true' || '' }}
+        run: |
+          build=$((1000 + GITHUB_RUN_NUMBER))
+          versao="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)+$build"
+          # APK de PR enxerga a pré-release de teste; o da main só as oficiais (app/lib/banco/atualizador.dart).
+          flutter build apk --release --build-number="$build" $CANAL
+          mkdir "$RUNNER_TEMP/apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/apk/renancash2-$versao.apk"
+          (cd "$RUNNER_TEMP/apk" && sha256sum "renancash2-$versao.apk" > "renancash2-$versao.apk.sha256")
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: env.ASSINA == 'true'
+        with:
+          name: renancash2-apk
+          path: ${{ runner.temp }}/apk/
+          if-no-files-found: error
+
+      - name: Apagar a chave de assinatura
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" android/key.properties
+
+  # Job à parte: só ele pode escrever no repositório, e não roda código do app.
+  publicar:
+    needs: app
+    # PR de fork não tem a chave de assinatura nem permissão de escrita.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A pré-release de teste é uma só para todos os PRs: uma publicação por vez, e nenhuma é cortada
+    # depois de apagar a anterior.
+    concurrency:
+      group: publicar-${{ github.event_name == 'push' && github.run_id || 'app-teste' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSAO: ${{ needs.app.outputs.versao }}
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: renancash2-apk
+
+      - name: Pré-release
+        run: |
+          if [ -n "$PR" ]; then
+            tag=app-teste
+            titulo="RenanCash 2 · teste ($VERSAO)"
+            notas="APK de teste do PR #$PR (commit ${COMMIT:0:7}, mesclado à main). Instala ao lado do RenanCash atual."
+            # Uma só pré-release de teste: sai a anterior, com a tag. Falha ao apagar reprova, para o APK novo
+            # não ficar numa tag que aponta para o commit antigo.
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release delete "$tag" --cleanup-tag --yes
+            fi
+          else
+            tag="app-v$VERSAO"
+            titulo="RenanCash 2 · $VERSAO"
+            notas="Instala ao lado do RenanCash atual."
+          fi
+          gh release create "$tag" --prerelease --latest=false --target "$COMMIT" \
+            --title "$titulo" --notes "$notas" \
+            "renancash2-$VERSAO.apk" "renancash2-$VERSAO.apk.sha256"

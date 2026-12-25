@@ -1,0 +1,10 @@
+name: banco_nucleo
+description: Decide o que lançar no app a partir do que o servidor do banco mandou. Só funções puras, sem rede, disco ou tela.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  test: ^1.25.0
