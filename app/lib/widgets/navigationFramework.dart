@@ -498,7 +498,7 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
           children: [...pages, ...pagesExtended],
           index: currentPage,
           duration: !kIsWeb
-              ? Duration.zero
+              ? appStateSettings["batterySaver"] ? Duration.zero : tempo(context, 200)
               : appStateSettings["batterySaver"]
                   ? Duration.zero
                   : Duration(milliseconds: 300),

@@ -2,6 +2,7 @@
 library;
 
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -30,23 +31,31 @@ class Pilula extends StatelessWidget {
     return Semantics(
       button: true,
       selected: marcada,
-      child: Tappable(
-        color: marcada ? t.acento : t.sup2,
-        borderRadius: 24,
-        onTap: aoTocar,
-        onLongPress: aoSegurar,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (antes case final antes?) ...[
-                antes,
-                const SizedBox(width: 8),
-              ],
-              Letra(texto,
-                  forte: marcada, cor: marcada ? t.sobreAcento : t.texto),
-            ]),
+      child: Toque(
+        child: Vidro(
+          raio: 24,
+          forte: true,
+          cor: marcada ? t.acento : null,
+          child: Tappable(
+            color: Colors.transparent,
+            borderRadius: 24,
+            onTap: aoTocar,
+            onLongPress: aoSegurar,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (antes case final antes?) ...[
+                    antes,
+                    const SizedBox(width: 8),
+                  ],
+                  Letra(texto,
+                      forte: marcada, cor: marcada ? t.sobreAcento : t.texto),
+                ]),
+              ),
+            ),
           ),
         ),
       ),

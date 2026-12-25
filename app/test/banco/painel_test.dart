@@ -9,6 +9,7 @@ import 'package:budget/banco/painel/curva.dart';
 import 'package:budget/banco/painel/editar.dart';
 import 'package:budget/banco/painel/icones.dart';
 import 'package:budget/banco/painel/inicio.dart';
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/mais.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/orcamentos.dart';
@@ -254,6 +255,26 @@ void main() {
     expect(mesDoPainel.value, antigo);
   });
 
+  test('luz: verde no ritmo, laranja apertado, vermelho estourado', () {
+    Luz luz(double gasto, int faltam) => luzDoOrcamento(
+        gasto: gasto, limite: 3000, diasRestantes: faltam, diasTotais: 30);
+    expect(luz(1000, 20), Luz.sobrando);
+    // Aluguel de um terço do orçamento no dia 1 ainda não aperta.
+    expect(luz(1000, 30), Luz.sobrando);
+    expect(luz(2500, 15), Luz.apertado);
+    expect(luz(3000, 0), Luz.sobrando);
+    expect(luz(3001, 10), Luz.estourado);
+    expect(luzDoSaldo(0, 50), Luz.neutra);
+    expect(luzDoSaldo(100, 50), Luz.sobrando);
+    expect(luzDoSaldo(100, 150), Luz.estourado);
+  });
+
+  // O número grande é um widget por algarismo: vale o texto inteiro dele.
+  Finder destaque(String parte) => find
+      .byWidgetPredicate((w) => w is NumeroRolante && w.texto.contains(parte));
+  Finder acao(int quantas) => find.byWidgetPredicate(
+      (w) => w is AcaoRedonda && w.nome == 'Validar' && w.quantas == quantas);
+
   group('Início', () {
     const inicio = Scaffold(
         body: SingleChildScrollView(
@@ -271,13 +292,14 @@ void main() {
       });
       await abrirTela(tester, inicio);
       expect(find.text('Livre no mês'), findsOneWidget);
-      expect(find.textContaining('750'), findsWidgets);
+      expect(destaque('750'), findsOneWidget);
+      expect(luzDoMes.value, Luz.sobrando);
       expect(find.text('Hoje'), findsOneWidget);
 
       escolherMes(mesPassado);
       await esperar(tester);
       expect(find.text('Sobrou no mês'), findsOneWidget);
-      expect(find.textContaining('600'), findsWidgets);
+      expect(destaque('600'), findsOneWidget);
       expect(find.text('Hoje'), findsNothing);
 
       // Mês que ainda não acabou não "sobrou".
@@ -293,7 +315,7 @@ void main() {
       await abrirTela(tester, inicio);
       expect(find.text('Entrou menos saiu'), findsOneWidget);
       expect(find.text('Nenhuma transação neste mês'), findsOneWidget);
-      expect(find.text('Para validar'), findsNothing);
+      expect(luzDoMes.value, Luz.neutra);
       expect(tester.takeException(), isNull);
       await fechar(tester);
     });
@@ -333,10 +355,11 @@ void main() {
       final servico = PainelInicio.servicoDeTeste! as ServicoFalso;
       servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
       await abrirTela(tester, inicio);
-      expect(find.text('Para validar'), findsOneWidget);
+      expect(acao(1), findsOneWidget);
       servico.pendentes.value = const [];
       await esperar(tester);
-      expect(find.text('Para validar'), findsNothing);
+      expect(acao(1), findsNothing);
+      expect(acao(0), findsOneWidget);
       await fechar(tester);
     });
   });

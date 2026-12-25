@@ -146,7 +146,7 @@ extension EditarNoPainel on _AddTransactionPageState {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Numero(amount, tamanho: 56),
+                      NumeroRolante(amount),
                       if (otherCurrency)
                         Letra(
                           convertToMoney(

@@ -95,6 +95,7 @@ class MoreActionsPageState extends State<MoreActionsPage> {
     return OrientationBuilder(builder: (context, _) {
       if (enableDoubleColumn(context) == false)
         return PageFramework(
+          luz: true,
           key: pageState,
           title: "",
           enableHeader: false,

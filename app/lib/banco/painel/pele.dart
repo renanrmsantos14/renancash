@@ -36,28 +36,31 @@ class Tons {
 
   /// Marca de hoje e barra estourada.
   final Color marca;
+
+  /// Texto secundário em cima da luz do topo, onde o cinza some.
+  Color get sobreLuz => texto.withOpacity(0.74);
   static const alerta = Color(0xFFFFB35C);
   static const sobreAlerta = Color(0xFF1C1204);
 
   static const escuro = Tons(
-    fundo: Color(0xFF141414),
-    sup: Color(0xFF1F1F1F),
-    sup2: Color(0xFF2B2B2B),
-    trilho: Color(0xFF3A3A3A),
+    fundo: Color(0xFF0A0A0C),
+    sup: Color(0xFF1A1A1D),
+    sup2: Color(0xFF26262A),
+    trilho: Color(0x2EFFFFFF),
     fio: Color(0x1AFFFFFF),
     texto: Color(0xFFF4F4F4),
     fraco: Color(0xFFA3A3A3),
     acento: Color(0xFFF4F4F4),
-    sobreAcento: Color(0xFF141414),
+    sobreAcento: Color(0xFF0A0A0C),
     receita: Color(0xFF5FD39A),
-    vidro: Color(0xB3363636),
+    vidro: Color(0x8C2A2A30),
     marca: alerta,
   );
   static const claro = Tons(
     fundo: Color(0xFFF4F4F4),
     sup: Color(0xFFFFFFFF),
     sup2: Color(0xFFEAEAEA),
-    trilho: Color(0xFFDEDEDE),
+    trilho: Color(0x1F000000),
     fio: Color(0x1A000000),
     texto: Color(0xFF1A1A1A),
     fraco: Color(0xFF666666),

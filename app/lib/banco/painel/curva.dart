@@ -5,6 +5,7 @@ library;
 import 'dart:math';
 
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -68,6 +69,7 @@ class _CurvaMesState extends State<CurvaMes> {
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
+    final escuro = Theme.of(context).brightness == Brightness.dark;
     final dia = min(_tocado ?? _ultimo, widget.dias.length - 1);
     final legenda = _legenda(context, dia);
     final comparacao = _comparacao(context, dia);
@@ -85,31 +87,39 @@ class _CurvaMesState extends State<CurvaMes> {
             onHorizontalDragEnd: (_) => _soltar(),
             onHorizontalDragCancel: _soltar,
             child: RepaintBoundary(
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey(widget.mes),
-                tween: Tween(begin: 0, end: 1),
-                duration: tempo(context, 300),
-                curve: Curves.easeOutCubic,
-                builder: (context, v, _) => CustomPaint(
-                  size: Size(limites.maxWidth, 132),
-                  painter: _Curva(
-                    dias: widget.dias.sublist(0, _ultimo + 1),
-                    anterior: widget.anterior,
-                    total: widget.dias.length,
-                    marcado: dia,
-                    tocando: _tocado != null,
-                    visivel: v,
-                    linha: t.acento,
-                    fraca: t.trilho,
-                    fundo: t.fundo,
+              child: ValueListenableBuilder<Luz>(
+                valueListenable: luzDoMes,
+                builder: (context, luz, _) => TweenAnimationBuilder<double>(
+                  key: ValueKey(widget.mes),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: tempo(context, 300),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, v, _) => CustomPaint(
+                    size: Size(limites.maxWidth, 168),
+                    painter: _Curva(
+                      dias: widget.dias.sublist(0, _ultimo + 1),
+                      anterior: widget.anterior,
+                      total: widget.dias.length,
+                      marcado: dia,
+                      tocando: _tocado != null,
+                      visivel: v,
+                      linha: escuro
+                          ? Color.lerp(luz.noEscuro, Colors.white, 0.42)!
+                          : luz.noClaro,
+                      brilho: escuro,
+                      fraca: t.trilho,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Pontas(legenda, comparacao),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Pontas(legenda, comparacao),
+        ),
       ]),
     );
   }
@@ -124,21 +134,24 @@ class _Curva extends CustomPainter {
     required this.tocando,
     required this.visivel,
     required this.linha,
+    required this.brilho,
     required this.fraca,
-    required this.fundo,
   });
 
   final List<double> dias, anterior;
   final int total, marcado;
   final bool tocando;
+
+  /// Halo em volta da linha: só no escuro, onde ele aparece.
+  final bool brilho;
   final double visivel;
-  final Color linha, fraca, fundo;
+  final Color linha, fraca;
 
   @override
   void paint(Canvas canvas, Size size) {
     final maior = [1.0, ...dias, ...anterior].reduce(max);
     // Folga para o traço e a bolinha não cortarem na borda.
-    const folga = 7.0;
+    const folga = 12.0;
     Offset ponto(int dia, double valor) => Offset(
           folga + (size.width - 2 * folga) * dia / max(1, total - 1),
           size.height - folga - (size.height - 2 * folga) * valor / maior,
@@ -196,14 +209,23 @@ class _Curva extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [linha.withOpacity(0.18), linha.withOpacity(0)],
+          colors: [linha.withOpacity(0.3), linha.withOpacity(0)],
         ).createShader(Offset.zero & size),
     );
+    if (brilho) {
+      canvas.drawPath(
+          curva,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 7
+            ..color = linha.withOpacity(0.5)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
+    }
     canvas.drawPath(
         curva,
         traco
           ..color = linha
-          ..strokeWidth = 2.5);
+          ..strokeWidth = 3);
     canvas.restore();
 
     if (visivel < 1) return;
@@ -216,8 +238,8 @@ class _Curva extends CustomPainter {
             ..color = fraca
             ..strokeWidth = 1);
     }
-    canvas.drawCircle(aqui, 6.5, Paint()..color = fundo);
-    canvas.drawCircle(aqui, 4.5, Paint()..color = linha);
+    canvas.drawCircle(aqui, 11, Paint()..color = linha.withOpacity(0.28));
+    canvas.drawCircle(aqui, 6, Paint()..color = brilho ? Colors.white : linha);
   }
 
   @override
@@ -229,5 +251,5 @@ class _Curva extends CustomPainter {
       a.anterior != anterior ||
       a.linha != linha ||
       a.fraca != fraca ||
-      a.fundo != fundo;
+      a.brilho != brilho;
 }

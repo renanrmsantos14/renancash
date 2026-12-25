@@ -120,6 +120,7 @@ class TransactionsListPageState extends State<TransactionsListPage>
   @override
   Widget build(BuildContext context) {
     return PageFramework(
+      luz: true,
       title: "transactions".tr(),
       listID: pageId,
       scrollController: _scrollController,

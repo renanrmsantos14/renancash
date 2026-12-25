@@ -2,6 +2,7 @@
 library;
 
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
@@ -68,6 +69,7 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
     final total = diasEntre(periodo.start, periodo.end);
     final valor = mostrarGasto ? gasto : resta.abs();
     final de = dinheiro(context, limite);
+    final tamanho = categorias.isEmpty ? 48.0 : 32.0;
     final legenda = mostrarGasto
         ? (o.income ? 'recebidos de $de' : 'gastos de $de')
         : passou
@@ -104,10 +106,11 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
           else
             const SizedBox(height: 44),
         ]),
-        Numero(
-          lido == null ? ' ' : dinheiro(context, valor, simbolo: true),
-          tamanho: categorias.isEmpty ? 46 : 30,
-        ),
+        if (lido == null)
+          Numero(' ', tamanho: tamanho)
+        else
+          NumeroRolante(dinheiro(context, valor, simbolo: true),
+              tamanho: tamanho),
         Letra(legenda, fraca: true),
         const SizedBox(height: 10),
         Trilho(
@@ -142,23 +145,17 @@ class NovoOrcamento extends StatelessWidget {
   const NovoOrcamento({super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          border: Border.all(color: Tons.of(context).trilho),
-          borderRadius: BorderRadius.circular(raioBloco),
+  Widget build(BuildContext context) => Bloco(
+        cor: Colors.transparent,
+        aoTocar: () => pushRoute(
+          context,
+          AddBudgetPage(
+              routesToPopAfterDelete: RoutesToPopAfterDelete.PreventDelete),
         ),
-        child: Bloco(
-          cor: Colors.transparent,
-          aoTocar: () => pushRoute(
-            context,
-            AddBudgetPage(
-                routesToPopAfterDelete: RoutesToPopAfterDelete.PreventDelete),
-          ),
-          child: Row(children: [
-            Icon(icone(Icons.add_outlined, Icons.add_rounded)),
-            const SizedBox(width: 10),
-            const Expanded(child: Letra('Novo orçamento')),
-          ]),
-        ),
+        child: Row(children: [
+          Icon(icone(Icons.add_outlined, Icons.add_rounded)),
+          const SizedBox(width: 10),
+          const Expanded(child: Letra('Novo orçamento')),
+        ]),
       );
 }

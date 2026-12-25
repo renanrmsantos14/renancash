@@ -2,6 +2,7 @@
 library;
 
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
@@ -36,7 +37,7 @@ class PaginaDias extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([mesDoPainel, diaDoPainel]),
+        listenable: Listenable.merge([mesDoPainel, diaDoPainel, luzDoMes]),
         builder: (context, _) {
           final mes = mesDoPainel.value;
           final dia = diaDoPainel.value;
@@ -229,13 +230,13 @@ class _CalendarioState extends State<Calendario> {
     final hoje = dia == DateTime.now().justDay();
     final temAlgo = gasto > 0 || entrada > 0;
     // Quanto mais saiu no dia, mais forte o fundo.
-    final forca = gasto > 0 ? 0.07 + gasto / maior * 0.24 : 0.0;
+    final forca = gasto > 0 ? 0.1 + gasto / maior * 0.5 : 0.0;
     final cor = escolhido
         ? t.acento
         : gasto > 0
-            ? Color.alphaBlend(t.texto.withOpacity(forca), t.fundo)
+            ? luzDoMes.value.cor(context).withOpacity(forca)
             : entrada > 0
-                ? t.sup
+                ? Vidro.veu(context)
                 : Colors.transparent;
     final corTexto = escolhido
         ? t.sobreAcento
@@ -259,13 +260,13 @@ class _CalendarioState extends State<Calendario> {
       ].join(', '),
       excludeSemantics: true,
       child: Tappable(
-        borderRadius: 12,
+        borderRadius: 16,
         color: cor,
         onTap: tocar,
         child: Container(
           height: 50,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
                 width: 1.5,
                 color: hoje && !escolhido ? t.texto : Colors.transparent),

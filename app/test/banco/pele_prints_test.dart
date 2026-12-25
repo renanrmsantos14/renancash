@@ -9,6 +9,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:budget/banco/painel/inicio.dart';
+import 'package:budget/banco/painel/luz.dart';
+import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela.dart';
 import 'package:budget/banco/tela_validar.dart';
@@ -133,7 +135,8 @@ Future<void> _dados() async {
     await database.createOrUpdateTransaction(t, updateSharedEntry: false);
   }
   await database.createOrUpdateBudget(
-      _orcamento('1', 'Mês', 2500, '0xff42a5f5'),
+      _orcamento('1', 'Mês',
+          double.parse(Platform.environment['LIMITE'] ?? '2500'), '0xff42a5f5'),
       updateSharedEntry: false);
   await database.createOrUpdateBudget(
       _orcamento('2', 'Mercado', 800, '0xff66bb6a',
@@ -202,6 +205,8 @@ void main() {
   ];
 
   if (pasta != null) {
+    // Fora do Início ninguém calcula a luz: vale a do mês de exemplo.
+    luzDoMes.value = Luz.sobrando;
     PainelInicio.servicoDeTeste = ServicoFalso(estado())
       ..pendentes.value = fila;
   }
@@ -343,7 +348,19 @@ void main() {
                 .writeAsBytes(png!.buffer.asUint8List());
           }
 
-          if (quadros) {
+          if (quadros && nome == '1-inicial') {
+            // Trocar de mês e voltar: número rolando, curva e luz.
+            final mes = mesDoPainel.value;
+            var q = 0;
+            for (final outro in [DateTime(mes.year, mes.month - 1), mes]) {
+              mesDoPainel.value = outro;
+              for (var i = 0; i < 22; i++) {
+                await Future<void>.delayed(const Duration(milliseconds: 15));
+                await tester.pump(const Duration(milliseconds: 25));
+                await foto('$nome-$tema-q${'${q++}'.padLeft(2, '0')}');
+              }
+            }
+          } else if (quadros) {
             await tester.tap(nome == '3-validar'
                 ? find.text('Confirmar')
                 : find.byIcon(Icons.more_horiz_rounded));

@@ -1,4 +1,6 @@
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/luz.dart';
+import 'package:budget/banco/painel/pele.dart' show corDaCategoria;
 import 'package:budget/banco/painel/editar.dart';
 import 'package:budget/database/generatePreviewData.dart';
 import 'package:budget/database/tables.dart';
@@ -2020,6 +2022,10 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         return false;
       },
       child: PageFramework(
+        luz: true,
+        corDaLuz: selectedCategory == null
+            ? null
+            : corDaCategoria(context, selectedCategory!.colour),
         enableHeader: enableDoubleColumn(context),
         belowAppBarPaddingWhenCenteredTitleSmall: 0,
         resizeToAvoidBottomInset: true,

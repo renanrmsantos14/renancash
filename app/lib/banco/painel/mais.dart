@@ -2,6 +2,7 @@
 library;
 
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela.dart';
 import 'package:budget/functions.dart';
@@ -45,31 +46,25 @@ class PainelMais extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(children: [
-        LinhaBlocos([
-          _atalho(
-              context,
+        const SizedBox(height: 10),
+        LinhaDeAcoes([
+          AcaoRedonda(
               nome('accountDetails'),
               icone(Icons.account_balance_wallet_outlined,
                   Icons.account_balance_wallet_rounded),
-              EditWalletsPage()),
-          _atalho(
-              context,
-              nome('goals'),
+              aoTocar: () => abrir(EditWalletsPage())),
+          AcaoRedonda(nome('goals'),
               icone(Icons.savings_outlined, Icons.savings_rounded),
-              const ObjectivesListPage(backButton: true)),
-        ]),
-        LinhaBlocos([
-          _atalho(
-              context,
-              nome('subscriptions'),
+              aoTocar: () => abrir(const ObjectivesListPage(backButton: true))),
+          AcaoRedonda(nome('subscriptions'),
               icone(Icons.autorenew_outlined, Icons.autorenew_rounded),
-              const SubscriptionsPage()),
-          _atalho(
-              context,
-              nome('loans'),
+              aoTocar: () => abrir(const SubscriptionsPage())),
+          AcaoRedonda(nome('loans'),
               icone(Icons.handshake_outlined, Icons.handshake_rounded),
-              const CreditDebtTransactions(isCredit: null)),
+              aoTocar: () =>
+                  abrir(const CreditDebtTransactions(isCredit: null))),
         ]),
+        const SizedBox(height: 24),
         _lista(context, [
           (
             'Banco',
@@ -155,24 +150,6 @@ class PainelMais extends StatelessWidget {
     );
   }
 
-  Widget _atalho(
-          BuildContext context, String nome, IconData desenho, Widget tela) =>
-      Semantics(
-        button: true,
-        child: Bloco(
-          aoTocar: () => pushRoute(context, tela),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Icon(desenho, size: 26, color: Tons.of(context).texto),
-              const SizedBox(height: 22),
-              Rotulo(nome, tamanho: 16, forte: true),
-            ],
-          ),
-        ),
-      );
-
   Widget _lista(
       BuildContext context, List<(String, IconData, VoidCallback)> itens) {
     final t = Tons.of(context);
@@ -181,7 +158,7 @@ class PainelMais extends StatelessWidget {
         Semantics(
           button: true,
           child: Tappable(
-            color: t.sup,
+            color: Colors.transparent,
             onTap: acao,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 54),

@@ -1,6 +1,7 @@
 /// Peças que se repetem nas telas do Painel.
 library;
 
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -167,14 +168,20 @@ class Bloco extends StatelessWidget {
   final EdgeInsetsDirectional dentro;
 
   @override
-  Widget build(BuildContext context) => Tappable(
-        color: cor ?? Tons.of(context).sup,
-        borderRadius: raioBloco,
-        onTap: aoTocar,
-        onLongPress: aoSegurar,
-        child: Padding(
-            padding: dentro,
-            child: SizedBox(width: double.infinity, child: child)),
+  Widget build(BuildContext context) => Toque(
+        ativo: aoTocar != null,
+        child: Vidro(
+          cor: cor,
+          child: Tappable(
+            color: Colors.transparent,
+            borderRadius: raioBloco,
+            onTap: aoTocar,
+            onLongPress: aoSegurar,
+            child: Padding(
+                padding: dentro,
+                child: SizedBox(width: double.infinity, child: child)),
+          ),
+        ),
       );
 }
 
@@ -212,23 +219,19 @@ class BlocoLista extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(raioBloco),
-      child: ColoredBox(
-        color: t.sup,
-        child: Column(children: [
-          for (final (i, linha) in linhas.indexed) ...[
-            if (i > 0)
-              Divider(
-                  height: 1,
-                  thickness: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: t.fio),
-            linha,
-          ],
-        ]),
-      ),
+    return Vidro(
+      child: Column(children: [
+        for (final (i, linha) in linhas.indexed) ...[
+          if (i > 0)
+            Divider(
+                height: 1,
+                thickness: 1,
+                indent: 16,
+                endIndent: 16,
+                color: t.fio),
+          linha,
+        ],
+      ]),
     );
   }
 }
@@ -255,20 +258,20 @@ class Trilho extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           children: [
             Container(
-              height: 6,
+              height: 10,
               decoration: BoxDecoration(
-                  color: t.trilho, borderRadius: BorderRadius.circular(4)),
+                  color: t.trilho, borderRadius: BorderRadius.circular(5)),
             ),
             TweenAnimationBuilder<double>(
-              tween: Tween(end: ate1(parte)),
+              tween: Tween(begin: 0, end: ate1(parte)),
               duration: tempo(context, 280),
               curve: Curves.easeOutCubic,
               builder: (context, v, _) => Container(
-                height: 6,
+                height: 10,
                 width: limites.maxWidth * v,
                 decoration: BoxDecoration(
                   color: passou ? t.marca : cor ?? t.acento,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(5),
                 ),
               ),
             ),
@@ -279,7 +282,7 @@ class Trilho extends StatelessWidget {
                     .toDouble(),
                 child: Container(
                   width: 2,
-                  height: 14,
+                  height: 16,
                   color: passou ? t.texto : t.marca,
                 ),
               ),
@@ -560,18 +563,27 @@ class Botao extends StatelessWidget {
       enabled: aoTocar != null,
       child: Opacity(
         opacity: aoTocar == null ? 0.45 : 1,
-        child: Tappable(
-          borderRadius: raioBotao,
-          color: principal ? t.acento : t.sup2,
-          onTap: aoTocar,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 54),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Letra(texto, forte: principal, cor: cor),
+        child: Toque(
+          ativo: aoTocar != null,
+          child: Vidro(
+            raio: 28,
+            forte: true,
+            cor: principal ? t.acento : null,
+            child: Tappable(
+              borderRadius: 28,
+              color: Colors.transparent,
+              onTap: aoTocar,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding:
+                      const EdgeInsetsDirectional.symmetric(horizontal: 12),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Letra(texto, tamanho: 16, forte: true, cor: cor),
+                    ),
+                  ),
                 ),
               ),
             ),

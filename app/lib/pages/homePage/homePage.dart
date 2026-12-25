@@ -1,4 +1,5 @@
 import 'package:budget/banco/painel/inicio.dart';
+import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/generatePreviewData.dart';
@@ -234,7 +235,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
           children: [
             AndroidOnly(child: CheckWidgetLaunch()),
             AndroidOnly(child: RenderHomePageWidgets()),
-            Scaffold(
+            ComLuz(child: Scaffold(
+              backgroundColor: enableDoubleColumn(context) ? null : Colors.transparent,
               resizeToAvoidBottomInset: false,
               body: ScrollbarWrap(
                 scrollController: _scrollController,
@@ -401,7 +403,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   ],
                 ),
               ),
-            ),
+            )),
             SelectedTransactionsAppBar(
               pageID: "0",
             ),
