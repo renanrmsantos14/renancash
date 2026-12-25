@@ -46,7 +46,10 @@ void main() {
     expect(find.text('Mercado Exemplo'), findsOneWidget);
     expect(find.text('20/12 · Inter'), findsOneWidget);
     expect(find.text('faltam 3'), findsOneWidget);
-    expect(find.text('LOJA DESCONHECIDA'), findsNothing);
+    // As outras esperam em "A seguir", sem os botões.
+    expect(find.text('A seguir'), findsOneWidget);
+    expect(find.byKey(const ValueKey('seguir-mb:b')), findsOneWidget);
+    expect(find.byKey(const ValueKey('validar-mb:a')), findsOneWidget);
     expect(find.text('Confirmar · Mercado'), findsOneWidget);
     expect(find.text('Tudo validado'), findsNothing);
   });
@@ -58,7 +61,7 @@ void main() {
     await tocar(tester, 'Confirmar · Mercado');
 
     expect(servico.chamadas.skip(1), ['validar mb:a sem dívida']);
-    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+    expect(find.byKey(const ValueKey('validar-mb:b')), findsOneWidget);
     expect(find.text('faltam 2'), findsOneWidget);
   });
 
@@ -68,7 +71,7 @@ void main() {
     await abrirValidar(tester, servico);
     await tocar(tester, 'Pular');
 
-    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+    expect(find.byKey(const ValueKey('validar-mb:b')), findsOneWidget);
     expect(podeConfirmar(tester), isFalse);
     await tocar(tester, 'Escolha a categoria');
     await tocar(tester, 'Almoço');
@@ -83,7 +86,7 @@ void main() {
     await tocar(tester, 'Não sei');
 
     expect(servico.chamadas.skip(1), ['naoSei mb:a']);
-    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+    expect(find.byKey(const ValueKey('validar-mb:b')), findsOneWidget);
   });
 
   testWidgets('pular dá a volta e não grava nada', (tester) async {
@@ -92,11 +95,25 @@ void main() {
 
     await tocar(tester, 'Pular');
     await tocar(tester, 'Pular');
-    expect(find.text('PIX RECEBIDO'), findsOneWidget);
+    expect(find.byKey(const ValueKey('validar-mb:c')), findsOneWidget);
     await tocar(tester, 'Pular');
 
-    expect(find.text('Mercado Exemplo'), findsOneWidget);
+    expect(find.byKey(const ValueKey('validar-mb:a')), findsOneWidget);
     expect(servico.chamadas, ['atualizarPendentes']);
+  });
+
+  testWidgets('tocar numa de "A seguir" traz ela para a vez', (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+
+    await tester.tap(find.byKey(const ValueKey('seguir-mb:c')));
+    await assentar(tester);
+
+    expect(find.byKey(const ValueKey('validar-mb:c')), findsOneWidget);
+    expect(find.byKey(const ValueKey('seguir-mb:a')), findsOneWidget);
+    await tocar(tester, 'Confirmar · Recebi dívida');
+    expect(servico.chamadas.skip(1), ['validar mb:c com dívida']);
+    expect(find.byKey(const ValueKey('validar-mb:a')), findsOneWidget);
   });
 
   testWidgets('dívida sugerida: confirma ligada; desmarcada, pede categoria',

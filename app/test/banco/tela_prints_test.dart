@@ -174,16 +174,26 @@ void main() {
     categoria('uber', 'Uber'),
     categoria('casa', 'Casa'),
     categoria('presentes', 'Presentes'),
+    categoria('farmacia', 'Farmácia'),
+    categoria('lazer', 'Lazer'),
+    categoria('assinaturas', 'Assinaturas'),
+  ];
+  final resto = [
+    pendente('x', 'Posto Exemplo', -150, dia: 17, atalhos: atalhos),
+    pendente('y', 'Farmácia Exemplo', -42.3, dia: 17, atalhos: atalhos),
+    pendente('z', 'PIX RECEBIDO', 20, dia: 16, atalhos: atalhos),
   ];
   final filas = {
     'validar-com-categoria': [
       pendente('a', 'Mercado Exemplo', -84.9, em: mercado, atalhos: atalhos),
       pendente('b', 'LOJA DESCONHECIDA 123', -35, dia: 19, atalhos: atalhos),
+      ...resto,
     ],
     'validar-sem-categoria': [
       pendente('b', 'LOJA DESCONHECIDA 123', -35,
           dia: 19, carteira: 'Cartão', atalhos: atalhos),
       pendente('a', 'Mercado Exemplo', -84.9, em: mercado, atalhos: atalhos),
+      ...resto,
     ],
     'validar-divida': [
       pendente('c', 'PIX RECEBIDO', 50,
@@ -193,6 +203,7 @@ void main() {
           pessoa: 'João Exemplo',
           atalhos: atalhos),
       pendente('a', 'Mercado Exemplo', -84.9, em: mercado, atalhos: atalhos),
+      ...resto,
     ],
     'validar-vazia': <Pendente>[],
   };

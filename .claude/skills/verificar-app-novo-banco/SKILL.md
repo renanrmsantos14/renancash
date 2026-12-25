@@ -50,7 +50,7 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Fila = chaves em `aValidar` no `banco.json`. Entra o que o plano insere, menos `categoriaAjuste`; sai com `validar` ou `naoSei`; `categorizar` não tira. `aValidar` nulo (app atualizado) monta a fila só com "A classificar".
 - Arquivo sem `contrapartes` zera o cursor: a leitura completa traz os nomes sem duplicar nada.
 - Sugestão de dívida (`sugerirDividas`, pura): só de quem o usuário já ligou a um empréstimo aberto; a ligação mais recente vale; categoria só do exemplo no mesmo sentido e no mesmo empréstimo, nunca "A classificar" nem "Não sei".
-- Tela: uma pendente por vez; "Pular" não grava e dá a volta; atalhos = as 5 categorias mais usadas (`Pendente.atalhos`).
+- Tela: uma pendente por vez; "Pular" não grava e dá a volta; atalhos = as 8 categorias mais usadas (`Pendente.atalhos`), em grade de 3 com ícone, mais "Outra"; "A seguir" lista as 3 próximas e tocar numa traz para a vez.
 - "Não sei" não ensina título (`normalizarTitulos` no núcleo ignora a categoria).
 - O que o usuário validou não pode ser mexido pela leitura seguinte: os testes comparam a transação inteira antes e depois.
 - Testes: `banco_test.dart` (grupo "fila de validação"), `sugestao_divida_test.dart`, `tela_validar_test.dart`; prints `validar-*` no `tela_prints_test.dart`.

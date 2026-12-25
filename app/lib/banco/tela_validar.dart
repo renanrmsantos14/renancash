@@ -56,6 +56,9 @@ class EntradaValidar extends StatelessWidget {
   }
 }
 
+/// Quantas da fila aparecem em "A seguir".
+const quantasASeguir = 3;
+
 class TelaValidar extends StatefulWidget {
   const TelaValidar({super.key, this.servico});
 
@@ -73,6 +76,9 @@ class _TelaValidarState extends State<TelaValidar> {
   final _semDivida = <String>{};
   final _puladas = <String>{};
 
+  /// A que ele tocou em "A seguir": passa na frente das outras.
+  String? _daVez;
+
   /// Quantas saíram da fila nesta visita, para a barra de progresso.
   int _feitas = 0;
 
@@ -87,7 +93,10 @@ class _TelaValidarState extends State<TelaValidar> {
     if (erro != null) {
       openSnackbar(SnackbarMessage(title: 'Não deu certo', description: erro));
     } else if (conta && mounted) {
-      setState(() => _feitas++);
+      setState(() {
+        _feitas++;
+        _daVez = null;
+      });
     }
   }
 
@@ -127,8 +136,14 @@ class _TelaValidarState extends State<TelaValidar> {
         if (pendentes.every((p) => _puladas.contains(p.chave))) {
           _puladas.clear();
         }
-        final atual =
-            pendentes.where((p) => !_puladas.contains(p.chave)).firstOrNull;
+        final naFila =
+            pendentes.where((p) => !_puladas.contains(p.chave)).toList();
+        final atual = naFila.where((p) => p.chave == _daVez).firstOrNull ??
+            naFila.firstOrNull;
+        final aSeguir = [
+          ...naFila.where((p) => p != atual),
+          ...pendentes.where((p) => _puladas.contains(p.chave)),
+        ];
         return Material(
           color: Theme.of(context).colorScheme.background,
           child: Column(
@@ -159,6 +174,8 @@ class _TelaValidarState extends State<TelaValidar> {
                       _progresso(pendentes.length),
                       _cartao(atual),
                       _categorias(atual),
+                      if (aSeguir.isNotEmpty) _aSeguir(aSeguir),
+                      const SizedBox(height: 12),
                     ],
                   ],
                 ),
@@ -217,7 +234,7 @@ class _TelaValidarState extends State<TelaValidar> {
         color: getColor(context, 'lightDarkAccentHeavyLight'),
         onTap: () => _editar(p),
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(20, 26, 20, 24),
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 20),
           child: SizedBox(
             width: double.infinity,
             child: Column(
@@ -289,57 +306,190 @@ class _TelaValidarState extends State<TelaValidar> {
   Widget _categorias(Pendente p) {
     final escolhida = p.subcategoria ?? _categoriaDe(p);
     final comDivida = _comDivida(p);
+    final cores = Theme.of(context).colorScheme;
+    // A escolhida vem primeiro; o resto são as que ele mais usa.
+    final opcoes = [
+      if (escolhida != null) escolhida,
+      for (final c in p.atalhos)
+        if (c.categoryPk != escolhida?.categoryPk &&
+            c.categoryPk != p.categoria?.categoryPk)
+          c,
+    ].take(quantosAtalhos);
+    final ladrilhos = [
+      for (final c in opcoes)
+        _ladrilho(
+          c.name,
+          marcado: c == escolhida,
+          icone: CategoryIcon(
+            categoryPk: c.categoryPk,
+            category: c,
+            size: 26,
+            sizePadding: 0,
+            noBackground: true,
+            margin: EdgeInsetsDirectional.zero,
+            canEditByLongPress: false,
+          ),
+          onTap:
+              c == escolhida ? null : () => _fazer(_servico.categorizar(p, c)),
+        ),
+      _ladrilho(
+        'Outra',
+        icone: Icon(Icons.add_rounded, size: 26, color: cores.onSurfaceVariant),
+        onTap: () => _outraCategoria(p),
+      ),
+    ];
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 18, 20, 20),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 0),
+      child: Column(
         children: [
           if (p.divida case final divida?)
-            _chip(
-              'Dívida: ${divida.name}',
-              marcado: comDivida,
-              icone: comDivida
-                  ? _icone(Icons.check_box_outlined, Icons.check_box_rounded)
-                  : Icons.check_box_outline_blank_rounded,
-              onTap: () => setState(() => comDivida
-                  ? _semDivida.add(p.chave)
-                  : _semDivida.remove(p.chave)),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: 8),
+              child: Tappable(
+                borderRadius: 18,
+                color: comDivida
+                    ? cores.primary
+                    : cores.onSurface.withOpacity(0.08),
+                onTap: () => setState(() => comDivida
+                    ? _semDivida.add(p.chave)
+                    : _semDivida.remove(p.chave)),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        comDivida
+                            ? _icone(Icons.check_box_outlined,
+                                Icons.check_box_rounded)
+                            : Icons.check_box_outline_blank_rounded,
+                        size: 20,
+                        color: comDivida
+                            ? cores.onPrimary
+                            : getColor(context, 'black'),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFont(
+                          text: 'Dívida: ${divida.name}',
+                          fontSize: 16,
+                          textColor: comDivida
+                              ? cores.onPrimary
+                              : getColor(context, 'black'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          if (escolhida != null) _chip(escolhida.name, marcado: true),
-          for (final c in p.atalhos)
-            if (c.categoryPk != escolhida?.categoryPk &&
-                c.categoryPk != p.categoria?.categoryPk)
-              _chip(c.name, onTap: () => _fazer(_servico.categorizar(p, c))),
-          _chip('Outra',
-              icone: Icons.add_rounded, onTap: () => _outraCategoria(p)),
+          for (var i = 0; i < ladrilhos.length; i += 3)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: 8),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = i; j < i + 3; j++) ...[
+                      if (j > i) const SizedBox(width: 8),
+                      Expanded(
+                        child: j < ladrilhos.length
+                            ? ladrilhos[j]
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _chip(String texto,
-      {bool marcado = false, IconData? icone, VoidCallback? onTap}) {
+  Widget _ladrilho(String texto,
+      {required Widget icone, bool marcado = false, VoidCallback? onTap}) {
     final cores = Theme.of(context).colorScheme;
-    final cor = marcado ? cores.onPrimary : getColor(context, 'black');
     return Tappable(
-      borderRadius: 999,
+      borderRadius: 18,
       color: marcado ? cores.primary : cores.onSurface.withOpacity(0.08),
       onTap: onTap,
       child: Padding(
         padding:
-            const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+            const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (icone != null) ...[
-              Icon(icone, size: 18, color: cor),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-                child: TextFont(text: texto, fontSize: 15, textColor: cor)),
+            SizedBox(height: 28, child: Center(child: icone)),
+            const SizedBox(height: 6),
+            TextFont(
+              text: texto,
+              fontSize: 14,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              textColor: marcado ? cores.onPrimary : getColor(context, 'black'),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// As próximas da fila; tocar numa traz para a vez.
+  Widget _aSeguir(List<Pendente> proximas) {
+    final carteiras = Provider.of<AllWallets>(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 10, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
+            child: TextFont(
+              text: 'A seguir',
+              fontSize: 14,
+              textColor: getColor(context, 'textLight'),
+            ),
+          ),
+          for (final p in proximas.take(quantasASeguir))
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: 6),
+              child: Tappable(
+                key: ValueKey('seguir-${p.chave}'),
+                borderRadius: 16,
+                color: getColor(context, 'lightDarkAccentHeavyLight'),
+                onTap: () => setState(() {
+                  _puladas.remove(p.chave);
+                  _daVez = p.chave;
+                }),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextFont(
+                          text: p.transacao.name,
+                          fontSize: 15,
+                          maxLines: 1,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      TextFont(
+                        text: (p.transacao.amount > 0 ? '+' : '') +
+                            convertToMoney(carteiras, p.transacao.amount.abs()),
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        textColor: p.transacao.amount > 0
+                            ? getColor(context, 'incomeAmount')
+                            : getColor(context, 'black'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -374,7 +524,11 @@ class _TelaValidarState extends State<TelaValidar> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _secundario(
-                        'Pular', () => setState(() => _puladas.add(p.chave))),
+                        'Pular',
+                        () => setState(() {
+                              _puladas.add(p.chave);
+                              _daVez = null;
+                            })),
                   ),
                 ],
               ],
