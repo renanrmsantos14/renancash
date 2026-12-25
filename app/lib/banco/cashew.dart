@@ -15,6 +15,9 @@ Future<Set<String>> chavesDasCarteiras() async => {
       for (final w in await database.getAllWallets()) w.walletPk,
     };
 
+Future<bool> carteiraEmReal(String chave) async =>
+    (await database.getWalletInstanceOrNull(chave))?.currency == 'brl';
+
 /// O banco manda valores em real: noutra moeda o app os converteria errado.
 Future<void> conferirCarteira(String chave) async {
   final carteira = await database.getWalletInstanceOrNull(chave);
@@ -102,7 +105,7 @@ Future<void> aplicarPlano(PlanoImportacao plano) async {
 
 Transaction _transacao(Lancamento l) {
   final dia = DateTime.parse(l.data);
-  // Meio-dia: numa viagem para outro fuso a transação continua no mesmo dia.
+  // Meio-dia: numa viagem para um fuso até doze horas distante a transação continua no mesmo dia.
   final data = DateTime(dia.year, dia.month, dia.day, 12);
   return Transaction(
     transactionPk: l.chave,

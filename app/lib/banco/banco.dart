@@ -140,12 +140,15 @@ class ServicoBanco {
   }) =>
       _emFila(() async {
         final dados = await _carregar();
-        final novos = await database
-            .transaction(() => _comContasEscolhidas(dados, contas));
-        await _guardar(novos.copyWith(
-          dataInicio: diaDe(dataInicio),
-          cursor: () => null,
-        ));
+        // O arquivo é gravado antes de a transação fechar: se a gravação falhar, a carteira criada é desfeita. Com a
+        // carteira refeita e o registro antigo, as transações dela não voltariam.
+        await database.transaction(() async {
+          final novos = await _comContasEscolhidas(dados, contas);
+          await _guardar(novos.copyWith(
+            dataInicio: diaDe(dataInicio),
+            cursor: () => null,
+          ));
+        });
         _publicar();
       });
 
@@ -207,6 +210,7 @@ class ServicoBanco {
       if (token == null) return _publicar();
       _publicar(erro: _estado.value.ultimoErro, sincronizando: true);
       final carteiras = await chavesDasCarteiras();
+      dados = await _seguindoAsTransacoes(dados, carteiras);
       final importa =
           dados.escolhidas.any((e) => carteiras.contains(e.carteira));
       // A carteira voltou sem passar pela tela (backup restaurado). Enquanto a conta ficou sem ela, as transações
@@ -297,6 +301,7 @@ Future<DadosBanco> _comContasEscolhidas(
   List<EscolhaDeConta> escolhas,
 ) async {
   final carteiras = await chavesDasCarteiras();
+  dados = await _seguindoAsTransacoes(dados, carteiras);
   final doBanco = {
     for (final c in dados.contas) c['id'] as String: ContaBanco.fromJson(c),
   };
@@ -319,13 +324,8 @@ Future<DadosBanco> _comContasEscolhidas(
     if (criada) await criarCarteira(destino, base.name);
     importadas = _noDestino(importadas, antes, destino, criada: criada);
 
-    escolhidas.add(ContaEscolhida(
-      id: base.id,
+    escolhidas.add(base.com(
       carteira: destino,
-      type: base.type,
-      subtype: base.subtype,
-      name: base.name,
-      bank: base.bank,
       idsAnteriores: [
         ...base.idsAnteriores,
         // A conta que esta continua: desconectada, fora da lista e com a mesma carteira.
@@ -340,6 +340,47 @@ Future<DadosBanco> _comContasEscolhidas(
   return dados.copyWith(
     escolhidas: escolhidas,
     semCarteira: {},
+    registro: Registro(importadas),
+  );
+}
+
+/// A carteira de uma conta some sem as transações saírem do app quando o Cashew lhe troca a chave (ao apagar a carteira
+/// principal, outra assume a chave "0") ou quando o usuário junta duas carteiras. A conta passa a lançar onde as
+/// transações dela estão. Sem transação no app, ou com elas espalhadas, a conta fica sem carteira.
+Future<DadosBanco> _seguindoAsTransacoes(
+  DadosBanco dados,
+  Set<String> carteiras,
+) async {
+  final sumidas = {
+    for (final e in dados.escolhidas)
+      if (!carteiras.contains(e.carteira)) e.carteira,
+  };
+  if (sumidas.isEmpty) return dados;
+  final ondeEsta = {
+    for (final l in await transacoesDoBanco()) l.chave: l.carteira,
+  };
+  var escolhidas = dados.escolhidas;
+  var importadas = dados.registro.importadas;
+  for (final sumida in sumidas) {
+    final destinos = {
+      for (final i in importadas)
+        if (i.carteira == sumida && ondeEsta.containsKey(i.chave))
+          ondeEsta[i.chave]!,
+    };
+    if (destinos.length != 1 || !await carteiraEmReal(destinos.single)) {
+      continue;
+    }
+    escolhidas = [
+      for (final e in escolhidas)
+        e.carteira == sumida ? e.com(carteira: destinos.single) : e,
+    ];
+    importadas = [
+      for (final i in importadas)
+        i.carteira == sumida ? i.naCarteira(destinos.single) : i,
+    ];
+  }
+  return dados.copyWith(
+    escolhidas: escolhidas,
     registro: Registro(importadas),
   );
 }

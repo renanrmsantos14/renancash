@@ -55,6 +55,17 @@ class ContaEscolhida {
   /// O id atual e os que a conta já teve.
   List<String> get ids => [id, ...idsAnteriores];
 
+  ContaEscolhida com({String? carteira, List<String>? idsAnteriores}) =>
+      ContaEscolhida(
+        id: id,
+        carteira: carteira ?? this.carteira,
+        type: type,
+        subtype: subtype,
+        name: name,
+        bank: bank,
+        idsAnteriores: idsAnteriores ?? this.idsAnteriores,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'carteira': carteira,

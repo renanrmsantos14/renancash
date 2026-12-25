@@ -18,7 +18,10 @@
 - Compra pendente só aparece quando o banco efetiva; no cartão isso pode levar dias (inferência; medir no QA).
 - Apagada pelo Renan pode voltar uma vez se o banco trocar o id e o aviso de remoção só chegar depois: até o aviso, para o importador são duas compras iguais, e essa precisa entrar (teste "limite conhecido").
 - Banco apaga uma transação e é reconectado antes de o app sincronizar: ela fica no app (sobra visível, nada some).
+- Carteira de uma conta que troca de chave sem as transações saírem do app (o Cashew faz isso ao apagar a carteira principal; também ao juntar duas carteiras): a conta passa a lançar onde as transações dela estão. Carteira apagada junto com as transações: a conta para, até ser marcada de novo na tela.
 - Backup restaurado ou app zerado: o que falta no app sem exclusão registrada pelo Cashew volta a entrar; o que o Renan apagou continua apagado.
+- A sincronização entre aparelhos do próprio Cashew (login Google) não é suportada junto com o banco: uma exclusão vinda de outro aparelho não fica registrada e a transação voltaria. O modo demonstração do Cashew apaga o registro de exclusões ao sair.
+- A transação entra ao meio-dia do dia que o banco informa. Com o aparelho num fuso a doze horas ou mais de distância, ela aparece no dia vizinho e passa a contar como editada (não some, pode sobrar).
 - Memória do importador perdida (aparelho novo, app reinstalado): ele reconstrói pelo que está no app. Nessas transações a remoção pelo banco deixa de valer, e o que foi apagado antes pode voltar uma vez.
 - O token do servidor não vai para o backup automático do Android: num aparelho novo é preciso conectar de novo (inferência pela documentação do Android; não provado em aparelho).
 - Ao abrir e ao voltar para o app, a leitura automática acontece no máximo uma vez a cada cinco minutos; "Sincronizar agora" lê sempre.
@@ -56,7 +59,7 @@ Estados: `pendente` · `em andamento` · `passou` · `passou (local)` · `falhou
 - Base: cópia fiel de `jameskokoska/Cashew` no commit `9cfbe50` (v5.4.3+416), em `app/`.
 
 ## Quem depende do que muda
-- App atual (`budget/`, `br.renan.meucashew`): não muda. O atualizador dele lê `releases/latest` e pega o primeiro `.apk`; por isso o app novo sai como pré-release com tag `app-v*` (C14).
+- App atual (`budget/`, `br.renan.meucashew`): não muda. O atualizador dele lê `releases/latest` e pega o primeiro `.apk`; por isso o app novo sai sempre como pré-release, que nunca é a `latest` (C14): `app-teste` para o APK de teste de um PR (cada push troca o APK) e `app-v<versão>` a cada mudança na `main`. O número de build cresce a cada execução do CI, então um APK novo instala por cima do anterior.
 - `release-android.yml` e `deploy.yml`: não disparam com `app/`. O app novo tem workflows próprios.
 - D1: o pareamento grava um token novo em `app_tokens` (uso normal; revogável no painel).
 - Links `cashewapp.web.app`: os dois apps respondem a eles; o Android pergunta qual abrir. Fora do escopo.
