@@ -1,3 +1,4 @@
+import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -70,6 +71,7 @@ class TransactionCategoryNameLabel extends StatelessWidget {
                 return TextFont(
                   text: snapshot.data!.name,
                   fontSize: fontSize,
+                  textColor: getColor(context, "textLight"),
                   maxLines:
                       appStateSettings["fadeTransactionNameOverflows"] == false
                           ? null
@@ -90,6 +92,7 @@ class TransactionCategoryNameLabel extends StatelessWidget {
         : TextFont(
             text: category!.name,
             fontSize: fontSize,
+                  textColor: getColor(context, "textLight"),
             maxLines: appStateSettings["fadeTransactionNameOverflows"] == false
                 ? null
                 : 1,

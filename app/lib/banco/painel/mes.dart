@@ -41,6 +41,15 @@ class ResumoMes {
   final saiuNoDia = <DateTime, double>{};
   final _porCategoria = <String, (TransactionCategory, double)>{};
 
+  /// Quanto já tinha saído ao fim de cada dia, do 1 ao último de [mes].
+  List<double> acumulado(DateTime mes) {
+    var soma = 0.0;
+    return [
+      for (var d = 1; d <= periodoDoMes(mes).end.day; d++)
+        soma += saiuNoDia[DateTime(mes.year, mes.month, d)] ?? 0,
+    ];
+  }
+
   /// Do maior gasto para o menor.
   late final List<(TransactionCategory, double)> ondeFoi = [
     for (final c in _porCategoria.values)

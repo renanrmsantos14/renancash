@@ -122,6 +122,12 @@ Future<void> _dados() async {
     _t('t10', 'Internet', -99.90, '6', 12),
     _t('t11', 'Loja de roupas', -239.90, '3', 14, carteira: '10'),
     _t('t12', 'Mercado Exemplo', -312.45, '2', 17),
+    _t('a1', 'Mercado Exemplo', -420.30, '2', 28),
+    _t('a2', 'Restaurante', -138, '1', 33),
+    _t('a3', 'Conta de luz', -198.40, '6', 36),
+    _t('a4', 'Farmácia', -87.60, '8', 40),
+    _t('a5', 'Mercado Exemplo', -389.90, '2', 45),
+    _t('a6', 'Loja de móveis', -560, '3', 50),
   ];
   for (final t in lista) {
     await database.createOrUpdateTransaction(t, updateSharedEntry: false);
@@ -162,10 +168,14 @@ void main() {
       'assets/fonts/AvenirLTStd-Roman.otf',
       'assets/fonts/AvenirLTStd-Black.otf',
     ]);
-    for (final f in ['Inter', 'DMSans']) {
-      await _fonte(
-          f, ['assets/fonts/$f-Regular.ttf', 'assets/fonts/$f-Bold.ttf']);
-    }
+    await _fonte('Inter', [
+      'assets/fonts/Inter-Regular.ttf',
+      'assets/fonts/Inter-SemiBold.ttf',
+    ]);
+    await _fonte('DMSans', [
+      'assets/fonts/DMSans-Regular.ttf',
+      'assets/fonts/DMSans-Bold.ttf',
+    ]);
     await _fonte('MaterialIcons', [
       '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
     ]);
@@ -174,11 +184,11 @@ void main() {
   });
 
   final atalhos = [
-    categoria('mercado', 'Mercado'),
-    categoria('almoco', 'Almoço'),
-    categoria('uber', 'Transporte'),
-    categoria('casa', 'Casa'),
-    categoria('presentes', 'Presentes'),
+    categoria('mercado', 'Mercado', cor: '0xff66bb6a'),
+    categoria('almoco', 'Almoço', icone: 'cutlery.png', cor: '0xff78909c'),
+    categoria('uber', 'Transporte', icone: 'car(1).png', cor: '0xffffca28'),
+    categoria('casa', 'Casa', icone: 'house.png', cor: '0xff42a5f5'),
+    categoria('presentes', 'Presentes', icone: 'gift.png', cor: '0xffef5350'),
   ];
   final vazio = Platform.environment['VAZIO'] != null;
   final largura = double.parse(Platform.environment['TELA'] ?? '412');

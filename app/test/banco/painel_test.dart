@@ -1,9 +1,13 @@
 /// Telas do Painel com o banco de verdade em memória: números, mês, dias, edição e menu.
 library;
 
+import 'dart:io';
+
 import 'package:budget/banco/painel/barra.dart';
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/curva.dart';
 import 'package:budget/banco/painel/editar.dart';
+import 'package:budget/banco/painel/icones.dart';
 import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/painel/mais.dart';
 import 'package:budget/banco/painel/mes.dart';
@@ -294,6 +298,36 @@ void main() {
       await fechar(tester);
     });
 
+    testWidgets('a curva compara com o mês anterior e mostra o dia tocado',
+        (tester) async {
+      await abrirTela(
+          tester,
+          Center(
+            child: CurvaMes(
+              mes: DateTime(2026, 3),
+              dias: [for (var d = 1; d <= 31; d++) d * 10.0],
+              // Fevereiro é mais curto: depois do dia 28 vale o total dele.
+              anterior: [for (var d = 1; d <= 28; d++) d * 5.0],
+            ),
+          ));
+      expect(find.textContaining('Saiu'), findsOneWidget);
+      expect(
+          find.textContaining(RegExp(r'^170\S* a mais que')), findsOneWidget);
+
+      final area = tester.getRect(find.descendant(
+          of: find.byType(CurvaMes), matching: find.byType(CustomPaint)));
+      final dedo = await tester.startGesture(area.center);
+      await dedo.moveBy(const Offset(30, 0));
+      await dedo.moveTo(Offset(area.left, area.center.dy));
+      await tester.pump();
+      expect(find.textContaining('Até dia 1 saiu'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^5\S* a mais que')), findsOneWidget);
+      await dedo.up();
+      await tester.pump();
+      expect(find.textContaining('Até dia'), findsNothing);
+      await fechar(tester);
+    });
+
     testWidgets('a fila do banco aparece e some junto com as pendentes',
         (tester) async {
       final servico = PainelInicio.servicoDeTeste! as ServicoFalso;
@@ -305,6 +339,16 @@ void main() {
       expect(find.text('Para validar'), findsNothing);
       await fechar(tester);
     });
+  });
+
+  test('todo ícone de categoria do Cashew tem o traço novo', () {
+    final sem = [
+      for (final f in Directory('assets/categories').listSync())
+        if (f.path.endsWith('.png') &&
+            desenhoDaCategoria(f.uri.pathSegments.last) == null)
+          f.path,
+    ];
+    expect(sem, isEmpty);
   });
 
   testWidgets('Dias: tocar num dia mostra só as transações dele',

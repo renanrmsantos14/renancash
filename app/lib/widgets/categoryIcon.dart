@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/icones.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
@@ -133,6 +134,7 @@ class CategoryIcon extends StatelessWidget {
                           ? CacheCategoryIcon(
                               iconName: category.iconName ?? "",
                               size: size,
+                              color: corDaCategoria(context, category.colour),
                             )
                           : ColorFiltered(
                               colorFilter: ColorFilter.mode(
@@ -221,10 +223,12 @@ class CacheCategoryIcon extends StatefulWidget {
   const CacheCategoryIcon({
     required this.iconName,
     required this.size,
+    this.color,
     super.key,
   });
   final String iconName;
   final double size;
+  final Color? color;
   @override
   State<CacheCategoryIcon> createState() => _CacheCategoryIconState();
 }
@@ -262,6 +266,9 @@ class _CacheCategoryIconState extends State<CacheCategoryIcon> {
 
   @override
   Widget build(BuildContext context) {
+    final desenho = desenhoDaCategoria(widget.iconName);
+    if (desenho != null)
+      return Icon(desenho, size: widget.size, color: widget.color);
     return image;
   }
 }

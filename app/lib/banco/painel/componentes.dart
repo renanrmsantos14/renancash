@@ -235,25 +235,27 @@ class BlocoLista extends StatelessWidget {
 
 /// Barra de progresso com a marca de hoje opcional.
 class Trilho extends StatelessWidget {
-  const Trilho(this.parte, {super.key, this.hoje, this.passou = false});
+  const Trilho(this.parte,
+      {super.key, this.hoje, this.passou = false, this.cor});
 
   /// De 0 a 1.
   final double parte;
   final double? hoje;
   final bool passou;
+  final Color? cor;
 
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
     double ate1(double v) => v.isFinite ? v.clamp(0.0, 1.0).toDouble() : 0;
     return SizedBox(
-      height: 18,
+      height: 16,
       child: LayoutBuilder(
         builder: (context, limites) => Stack(
           alignment: AlignmentDirectional.centerStart,
           children: [
             Container(
-              height: 8,
+              height: 6,
               decoration: BoxDecoration(
                   color: t.trilho, borderRadius: BorderRadius.circular(4)),
             ),
@@ -262,10 +264,10 @@ class Trilho extends StatelessWidget {
               duration: tempo(context, 280),
               curve: Curves.easeOutCubic,
               builder: (context, v, _) => Container(
-                height: 8,
+                height: 6,
                 width: limites.maxWidth * v,
                 decoration: BoxDecoration(
-                  color: passou ? t.marca : t.acento,
+                  color: passou ? t.marca : cor ?? t.acento,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -277,7 +279,7 @@ class Trilho extends StatelessWidget {
                     .toDouble(),
                 child: Container(
                   width: 2,
-                  height: 18,
+                  height: 14,
                   color: passou ? t.texto : t.marca,
                 ),
               ),
@@ -288,30 +290,18 @@ class Trilho extends StatelessWidget {
   }
 }
 
-/// Ícones do Cashew quase todos brancos: somem em fundo claro sem o círculo colorido.
-const _iconesBrancos = {
-  'bank.png',
-  'cards.png',
-  'chef-hat.png',
-  'cutlery.png',
-  'dental-care.png',
-  'feathers.png',
-  'fried-egg.png',
-  'gamepad.png',
-  'golf-ball.png',
-  'milk.png',
-  'note.png',
-  'open-book.png',
-  'snowman.png',
-  'sushi.png',
-};
-
 class IconeCategoria extends StatelessWidget {
   const IconeCategoria(this.categoria,
-      {super.key, this.tamanho = 24, this.sobreAcento = false});
+      {super.key,
+      this.tamanho = 24,
+      this.sobreAcento = false,
+      this.circulo = false});
 
   /// Está em um bloco marcado, com as cores invertidas.
   final bool sobreAcento;
+
+  /// Com o círculo da cor da categoria atrás.
+  final bool circulo;
 
   final TransactionCategory? categoria;
   final double tamanho;
@@ -320,33 +310,88 @@ class IconeCategoria extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Tons.of(context);
     final categoria = this.categoria;
-    if (categoria == null) {
-      return Icon(
-        icone(Icons.question_mark_outlined, Icons.question_mark_rounded),
-        size: tamanho,
-        color: t.fraco,
-      );
-    }
-    final desenho = CategoryIcon(
-      categoryPk: categoria.categoryPk,
-      category: categoria,
-      size: tamanho,
-      sizePadding: 0,
-      noBackground: true,
-      canEditByLongPress: false,
-      margin: EdgeInsetsDirectional.zero,
+    final arquivo = categoria?.iconName;
+    final desenho = categoria == null
+        ? Icon(icone(Icons.question_mark_outlined, Icons.question_mark_rounded),
+            size: tamanho, color: t.fraco)
+        : categoria.emojiIconName == null && arquivo != null
+            ? CacheCategoryIcon(
+                iconName: arquivo,
+                size: tamanho,
+                color: corDaCategoria(context, categoria.colour,
+                    tema: sobreAcento
+                        ? ThemeData.estimateBrightnessForColor(t.acento)
+                        : null),
+              )
+            : CategoryIcon(
+                categoryPk: categoria.categoryPk,
+                category: categoria,
+                size: tamanho,
+                sizePadding: 0,
+                noBackground: true,
+                canEditByLongPress: false,
+                margin: EdgeInsetsDirectional.zero,
+              );
+    if (!circulo) return desenho;
+    return Container(
+      width: tamanho * 1.9,
+      height: tamanho * 1.9,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: categoria == null
+            ? t.sup2
+            : corDaCategoria(context, categoria.colour).withOpacity(0.16),
+      ),
+      child: desenho,
     );
-    final fundo = sobreAcento ? t.acento : t.sup;
-    return fundo.computeLuminance() > 0.4 &&
-            categoria.emojiIconName == null &&
-            _iconesBrancos.contains(categoria.iconName)
-        ? ColorFiltered(
-            colorFilter:
-                const ColorFilter.mode(Color(0xFF7A7A7A), BlendMode.modulate),
-            child: desenho,
-          )
-        : desenho;
   }
+}
+
+/// Ícone, nome com um detalhe embaixo e valor à direita.
+class LinhaValor extends StatelessWidget {
+  const LinhaValor({
+    super.key,
+    required this.categoria,
+    required this.nome,
+    required this.detalhe,
+    required this.valor,
+    required this.aoTocar,
+    this.cor,
+  });
+
+  final TransactionCategory? categoria;
+  final String nome, detalhe, valor;
+  final Color? cor;
+  final VoidCallback aoTocar;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: aoTocar,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Row(children: [
+              IconeCategoria(categoria, tamanho: 20, circulo: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Letra(nome),
+                    Letra(detalhe, tamanho: 13, fraca: true),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Letra(valor, tamanho: 16, forte: true, cor: cor),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// Linha do topo das abas: título (ou mês) à esquerda, ações à direita.

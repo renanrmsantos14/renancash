@@ -9,8 +9,6 @@ import 'package:budget/widgets/textWidgets.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/src/provider.dart';
 
-import 'incomeAmountArrow.dart';
-
 class TransactionEntryAmount extends StatelessWidget {
   const TransactionEntryAmount({
     required this.transaction,
@@ -47,15 +45,15 @@ class TransactionEntryAmount extends StatelessWidget {
                                           TransactionSpecialType.debt) &&
                                   transaction.paid == false)
                               ? SizedBox.shrink()
-                              : IncomeOutcomeArrow(
-                                  isIncome: transaction.income,
-                                  color: getTransactionAmountColor(
-                                    context,
-                                    transaction,
-                                  ),
-                                  width: 15,
-                                  iconSize: 24,
-                                ),
+                              : transaction.income
+                                  ? TextFont(
+                                      text: "+",
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                      textColor: getTransactionAmountColor(
+                                          context, transaction),
+                                    )
+                                  : SizedBox.shrink(),
                     ),
                     TextFont(
                       text: convertToMoney(
@@ -63,7 +61,7 @@ class TransactionEntryAmount extends StatelessWidget {
                         number,
                         finalNumber: count,
                       ),
-                      fontSize: 19 - (showOtherCurrency ? 1 : 0),
+                      fontSize: 17 - (showOtherCurrency ? 1 : 0),
                       fontWeight: FontWeight.bold,
                       textColor:
                           getTransactionAmountColor(context, transaction),

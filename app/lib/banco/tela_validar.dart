@@ -315,7 +315,11 @@ class _TelaValidarState extends State<TelaValidar> {
     final valor = dinheiro(context, t.amount.abs());
     return Tappable(
       borderRadius: 28,
-      color: cores.sup2,
+      color: categoria == null
+          ? cores.sup2
+          : Color.alphaBlend(
+              corDaCategoria(context, categoria.colour).withOpacity(0.14),
+              cores.sup2),
       onTap: () => _editar(p),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 248),
@@ -326,8 +330,8 @@ class _TelaValidarState extends State<TelaValidar> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  IconeCategoria(categoria),
-                  const SizedBox(width: 10),
+                  IconeCategoria(categoria, circulo: true),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Letra(categoria?.name ?? 'Escolha a categoria',
                         tamanho: 16, forte: true),
@@ -485,11 +489,11 @@ class _TelaValidarState extends State<TelaValidar> {
           _daVez = p.chave;
         }),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 50),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(children: [
-              IconeCategoria(_categoriaDe(p), tamanho: 20),
+              IconeCategoria(_categoriaDe(p), tamanho: 18, circulo: true),
               const SizedBox(width: 12),
               Expanded(child: Letra(t.name)),
               const SizedBox(width: 12),

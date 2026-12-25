@@ -46,60 +46,106 @@ class PainelMais extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(children: [
         LinhaBlocos([
-          _atalho(context, nome('accountDetails'), 'wallet', EditWalletsPage()),
-          _atalho(context, nome('goals'), 'piggy-bank',
+          _atalho(
+              context,
+              nome('accountDetails'),
+              icone(Icons.account_balance_wallet_outlined,
+                  Icons.account_balance_wallet_rounded),
+              EditWalletsPage()),
+          _atalho(
+              context,
+              nome('goals'),
+              icone(Icons.savings_outlined, Icons.savings_rounded),
               const ObjectivesListPage(backButton: true)),
         ]),
         LinhaBlocos([
-          _atalho(context, nome('subscriptions'), 'subscription',
+          _atalho(
+              context,
+              nome('subscriptions'),
+              icone(Icons.autorenew_outlined, Icons.autorenew_rounded),
               const SubscriptionsPage()),
-          _atalho(context, nome('loans'), 'loan',
+          _atalho(
+              context,
+              nome('loans'),
+              icone(Icons.handshake_outlined, Icons.handshake_rounded),
               const CreditDebtTransactions(isCredit: null)),
         ]),
         _lista(context, [
-          ('Banco', () => abrir(const TelaBanco())),
+          (
+            'Banco',
+            icone(
+                Icons.account_balance_outlined, Icons.account_balance_rounded),
+            () => abrir(const TelaBanco())
+          ),
           (
             nome('scheduled'),
+            icone(Icons.event_outlined, Icons.event_rounded),
             () => abrir(
                 const UpcomingOverdueTransactions(overdueTransactions: null))
           ),
           (
             navBarIconsData['allSpending']!.labelLong.tr(),
+            icone(Icons.show_chart_outlined, Icons.show_chart_rounded),
             () => abrir(const WalletDetailsPage(wallet: null))
           ),
           (
             nome('budgetDetails'),
+            icone(Icons.donut_small_outlined, Icons.donut_small_rounded),
             () => abrir(naBarra
                 ? EditBudgetPage()
                 : const BudgetsListPage(enableBackButton: true))
           ),
-          (nome('categoriesDetails'), () => abrir(EditCategoriesPage())),
-          (nome('titlesDetails'), () => abrir(EditAssociatedTitlesPage())),
+          (
+            nome('categoriesDetails'),
+            icone(Icons.category_outlined, Icons.category_rounded),
+            () => abrir(EditCategoriesPage())
+          ),
+          (
+            nome('titlesDetails'),
+            icone(Icons.title_outlined, Icons.title_rounded),
+            () => abrir(EditAssociatedTitlesPage())
+          ),
           if (appStateSettings['showBillSplitterShortcut'] == true)
-            ('bill-splitter'.tr(), () => abrir(const BillSplitter())),
+            (
+              'bill-splitter'.tr(),
+              icone(Icons.call_split_outlined, Icons.call_split_rounded),
+              () => abrir(const BillSplitter())
+            ),
           if (notificationsGlobalEnabled)
-            (nome('notifications'), () => abrir(const NotificationsPage())),
+            (
+              nome('notifications'),
+              icone(Icons.notifications_outlined, Icons.notifications_rounded),
+              () => abrir(const NotificationsPage())
+            ),
         ]),
         const SizedBox(height: 10),
         _lista(context, [
           (
             'settings'.tr(),
+            icone(Icons.settings_outlined, Icons.settings_rounded),
             () =>
                 abrir(SettingsPageFramework(key: settingsPageFrameworkStateKey))
           ),
           (
             'about-app'.tr(namedArgs: {'app': globalAppName}),
+            icone(Icons.info_outlined, Icons.info_rounded),
             () => abrir(const AboutPage())
           ),
           (
             'feedback'.tr(),
+            icone(Icons.rate_review_outlined, Icons.rate_review_rounded),
             () => openBottomSheet(context, const RatingPopup(), fullSnap: true)
           ),
           if (appStateSettings['showFAQAndHelpLink'] == true)
-            ('faq'.tr(), () => openUrl('https://cashewapp.web.app/faq.html')),
+            (
+              'faq'.tr(),
+              icone(Icons.help_outlined, Icons.help_rounded),
+              () => openUrl('https://cashewapp.web.app/faq.html')
+            ),
           if (!kIsWeb)
             (
               'Cashew Pro',
+              icone(Icons.star_outlined, Icons.star_rounded),
               () => abrir(const PremiumPage(popRouteWithPurchase: true))
             ),
         ]),
@@ -110,7 +156,7 @@ class PainelMais extends StatelessWidget {
   }
 
   Widget _atalho(
-          BuildContext context, String nome, String imagem, Widget tela) =>
+          BuildContext context, String nome, IconData desenho, Widget tela) =>
       Semantics(
         button: true,
         child: Bloco(
@@ -119,29 +165,31 @@ class PainelMais extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Image.asset('assets/categories/$imagem.png',
-                  width: 26, height: 26, excludeFromSemantics: true),
-              const SizedBox(height: 18),
+              Icon(desenho, size: 26, color: Tons.of(context).texto),
+              const SizedBox(height: 22),
               Rotulo(nome, tamanho: 16, forte: true),
             ],
           ),
         ),
       );
 
-  Widget _lista(BuildContext context, List<(String, VoidCallback)> itens) {
+  Widget _lista(
+      BuildContext context, List<(String, IconData, VoidCallback)> itens) {
     final t = Tons.of(context);
     return BlocoLista([
-      for (final (nome, acao) in itens)
+      for (final (nome, desenho, acao) in itens)
         Semantics(
           button: true,
           child: Tappable(
             color: t.sup,
             onTap: acao,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 50),
+              constraints: const BoxConstraints(minHeight: 54),
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 12, 6),
                 child: Row(children: [
+                  Icon(desenho, size: 22, color: t.fraco),
+                  const SizedBox(width: 14),
                   Expanded(child: Letra(nome, linhas: 2)),
                   Icon(
                       icone(Icons.chevron_right_outlined,

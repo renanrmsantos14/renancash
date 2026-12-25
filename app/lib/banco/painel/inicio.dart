@@ -4,6 +4,7 @@ library;
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/curva.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela_validar.dart';
@@ -11,12 +12,14 @@ import 'package:budget/banco/validar.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/main.dart' show pageNavigationFrameworkKey;
+import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/budgetPage.dart';
 import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/pages/walletDetailsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -52,7 +55,7 @@ class PainelInicio extends StatefulWidget {
 class _PainelInicioState extends State<PainelInicio> {
   final _orcamentos = database.watchAllBudgets(hideArchived: true);
   late DateTime _mes;
-  late Stream<List<TransactionWithCategory>> _transacoes;
+  late Stream<List<TransactionWithCategory>> _transacoes, _anteriores;
 
   @override
   void initState() {
@@ -70,7 +73,10 @@ class _PainelInicioState extends State<PainelInicio> {
   void _ler() {
     _mes = mesDoPainel.value;
     _transacoes = transacoesDoMes(_mes);
+    _anteriores = transacoesDoMes(_mesAnterior);
   }
+
+  DateTime get _mesAnterior => DateTime(_mes.year, _mes.month - 1);
 
   void _trocouMes() => setState(_ler);
 
@@ -92,25 +98,47 @@ class _PainelInicioState extends State<PainelInicio> {
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(children: [
-              if (orcamento == null)
-                _BlocoSaldo(resumo)
-              else
-                _BlocoLivre(orcamento, _mes),
-              const SizedBox(height: 10),
-              ValueListenableBuilder<List<Pendente>>(
-                valueListenable: servico.pendentes,
-                builder: (context, pendentes, _) => LinhaBlocos([
-                  if (pendentes.isNotEmpty)
-                    _BlocoValidar(pendentes.length, servico),
-                  if (ehMesAtual(_mes)) _hoje(context, resumo),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(children: [
+                  if (orcamento == null)
+                    _Saldo(resumo)
+                  else
+                    _Livre(orcamento, _mes),
+                  if (resumo.saiu > 0) ...[
+                    const SizedBox(height: 14),
+                    StreamBuilder<List<TransactionWithCategory>>(
+                      stream: _anteriores,
+                      builder: (context, antes) => CurvaMes(
+                        mes: _mes,
+                        dias: resumo.acumulado(_mes),
+                        anterior: antes.hasData
+                            ? ResumoMes(antes.data!, carteiras)
+                                .acumulado(_mesAnterior)
+                            : const [],
+                      ),
+                    ),
+                  ],
                 ]),
               ),
+              const SizedBox(height: 18),
+              ValueListenableBuilder<List<Pendente>>(
+                valueListenable: servico.pendentes,
+                builder: (context, pendentes, _) => pendentes.isEmpty
+                    ? const SizedBox.shrink()
+                    : _ParaValidar(pendentes.length, servico),
+              ),
               LinhaBlocos([
+                if (ehMesAtual(_mes)) _hoje(context, resumo),
+                _valor(context, 'Saiu', resumo.saiu, ExpenseIncome.expense),
                 _valor(context, 'Entrou', resumo.entrou, ExpenseIncome.income,
                     cor: resumo.entrou > 0 ? Tons.of(context).receita : null),
-                _valor(context, 'Saiu', resumo.saiu, ExpenseIncome.expense),
               ]),
-              if (resumo.ondeFoi.isNotEmpty) _OndeFoi(resumo, _mes),
+              if (resumo.ondeFoi.isNotEmpty) ...[
+                _OndeFoi(resumo, _mes),
+                const SizedBox(height: 10),
+              ],
+              if (lidas.data!.isNotEmpty) _Ultimas(lidas.data!),
             ]),
           );
         },
@@ -126,7 +154,7 @@ class _PainelInicioState extends State<PainelInicio> {
         pageNavigationFrameworkKey.currentState?.changePage(1);
       },
       child: _Rotulado('Hoje',
-          Numero(dinheiro(context, resumo.saiuNoDia[hoje] ?? 0), tamanho: 24)),
+          Numero(dinheiro(context, resumo.saiuNoDia[hoje] ?? 0), tamanho: 20)),
     );
   }
 
@@ -144,7 +172,7 @@ class _PainelInicioState extends State<PainelInicio> {
           ),
         ),
         child: _Rotulado(
-            rotulo, Numero(dinheiro(context, valor), tamanho: 24, cor: cor)),
+            rotulo, Numero(dinheiro(context, valor), tamanho: 20, cor: cor)),
       );
 }
 
@@ -159,32 +187,33 @@ class _Rotulado extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Letra(rotulo, fraca: true),
-          const SizedBox(height: 4),
+          Letra(rotulo, tamanho: 13, fraca: true),
+          const SizedBox(height: 6),
           numero,
         ],
       );
 }
 
 /// Sem orçamento mensal: o que entrou menos o que saiu.
-class _BlocoSaldo extends StatelessWidget {
-  const _BlocoSaldo(this.resumo);
+class _Saldo extends StatelessWidget {
+  const _Saldo(this.resumo);
 
   final ResumoMes resumo;
 
   @override
   Widget build(BuildContext context) {
     final vazio = resumo.entrou == 0 && resumo.saiu == 0;
-    return Bloco(
+    return SizedBox(
+      width: double.infinity,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Letra('Entrou menos saiu', fraca: true),
-        Numero(dinheiro(context, resumo.entrou - resumo.saiu, simbolo: true)),
+        Numero(dinheiro(context, resumo.entrou - resumo.saiu, simbolo: true),
+            tamanho: 52),
         const SizedBox(height: 4),
         Letra(
           vazio
               ? 'Nenhuma transação neste mês'
               : 'Crie um orçamento mensal para ver quanto está livre',
-          tamanho: 13,
           fraca: true,
           linhas: 2,
         ),
@@ -193,8 +222,8 @@ class _BlocoSaldo extends StatelessWidget {
   }
 }
 
-class _BlocoLivre extends StatelessWidget {
-  const _BlocoLivre(this.orcamento, this.mes);
+class _Livre extends StatelessWidget {
+  const _Livre(this.orcamento, this.mes);
 
   final Budget orcamento;
   final DateTime mes;
@@ -215,6 +244,8 @@ class _BlocoLivre extends StatelessWidget {
         final livre = limite - gasto;
         final dias = diasEntre(DateTime.now(), periodo.end);
         return Bloco(
+          cor: Colors.transparent,
+          dentro: EdgeInsetsDirectional.zero,
           aoTocar: () => pushRoute(
               context, BudgetPage(budgetPk: o.budgetPk, dateForRange: data)),
           child:
@@ -226,19 +257,24 @@ class _BlocoLivre extends StatelessWidget {
                         ? 'Sobrou no mês'
                         : 'Livre no mês',
                 fraca: true),
-            Numero(lido != null
-                ? dinheiro(context, livre.abs(), simbolo: true)
-                : ' '),
-            const SizedBox(height: 8),
-            Trilho(gasto / limite, passou: livre < 0),
-            const SizedBox(height: 4),
-            Pontas(
+            Numero(
               lido != null
-                  ? '${(gasto / limite * 100).round()}% de ${dinheiro(context, limite)}'
+                  ? dinheiro(context, livre.abs(), simbolo: true)
                   : ' ',
-              lido != null && atual && livre > 0 && dias > 0
-                  ? '${dinheiro(context, livre / dias)} por dia'
-                  : null,
+              tamanho: 52,
+              cor: livre < 0 ? Tons.of(context).marca : null,
+            ),
+            const SizedBox(height: 4),
+            Letra(
+              lido == null
+                  ? ' '
+                  : [
+                      if (atual && livre > 0 && dias > 0)
+                        '${dinheiro(context, livre / dias)} por dia',
+                      '${(gasto / limite * 100).round()}% de ${dinheiro(context, limite)}',
+                    ].join('  ·  '),
+              fraca: true,
+              linhas: 2,
             ),
           ]),
         );
@@ -247,37 +283,48 @@ class _BlocoLivre extends StatelessWidget {
   }
 }
 
-class _BlocoValidar extends StatelessWidget {
-  const _BlocoValidar(this.quantas, this.servico);
+class _ParaValidar extends StatelessWidget {
+  const _ParaValidar(this.quantas, this.servico);
 
   final int quantas;
   final ServicoBanco servico;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) {
+    final t = Tons.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Semantics(
         button: true,
         child: Bloco(
-          cor: Tons.alerta,
+          cor: Color.alphaBlend(Tons.alerta.withOpacity(0.16), t.sup),
+          dentro: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
           aoTocar: () => pushRoute(context, TelaValidar(servico: servico)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Letra('Para validar', cor: Tons.sobreAlerta)),
-              Row(children: [
-                Expanded(
-                  child: Numero('$quantas', tamanho: 36, cor: Tons.sobreAlerta),
-                ),
-                Icon(
-                    icone(Icons.chevron_right_outlined,
-                        Icons.chevron_right_rounded),
-                    color: Tons.sobreAlerta),
-              ]),
-            ],
-          ),
+          child: Row(children: [
+            Container(
+              height: 36,
+              constraints: const BoxConstraints(minWidth: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                  color: Tons.alerta, borderRadius: BorderRadius.circular(18)),
+              child: Center(
+                widthFactor: 1,
+                child: Letra('$quantas',
+                    tamanho: 16, forte: true, cor: Tons.sobreAlerta),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+                child: Letra('Para validar', tamanho: 16, forte: true)),
+            Icon(
+                icone(
+                    Icons.chevron_right_outlined, Icons.chevron_right_rounded),
+                color: t.marca),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _OndeFoi extends StatelessWidget {
@@ -288,16 +335,49 @@ class _OndeFoi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maior = resumo.ondeFoi.first.$2;
+    final t = Tons.of(context);
+    final maiores = resumo.ondeFoi.take(4).toList();
+    final soma = resumo.ondeFoi.fold<double>(0, (s, c) => s + c.$2);
+    final resto = soma - maiores.fold<double>(0, (s, c) => s + c.$2);
+    // Fatia mínima para a cor ainda ser vista.
+    int fatia(double v) => (v / soma * 1000).round().clamp(18, 1000).toInt();
     return Bloco(
       aoTocar: () => pushRoute(context, const WalletDetailsPage(wallet: null)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Letra('Onde foi', fraca: true),
-        const SizedBox(height: 6),
-        for (final (categoria, valor) in resumo.ondeFoi.take(4))
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => pushRoute(
+        const Letra('Onde foi', tamanho: 16, forte: true),
+        const SizedBox(height: 14),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: SizedBox(
+            height: 10,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, (categoria, valor)) in maiores.indexed) ...[
+                  if (i > 0) const SizedBox(width: 2),
+                  Expanded(
+                    flex: fatia(valor),
+                    child: ColoredBox(
+                        color: corDaCategoria(context, categoria.colour)),
+                  ),
+                ],
+                if (resto > 0) ...[
+                  const SizedBox(width: 2),
+                  Expanded(
+                      flex: fatia(resto), child: ColoredBox(color: t.trilho)),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final (categoria, valor) in maiores)
+          LinhaValor(
+            categoria: categoria,
+            nome: categoria.name,
+            detalhe: '${(valor / soma * 100).round()}%',
+            valor: dinheiro(context, valor),
+            aoTocar: () => pushRoute(
               context,
               TransactionsSearchPage(
                 initialFilters: SearchFilters().copyWith(
@@ -307,24 +387,63 @@ class _OndeFoi extends StatelessWidget {
                 ),
               ),
             ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(children: [
-                IconeCategoria(categoria),
-                const SizedBox(width: 12),
-                Expanded(flex: 5, child: Letra(categoria.name)),
-                const SizedBox(width: 10),
-                Expanded(flex: 5, child: Trilho(valor / maior)),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 4,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Letra(dinheiro(context, valor), forte: true),
-                  ),
-                ),
-              ]),
+          ),
+      ]),
+    );
+  }
+}
+
+/// As últimas transações do mês; o título leva a Dias.
+class _Ultimas extends StatelessWidget {
+  const _Ultimas(this.lista);
+
+  final List<TransactionWithCategory> lista;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tons.of(context);
+    final agora = DateTime.now();
+    final ultimas = [
+      for (final i in lista)
+        if (i.transaction.paid && !i.transaction.dateCreated.isAfter(agora)) i,
+    ]..sort((a, b) =>
+        b.transaction.dateCreated.compareTo(a.transaction.dateCreated));
+    if (ultimas.isEmpty) return const SizedBox.shrink();
+    return Bloco(
+      child: Column(children: [
+        Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              diaDoPainel.value = null;
+              pageNavigationFrameworkKey.currentState?.changePage(1);
+            },
+            child: Row(children: [
+              const Expanded(child: Letra('Últimas', tamanho: 16, forte: true)),
+              Icon(
+                  icone(Icons.chevron_right_outlined,
+                      Icons.chevron_right_rounded),
+                  color: t.fraco),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 6),
+        for (final TransactionWithCategory(:transaction, :category)
+            in ultimas.take(4))
+          LinhaValor(
+            categoria: category,
+            nome: transaction.name.isEmpty ? category.name : transaction.name,
+            detalhe: getWordedDateShort(transaction.dateCreated),
+            valor: (transaction.income ? '+' : '') +
+                dinheiro(context, transaction.amount.abs()),
+            cor: transaction.income ? t.receita : null,
+            aoTocar: () => pushRoute(
+              context,
+              AddTransactionPage(
+                transaction: transaction,
+                routesToPopAfterDelete: RoutesToPopAfterDelete.One,
+              ),
             ),
           ),
       ]),

@@ -130,14 +130,16 @@ class ServicoFalso implements ServicoBanco {
   }
 }
 
-TransactionCategory categoria(String pk, String nome, {String? principal}) =>
+TransactionCategory categoria(String pk, String nome,
+        {String? principal, String icone = 'groceries.png', String? cor}) =>
     TransactionCategory(
       categoryPk: pk,
       name: nome,
       dateCreated: DateTime(2026),
       order: 0,
       income: false,
-      iconName: 'groceries.png',
+      iconName: icone,
+      colour: cor,
       mainCategoryPk: principal,
     );
 

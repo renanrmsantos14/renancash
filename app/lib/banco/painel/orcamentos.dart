@@ -113,6 +113,8 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
         Trilho(
           limite == 0 ? 0 : gasto / limite,
           passou: passou && !o.income,
+          cor:
+              categorias.length == 1 ? corDaCategoria(context, o.colour) : null,
           hoje: dentro && total > 1 ? (total - dias + 0.5) / total : null,
         ),
         const SizedBox(height: 4),

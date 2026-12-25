@@ -6,7 +6,7 @@ import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:flutter/material.dart';
 
-const raioBloco = 20.0;
+const raioBloco = 24.0;
 const raioBotao = 16.0;
 const alturaBarra = 60.0;
 const folgaBarra = 12.0;
@@ -198,6 +198,8 @@ const _blocosDoCashew = {
 void vestirPreferencias(Map<String, dynamic> prefs) {
   if (prefs['pelePainel'] == true) return;
   prefs['pelePainel'] = true;
+  // Linha de duas alturas: nome e, embaixo, a categoria.
+  prefs['nonCompactTransactions'] = true;
   if (prefs['font'] == 'Avenir') prefs['font'] = 'Inter';
   final corDeFabrica = prefs['accentSystemColor'] == true ||
       prefs['accentColor'] == null ||
@@ -215,17 +217,23 @@ void vestirPreferencias(Map<String, dynamic> prefs) {
   }
 }
 
-/// Círculo atrás do ícone de categoria. No escuro, só um tom da cor da
-/// categoria; no claro fica a cor do Cashew, porque há ícones brancos.
-Color fundoDoIcone(BuildContext context, String? cor) {
-  final esquema = Theme.of(context).colorScheme;
-  final pastel = dynamicPastel(
-      context, HexColor(cor, defaultColor: esquema.primary),
-      amountLight: 0.55, amountDark: 0.35);
-  return Theme.of(context).brightness == Brightness.light
-      ? pastel
-      : Color.alphaBlend(pastel.withOpacity(0.35), esquema.secondaryContainer);
+/// A cor da categoria com luz ajustada ao tema: a mesma no ícone, na barra e no
+/// cartão do Validar. Cor sem saturação fica cinza.
+Color corDaCategoria(BuildContext context, String? cor, {Brightness? tema}) {
+  final brilho = tema ?? Theme.of(context).brightness;
+  final base = HSLColor.fromColor(HexColor(cor,
+      defaultColor: brilho == Brightness.dark
+          ? const Color(0xFFB8B8B8)
+          : const Color(0xFF5C5C5C)));
+  return base
+      .withSaturation(base.saturation.clamp(0.0, 0.72).toDouble())
+      .withLightness(brilho == Brightness.dark ? 0.7 : 0.38)
+      .toColor();
 }
+
+/// Círculo atrás do ícone de categoria: um tom da própria cor.
+Color fundoDoIcone(BuildContext context, String? cor) => Color.alphaBlend(
+    corDaCategoria(context, cor).withOpacity(0.16), Tons.of(context).sup);
 
 /// Tempo de animação, zerado quando o sistema ou o app pede menos movimento.
 Duration tempo(BuildContext context, int ms) =>
