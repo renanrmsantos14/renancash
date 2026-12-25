@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:banco_nucleo/banco_nucleo.dart';
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1614,5 +1615,279 @@ void main() {
       await sincronizar();
       expect(await onde(), {'mb:b': 'mb:B'});
     });
+  });
+
+  // Os defeitos mais difíceis da regra conta ↔ carteira só apareceram com passos embaralhados. Cada semente é uma
+  // sequência fixa de 14 passos; quando falha, a saída traz os passos dados até ali.
+  group('sequências aleatórias de carteiras', () {
+    for (var semente = 0; semente < 400; semente++) {
+      test('semente $semente', () async {
+        final sorte = Random(semente);
+
+        // Compra k: a conta ("corrente" ou "cartao") e a conexão do banco em que nasceu. O valor k + 1 a identifica.
+        final contaDe = <int, String>{};
+        final nasceuEm = <int, int>{};
+        // Cada reconexão do banco troca os ids: "cartao", "cartao-1", "cartao-2"...
+        var conexao = 0;
+        String idDa(String conta, int c) => c == 0 ? conta : '$conta-$c';
+        String contaDoId(String id) => id.split('-').first;
+        int numero(Transaction t) => t.amount.abs().round() - 1;
+        void publicar() {
+          servidor.contas = [
+            for (var c = 0; c <= conexao; c++) ...[
+              conta(idDa('corrente', c), 'BANK', 'Conta corrente',
+                  removida: c < conexao ? 1 : 0),
+              conta(idDa('cartao', c), 'CREDIT', 'Cartão',
+                  removida: c < conexao ? 1 : 0),
+            ],
+          ];
+          servidor.transacoes = [
+            for (var c = 0; c <= conexao; c++)
+              for (final k in contaDe.keys)
+                if (c == conexao || nasceuEm[k]! <= c)
+                  lanca('t$k-$c', k + 1, conta: idDa(contaDe[k]!, c)),
+          ];
+        }
+
+        Future<void> marcarAsDuas() => escolher(contas: [
+              (conta: idDa('corrente', conexao), carteira: null),
+              (conta: idDa('cartao', conexao), carteira: null),
+            ]);
+        // Mantém a distância entre as exclusões: só as do mesmo passo contam como feitas juntas.
+        Future<void> passarUmaHora() => database.customStatement(
+            'UPDATE delete_logs SET date_time_modified = date_time_modified - 3600');
+        List<ContaEscolhida> ativas() => [
+              for (final e in banco.estado.value.escolhidas)
+                if (!paradas().contains(e.id)) e,
+            ];
+
+        // O que se espera sem olhar o código: apagadas à mão não voltam; as que saíram com a carteira só voltam
+        // quando a conta parada é marcada de novo.
+        final apagadasAMao = <int>{};
+        final sairamComACarteira = <int>{};
+        final levadasDa = <String, Set<int>>{};
+        // Onde cada conta deve lançar: a carteira, `morta` (apagada com transações da conta) ou nulo (não se sabe).
+        const morta = '(apagada)';
+        final casa = <String, String?>{};
+        // Contas cuja previsão vem de uma mudança de carteira que o app ainda não conferiu.
+        final pendentes = <String>{};
+        void lerCasas() {
+          pendentes.clear();
+          casa
+            ..clear()
+            ..addAll({for (final e in ativas()) contaDoId(e.id): e.carteira});
+        }
+
+        // Mexer numa transação antes de o app conferir as carteiras muda para onde a conta vai.
+        void esquecerPendentes() {
+          for (final conta in pendentes) {
+            if (casa[conta] != morta) casa[conta] = null;
+          }
+          pendentes.clear();
+        }
+
+        // Só depois de uma leitura: é ela que confere as carteiras.
+        Future<void> conferir() async {
+          pendentes.clear();
+          final moedas = {
+            for (final w in await database.getAllWallets())
+              w.walletPk: w.currency,
+          };
+          for (final e in ativas()) {
+            if (moedas[e.carteira] != 'brl') {
+              fail('${e.id} lança em ${e.carteira}, que não existe em real');
+            }
+            final esperada = casa[contaDoId(e.id)];
+            if (esperada == morta) {
+              fail('${e.id} lança em ${e.carteira}, e devia ter parado');
+            }
+            if (esperada != null && esperada != e.carteira) {
+              fail('${e.id} lança em ${e.carteira}, e devia ser $esperada');
+            }
+          }
+          final noApp = <int, List<String>>{};
+          for (final t in await todas()) {
+            if (!moedas.containsKey(t.walletFk)) {
+              fail('${t.transactionPk} está em ${t.walletFk}, que não existe');
+            }
+            (noApp[numero(t)] ??= [])
+                .add('${t.transactionPk} em ${t.walletFk}');
+          }
+          for (final MapEntry(key: k, value: copias) in noApp.entries) {
+            if (copias.length > 1) fail('compra $k duplicada: $copias');
+          }
+          for (final k in apagadasAMao) {
+            if (noApp.containsKey(k)) fail('compra $k, apagada à mão, voltou');
+          }
+          final contasAtivas = {for (final e in ativas()) contaDoId(e.id)};
+          for (final MapEntry(key: k, value: conta) in contaDe.entries) {
+            if (contasAtivas.contains(conta) &&
+                !apagadasAMao.contains(k) &&
+                !sairamComACarteira.contains(k) &&
+                !noApp.containsKey(k)) {
+              fail('falta a compra $k');
+            }
+          }
+        }
+
+        await criarCarteiraEmReal('0');
+        await criarCarteiraEmReal('x');
+        publicar();
+        await parear();
+        if (sorte.nextBool()) {
+          await escolher(contas: [
+            (conta: 'corrente', carteira: '0'),
+            (conta: 'cartao', carteira: null),
+          ]);
+        } else {
+          await marcarAsDuas();
+        }
+        await sincronizar();
+        lerCasas();
+
+        for (var passo = 0; passo < 14; passo++) {
+          printOnFailure('  no app: ${await onde()}; contas '
+              '${banco.estado.value.escolhidas.map((e) => (
+                    e.id,
+                    e.carteira
+                  ))}; '
+              'paradas ${paradas()}');
+          // Em ordem fixa antes de embaralhar: a do banco local não é garantida.
+          final carteiras = [
+            for (final w in await database.getAllWallets()) w.walletPk,
+          ]
+            ..sort()
+            ..shuffle(sorte);
+          final doBanco = (await todas())
+            ..sort((a, b) => a.transactionPk.compareTo(b.transactionPk))
+            ..shuffle(sorte);
+          // Só dá para prever o destino da conta que tem transação na carteira: sem nenhuma, ela segue a que estiver
+          // noutra carteira, ou para.
+          bool temTransacaoEm(String conta, String carteira) => doBanco.any(
+              (t) => t.walletFk == carteira && contaDe[numero(t)] == conta);
+          switch (sorte.nextInt(12)) {
+            case < 4:
+              for (var i = 0; i < 2; i++) {
+                nasceuEm[contaDe.length] = conexao;
+                contaDe[contaDe.length] =
+                    sorte.nextBool() ? 'corrente' : 'cartao';
+              }
+              printOnFailure('$passo: compras novas, $contaDe');
+              publicar();
+              await sincronizar();
+              await conferir();
+            case 4 when carteiras.length > 1:
+              final apagada = carteiras.first;
+              printOnFailure('$passo: apaga a carteira $apagada');
+              sairamComACarteira.addAll([
+                for (final t in doBanco)
+                  if (t.walletFk == apagada) numero(t),
+              ]);
+              // Apagada a principal, o Cashew passa a chave dela à carteira de menor ordem.
+              final herdeira = (await (database.select(database.wallets)
+                        ..where((w) => w.walletPk.isNotValue('0'))
+                        ..orderBy([(w) => OrderingTerm.asc(w.order)]))
+                      .get())
+                  .first
+                  .walletPk;
+              for (final conta in casa.keys.toList()) {
+                if (casa[conta] == apagada) {
+                  final dela = {
+                    for (final t in doBanco)
+                      if (t.walletFk == apagada && contaDe[numero(t)] == conta)
+                        numero(t),
+                  };
+                  casa[conta] = dela.isEmpty ? null : morta;
+                  (levadasDa[conta] ??= {}).addAll(dela);
+                } else if (apagada == '0' && casa[conta] == herdeira) {
+                  casa[conta] = temTransacaoEm(conta, herdeira) ? '0' : null;
+                  pendentes.add(conta);
+                }
+              }
+              await apagarCarteira(apagada);
+            case 5 when carteiras.length > 1:
+              final [origem, destino, ...] = carteiras;
+              printOnFailure('$passo: junta a carteira $origem em $destino');
+              // Juntar a principal noutra faz dessa outra a principal.
+              final some = origem == '0' ? destino : origem;
+              final fica = origem == '0' ? '0' : destino;
+              for (final MapEntry(key: conta, value: antes)
+                  in casa.entries.toList()) {
+                if (antes == origem || antes == some) {
+                  casa[conta] = temTransacaoEm(conta, antes!) ? fica : null;
+                  pendentes.add(conta);
+                }
+              }
+              await database.transferTransactionsOnly(origem, destino);
+              if (origem == '0') {
+                await database.convertToPrimaryWallet(
+                    await database.getWalletInstance(destino));
+              } else {
+                await apagarCarteira(origem);
+              }
+            case 6 when doBanco.isNotEmpty:
+              printOnFailure('$passo: move ${doBanco.first.transactionPk} '
+                  'para ${carteiras.first}');
+              esquecerPendentes();
+              await salvar(doBanco.first.copyWith(walletFk: carteiras.first));
+            case 7 when doBanco.isNotEmpty:
+              printOnFailure('$passo: apaga ${doBanco.first.transactionPk}');
+              esquecerPendentes();
+              apagadasAMao.add(numero(doBanco.first));
+              await database.deleteTransaction(doBanco.first.transactionPk,
+                  updateSharedEntry: false);
+            case 8:
+              expect(await banco.conferirCarteiras(), isNull);
+              final uma = sorte.nextBool() ? 'corrente' : 'cartao';
+              printOnFailure('$passo: salva só a conta $uma');
+              // Marcada de novo, a conta parada traz de volta o que saiu com a carteira dela.
+              final voltam = paradas().map(contaDoId).contains(uma)
+                  ? {...?levadasDa.remove(uma)}
+                  : <int>{};
+              await escolher(
+                  contas: [(conta: idDa(uma, conexao), carteira: null)]);
+              await sincronizar();
+              sairamComACarteira.removeAll(voltam);
+              lerCasas();
+              await conferir();
+            case 9:
+              expect(await banco.conferirCarteiras(), isNull);
+              printOnFailure('$passo: marca as duas contas');
+              final voltam = {
+                for (final MapEntry(key: conta, value: levadas)
+                    in levadasDa.entries)
+                  if (paradas().map(contaDoId).contains(conta)) ...levadas,
+              };
+              await marcarAsDuas();
+              await sincronizar();
+              sairamComACarteira.removeAll(voltam);
+              levadasDa.clear();
+              lerCasas();
+              await conferir();
+            case 10:
+              printOnFailure('$passo: sincroniza');
+              await sincronizar();
+              await conferir();
+              if (paradas().isEmpty &&
+                  banco.estado.value.escolhidas.length == 2) {
+                conexao++;
+                printOnFailure('$passo: banco reconectado ($conexao)');
+                publicar();
+                await sincronizar();
+                await conferir();
+              }
+            case 11:
+              printOnFailure('$passo: fecha e abre o app');
+              reabrir();
+              expect(await banco.conferirCarteiras(), isNull);
+              pendentes.clear();
+          }
+          await passarUmaHora();
+        }
+        printOnFailure('última leitura');
+        await sincronizar();
+        await conferir();
+      });
+    }
   });
 }
