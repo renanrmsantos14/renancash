@@ -147,6 +147,13 @@ class ServicoBanco {
         _publicar();
       });
 
+  /// "Apagar todos os dados" do Cashew: sem o banco local, o token, as contas e o registro deste aparelho saem juntos.
+  Future<String?> esquecerTudo() => _emFila(() async {
+        await _arquivo.apagar();
+        _dados = const DadosBanco();
+        _publicar();
+      });
+
   /// Confere, sem internet, se as carteiras das contas ainda existem. A tela chama ao abrir: quem apagou uma carteira
   /// vê a conta parada antes de salvar qualquer coisa.
   Future<String?> conferirCarteiras() => _emFila(() async {
@@ -276,9 +283,10 @@ class ServicoBanco {
   }
 }
 
+// O texto do erro do banco local traz o comando e os dados da transação: na tela vai só o tipo.
 String _mensagemDe(Object erro) => erro is FalhaBanco
     ? erro.mensagem
-    : 'Não foi possível gravar no app: $erro';
+    : 'Não foi possível gravar no app (${erro.runtimeType}).';
 
 /// Dentro de uma transação do banco local. Devolve o que guardar em arquivo antes de ela fechar; com o cursor nulo
 /// quando a leitura parcial não bastou (conta reconectada, registro perdido, banco local trocado ou conta que voltou a
@@ -349,6 +357,11 @@ Future<DadosBanco> _comContasEscolhidas(
   // A que a tela não deixa marcar.
   bool desconectada(ContaEscolhida e) =>
       !marcadas.contains(e.id) && doBanco[e.id]?.removida != false;
+  // A que a tela mostrava desmarcada, com o aviso, e ninguém marcou de novo.
+  bool parada(ContaEscolhida e) =>
+      !marcadas.contains(e.id) &&
+      avisadas.contains(e.id) &&
+      doBanco[e.id]?.removida == false;
   var importadas =
       await _semAsQueSairamComACarteira(dados.registro.importadas, carteiras);
   final escolhidas = <ContaEscolhida>[];
@@ -388,17 +401,20 @@ Future<DadosBanco> _comContasEscolhidas(
       ],
     ));
   }
-  return dados.copyWith(
-    escolhidas: [
-      ...escolhidas,
+  escolhidas.addAll([
+    for (final e in dados.escolhidas)
+      // Conta parada: salvar outra mudança não a tira da lista, senão ela perderia o aviso e não retomaria quando a
+      // carteira voltasse para real.
       // Conta desconectada no banco: a tela não a deixa marcar, e ela continua valendo para reconhecer o que já entrou
       // e passar a carteira à sucessora. Sai quando a carteira foi apagada ou uma conta marcada a continua.
-      for (final e in dados.escolhidas)
-        if (desconectada(e) &&
-            carteiras.contains(e.carteira) &&
-            !escolhas.any((m) => m.carteira == e.carteira))
-          e,
-    ],
+      if (parada(e) ||
+          desconectada(e) &&
+              carteiras.contains(e.carteira) &&
+              !escolhas.any((m) => m.carteira == e.carteira))
+        e,
+  ]);
+  return dados.copyWith(
+    escolhidas: escolhidas,
     semCarteira: {
       for (final e in escolhidas)
         if (!carteiras.contains(e.carteira)) e.id,

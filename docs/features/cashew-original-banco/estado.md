@@ -4,7 +4,7 @@
 - Pronto quando: no celular do Renan, as compras do Inter aparecem no app com a cara do Cashew original, sem digitar e sem duplicar.
 - Fora do escopo: Início nova, Pendências, temas Bento/Editorial, IA, MCP, Saúde, Empréstimos por pessoa e rachar conta, web, widget, avisos do banco, migração de dados do app atual, mudança no Worker.
 - Nível: 2 (app novo ao lado do atual, começa limpo, nenhum dado real migrado; publicação e importador passam por revisão Opus)
-- Etapa: 5 de 7 Construir
+- Etapa: 6 de 7 Revisar e verificar
 - Próximo passo: QA no celular do Renan por 3 dias (tarefa 6) · com você
 - Branch e PR: claude/focused-newton-9ygfku · https://github.com/renanrmsantos14/renancash/pull/133
 - Protótipo: sem protótipo (a única tela nova é Configurações › Banco, com os componentes do próprio Cashew)
@@ -49,6 +49,10 @@
 | 24/12/2026 | O registro de conta desmarcada também segue as transações; o de conta parada não | a conta que a continua não reconhecia na carteira de agora o que já tinha entrado, e duplicava | Claude (técnica, achado da revisão) |
 | 24/12/2026 | O registro guarda onde a transação entrou quando a conta muda de carteira | sem isso a transação parecia movida pelo Renan, e a que o banco substituía ficava duplicada | Claude (técnica, achado da revisão) |
 | 24/12/2026 | Backup restaurado de antes de mexer nas carteiras fica como limite conhecido, sem regra própria | a regra testada acertava um caso e errava outro (conta posta de propósito na principal); não há sinal que diferencie | Claude (técnica) |
+| 24/12/2026 | Conta parada fica na lista ao salvar outra mudança; marcada de novo, escolhe a carteira | ela perdia o aviso, virava "Nova" e não retomava quando a carteira voltava para real | Claude (técnica, achado da revisão) |
+| 24/12/2026 | "Apagar todos os dados" do Cashew também apaga o arquivo do banco (gancho em `aboutPage.dart`, registrado na trava) | o token que lê as transações e a memória do importador ficavam no aparelho depois de zerar o app | Claude (técnica; assumido) |
+| 24/12/2026 | Erro do banco local aparece só com o tipo do erro | o texto do SQLite trazia descrição e valor da transação; um print do erro levaria dado real | Claude (segurança, achado da revisão) |
+| 24/12/2026 | Segurança: revisado, 2 achados corrigidos (erro com dados da transação; token que ficava depois de zerar o app) | o terceiro, sobre a chave de assinatura no CI, não nasce deste PR e está em Pendências | Claude |
 | 24/12/2026 | O que o banco apagou e o Renan não tocou sai do app | evita duplicada quando o banco troca o id; **assumido, a confirmar no card** | Claude (assumido) |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
@@ -63,7 +67,7 @@
 |---|---|---|---|---|---|
 | 1 | Cópia fiel do Cashew em `app/`, ajustes de build, id, nome e ícone, "Checks do app" no CI e trava "original intacto" | — | C1 | Sonnet | 24/12: "Checks do app" verde, APK no artefato |
 | 2 | Núcleo do importador em Dart puro, um teste por regra | 1 | C4 a C12 | Opus | 24/12: 62 testes, 3 passadas de simplificação e code-review; 24/12: volta de revisão sem defeito, 4 guardas ganharam teste |
-| 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | 24/12: 66 testes com servidor falso e banco em memória (serviço e tela), 2 passadas de simplificação (4 defeitos corrigidos), revisão de bugs com 5 achados corrigidos; volta de revisão com sondas (38 casos e 400 sequências aleatórias): 11 achados, 9 corrigidos com teste e 2 de backup restaurado deixados como limite; 29 regras conferidas trocando a linha e vendo o teste falhar |
+| 3 | Ligação: conectar, puxar do servidor, gravar no banco local, rodar ao abrir e ao voltar ao app | 2 | C2, C4 a C9, C13 | Opus | 24/12: 66 testes com servidor falso e banco em memória (serviço e tela), 2 passadas de simplificação (4 defeitos corrigidos), revisão de bugs com 5 achados corrigidos; volta de revisão com sondas (38 casos e 400 sequências aleatórias): 11 achados, 9 corrigidos com teste e 2 de backup restaurado deixados como limite; 29 regras conferidas trocando a linha e vendo o teste falhar; revisão da etapa 6 contra a spec: 1 médio e 4 baixos, 3 corrigidos com teste, 1 na spec e 1 em Pendências (86 testes) |
 | 4 | Tela Configurações › Banco (tela: skill escolhida em `ui-regras`) | 3 | C2, C3, C13 | Sonnet | 24/12: prints claro e escuro de 6 estados (`prints/`), simplificação, segunda lente (1 defeito e buracos de teste corrigidos) e acabamento com `emil-design-eng`; falta ver no celular |
 | 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | 24/12: pré-release `app-teste` com APK assinado, `releases/latest` igual à de antes; revisão com 6 achados tratados |
 | 6 | QA no celular do Renan por 3 dias | 4, 5 | C15 | — | |
@@ -80,6 +84,8 @@ Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e
 - PR #132 (Mapa do dinheiro) fica parado.
 - Login Google e backup no Drive não funcionam sem Firebase próprio (inferência; igual ao fork de hoje).
 - Tarefa 4 precisa oferecer, para conta nova sem sucessão automática, "continua a carteira X": escolhida como conta à parte, repete na carteira nova o que já entrou (teste no núcleo).
+- Segurança, fora deste PR: a `main` não tem proteção e a chave de assinatura é segredo de repositório, então qualquer branch com push consegue lê-la num workflow, com ou sem este PR. Endurecer pede proteção da `main`, segredos num `environment` restrito a ela e chave própria para o APK de teste (que deixaria de instalar por cima do publicado). Decisão do Renan.
+- Aprender a categoria pela seleção múltipla e por subcategoria: o Cashew original não faz; candidato a voltar se fizer falta no QA.
 - Saldo da carteira começa em zero na data de início e não bate com o do banco; conferência de saldo segue como candidato a voltar.
 
 ## Retro

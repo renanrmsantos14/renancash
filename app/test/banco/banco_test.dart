@@ -330,6 +330,28 @@ void main() {
       expect(banco.estado.value.escolhidas, hasLength(2));
       expect(await todas(), hasLength(1));
     });
+
+    test('apagar todos os dados do app esquece token, contas e registro',
+        () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      expect(servidor.leituras, hasLength(1));
+
+      // O que o "Apagar todos os dados" do Cashew faz, na mesma ordem.
+      expect(await banco.esquecerTudo(), isNull);
+      await database.deleteEverything();
+      expect(pasta.listSync(), isEmpty);
+      expect(banco.estado.value.conectado, isFalse);
+      expect(banco.estado.value.escolhidas, isEmpty);
+      await banco.sincronizar();
+      expect(servidor.leituras, hasLength(1));
+
+      // Conectar de novo começa do zero: o que estava no app volta a entrar.
+      await configurar();
+      await sincronizar();
+      expect(await chaves(), ['mb:a']);
+    });
   });
 
   group('importação', () {
@@ -683,6 +705,44 @@ void main() {
       await sincronizar();
       expect(banco.estado.value.contasSemCarteira, isEmpty);
       expect(await chaves(), ['mb:a']);
+    });
+
+    test('conta parada: salvar outra mudança não a tira da lista', () async {
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      await apagarCarteira('mb:cartao');
+      await sincronizar();
+      expect(paradas(), ['cartao']);
+
+      // A tela mostra o cartão desmarcado, com o aviso: o usuário só mudou a data.
+      await escolher(
+        contas: [(conta: 'corrente', carteira: null)],
+        inicio: DateTime(2026, 11, 1),
+      );
+      expect(paradas(), ['cartao']);
+      expect(banco.estado.value.contasNovas, isEmpty);
+      expect(await database.getWalletInstanceOrNull('mb:cartao'), isNull);
+
+      await escolher();
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await chaves(), ['mb:a']);
+    });
+
+    test('erro do banco local: a tela não recebe os dados da transação',
+        () async {
+      servidor.transacoes = [compra('a', descricao: 'FARMACIA EXEMPLO')];
+      await configurar();
+      await database
+          .customStatement("CREATE TRIGGER falha BEFORE INSERT ON transactions "
+              "BEGIN SELECT RAISE(ABORT, 'falha de teste'); END");
+      await banco.sincronizar();
+      final erro = banco.estado.value.ultimoErro!;
+      expect(erro, startsWith('Não foi possível gravar no app ('));
+      expect(erro, isNot(contains('FARMACIA')));
+      expect(erro, isNot(contains('35.9')));
+      expect(erro, isNot(contains('INSERT')));
     });
 
     test('carteira apagada: a tela fica sabendo ao abrir, sem o servidor',
@@ -1359,6 +1419,49 @@ void main() {
       await sincronizar();
       expect(paradas(), isEmpty);
       expect(await onde(), {'mb:a': 'mb:cartao', 'mb:n': 'mb:cartao'});
+    });
+
+    test('carteira noutra moeda: salvar outra mudança não impede a retomada',
+        () async {
+      servidor.transacoes = [lanca('a', 1)];
+      await configurar();
+      await sincronizar();
+      await moedaDaCarteira('mb:cartao', 'usd');
+      await sincronizar();
+      expect(paradas(), ['cartao']);
+
+      await escolher(
+        contas: [(conta: 'corrente', carteira: null)],
+        inicio: DateTime(2026, 11, 1),
+      );
+      expect(paradas(), ['cartao']);
+
+      await moedaDaCarteira('mb:cartao', 'brl');
+      servidor.transacoes = [...servidor.transacoes, lanca('n', 3)];
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      expect(await onde(), {'mb:a': 'mb:cartao', 'mb:n': 'mb:cartao'});
+    });
+
+    test(
+        'carteira noutra moeda: marcada de novo com outra carteira, a conta lança nela',
+        () async {
+      servidor.transacoes = [lanca('a', 1)];
+      await configurar();
+      await sincronizar();
+      await moedaDaCarteira('mb:cartao', 'usd');
+      await sincronizar();
+      await criarCarteiraEmReal('casa');
+
+      await escolher(contas: [
+        (conta: 'corrente', carteira: null),
+        (conta: 'cartao', carteira: 'casa'),
+      ]);
+      servidor.transacoes = [...servidor.transacoes, lanca('n', 3)];
+      await sincronizar();
+      expect(paradas(), isEmpty);
+      // O que já tinha entrado fica onde está e não entra outra vez.
+      expect(await onde(), {'mb:a': 'mb:cartao', 'mb:n': 'casa'});
     });
 
     test('principal juntada numa carteira noutra moeda: a conta para',

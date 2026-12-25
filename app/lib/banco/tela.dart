@@ -200,7 +200,8 @@ class _TelaBancoState extends State<TelaBanco> {
     final confirmou = await openPopup<bool>(
       context,
       title: 'Desconectar?',
-      description: 'As transações que já entraram continuam no app.',
+      description:
+          'As transações que já entraram continuam no app. No servidor, o acesso deste aparelho vale até ser revogado no painel.',
       icon: _icone(Icons.link_off_outlined, Icons.link_off_rounded),
       onCancelLabel: 'Cancelar',
       onCancel: () => popRoute(context, false),
@@ -369,7 +370,9 @@ class _TelaBancoState extends State<TelaBanco> {
           nova: novas.contains(c.id),
           semCarteira: semCarteira.contains(c.id),
         ),
-        if (!escolhidas.contains(c.id) && _marcada(estado, c.id))
+        // A parada também escolhe: a carteira dela pode ter ido para outra moeda.
+        if ((!escolhidas.contains(c.id) || semCarteira.contains(c.id)) &&
+            _marcada(estado, c.id))
           _linhaDaCarteira(c.id),
       ],
       for (final e in desconectadas)

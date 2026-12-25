@@ -81,6 +81,9 @@ class ServicoFalso implements ServicoBanco {
     chamadas.add('desconectar');
     return erroDeDesconectar;
   }
+
+  @override
+  Future<String?> esquecerTudo() async => null;
 }
 
 Map<String, dynamic> contaJson(

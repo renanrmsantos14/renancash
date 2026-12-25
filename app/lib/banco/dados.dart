@@ -131,6 +131,11 @@ class ArquivoBanco {
     }
   }
 
+  Future<void> apagar() async {
+    final arquivo = await _arquivo;
+    if (await arquivo.exists()) await arquivo.delete();
+  }
+
   Future<void> gravar(DadosBanco dados) async {
     final arquivo = await _arquivo;
     await arquivo.parent.create(recursive: true);

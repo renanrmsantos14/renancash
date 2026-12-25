@@ -28,6 +28,9 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Marcar de novo uma conta parada traz só o que saiu com a carteira; o apagado uma a uma antes e o que está noutra carteira ficam como estão.
 - Conta desmarcada e marcada de novo: o registro do que já entrou por ela acompanha a carteira nova, com as contas que ela continuava (senão a reconexão do banco duplica).
 - A tela manda para `escolherContas` só as contas marcadas. A conta desconectada no banco (sem caixa) o serviço mantém sozinho, até a carteira dela ser apagada ou uma conta marcada escolher continuar essa carteira. Duas contas que só dividem a carteira não viram uma a anterior da outra.
+- Conta parada que a tela mostrava desmarcada e não veio marcada continua em `escolhidas` e em `semCarteira` (senão perde o aviso e não retoma quando a carteira volta para real). Marcada de novo, a tela mostra a linha da carteira, como para conta nova.
+- Erro que não é `FalhaBanco` vai para a tela só com o tipo: o texto do SQLite traz o comando e os dados da transação.
+- "Apagar todos os dados" do Cashew chama `banco.esquecerTudo()` antes de zerar o banco local (gancho em `app/lib/pages/aboutPage.dart`, registrado em `scripts/original/alterados.txt`). O gancho em si não tem teste: prova no celular.
 - Regra nova no serviço ou na tela ganha teste que falha sem ela: confira trocando a linha e rodando o teste.
 
 ## Roteiro

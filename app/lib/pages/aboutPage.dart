@@ -1,3 +1,4 @@
+import 'package:budget/banco/banco.dart';
 import 'dart:math';
 import 'package:budget/functions.dart';
 import 'package:budget/main.dart';
@@ -1004,6 +1005,7 @@ class AboutDeepLinking extends StatelessWidget {
 // Note that this is different than forceDeleteDB()
 Future clearDatabase(BuildContext context) async {
   openLoadingPopup(context);
+  await banco.esquecerTudo();
   await Future.wait([database.deleteEverything(), sharedPreferences.clear()]);
   await database.close();
   popRoute(context);

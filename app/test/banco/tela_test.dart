@@ -198,11 +198,34 @@ void main() {
 
     await tocar(tester, 'Cartão');
     expect(find.text(_avisoSemCarteira), findsNothing);
-    // Já era escolhida: volta para a própria carteira, sem perguntar.
-    expect(find.text('Carteira nova'), findsNothing);
+    // A própria carteira é o padrão. Dá para escolher outra: a dela pode ter ido para outra moeda.
+    expect(find.text('Carteira nova'), findsOneWidget);
     await tocar(tester, 'Salvar contas');
     expect(servico.contas,
         [(conta: 'a', carteira: null), (conta: 'b', carteira: null)]);
+  });
+
+  testWidgets('4: conta sem carteira não vai na lista ao salvar outra mudança',
+      (tester) async {
+    final servico = ServicoFalso(estado(
+      contas: [
+        contaJson('a', nome: 'Conta corrente'),
+        contaJson('b', nome: 'Cartão'),
+        contaJson('n', nome: 'Poupança'),
+      ],
+      escolhidas: [
+        escolhida('a', 'Conta corrente'),
+        escolhida('b', 'Cartão'),
+      ],
+      semCarteira: {'b'},
+    ));
+    await abrir(tester, servico);
+
+    await tocar(tester, 'Poupança');
+    await tocar(tester, 'Salvar contas');
+    // O serviço mantém a parada sozinho: mandá-la seria pedir a carteira de volta.
+    expect(servico.contas,
+        [(conta: 'a', carteira: null), (conta: 'n', carteira: null)]);
   });
 
   testWidgets('5: conta nova continua uma carteira em real que já existe',
@@ -296,8 +319,11 @@ void main() {
     await abrir(tester, servico);
 
     await tocar(tester, 'Desconectar');
-    expect(find.text('As transações que já entraram continuam no app.'),
-        findsOneWidget);
+    expect(
+      find.text(
+          'As transações que já entraram continuam no app. No servidor, o acesso deste aparelho vale até ser revogado no painel.'),
+      findsOneWidget,
+    );
     await tocar(tester, 'Cancelar');
     expect(servico.chamadas, isEmpty);
 
