@@ -1194,6 +1194,73 @@ void main() {
       });
     });
 
+    test('saldo com centavos quebrados: arredonda', () {
+      final app = AppFalso([inter])
+        ..sincronizar([conta('c1', saldo: 0.29)], const []);
+      expect(app.locais[chave]!.centavos, 29);
+    });
+
+    test('duas contas correntes, uma ainda sem saldo: espera as duas', () {
+      final semSaldo = conta('c2', name: 'Conta Inter 2');
+      final app = AppFalso([inter])..escolher(semSaldo, carteira: 'mb:c1');
+      final movimento = [...txs, tx('b', 'c2', '2026-12-11', 'BAR', -50)];
+      app.sincronizar([corrente, semSaldo], movimento);
+      expect(saldos(app), isEmpty);
+      // Sem o saldo, a leitura completa não adiantaria: não é pedida.
+      final parcial =
+          app.sincronizar([corrente, semSaldo], movimento, completa: false);
+      expect(parcial.proximoDesde, isNotNull);
+      app.sincronizar(
+          [corrente, conta('c2', name: 'Conta Inter 2', saldo: 300)],
+          movimento);
+      expect(saldos(app), [chave]);
+      expect(total(app, 'mb:c1'), 130000);
+    });
+
+    group('servidor no meio de uma sincronização', () {
+      // O servidor grava as contas, já com o saldo novo, antes de importar as transações delas.
+      const fim = '2026-12-24T11:00:30.000Z';
+      final gravada = conta('c1', saldo: 1000, atualizada: fim);
+      final depois =
+          conta('c1', saldo: 1000, atualizada: '2026-12-24T11:00:31.000Z');
+
+      test('conta gravada depois da última que terminou: espera as transações',
+          () {
+        final app = AppFalso([inter]);
+        app.sincronizar([depois], const [], sincronizada: fim);
+        expect(saldos(app), isEmpty);
+        // A leitura completa não traria o que o servidor ainda não importou: não é pedida.
+        final parcial = app.sincronizar([depois], const [],
+            completa: false, sincronizada: fim);
+        expect(parcial.proximoDesde, isNotNull);
+        // Terminou: a parcial pede a completa, e o saldo inicial nasce com as transações na conta.
+        const terminou = '2026-12-24T11:02:00.000Z';
+        final pedida = app.sincronizar([depois], txs,
+            completa: false, sincronizada: terminou);
+        expect(pedida.proximoDesde, isNull);
+        app.sincronizar([depois], txs, sincronizada: terminou);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('conta gravada pela última que terminou: lança', () {
+        final app = AppFalso([inter])
+          ..sincronizar([gravada], txs, sincronizada: fim);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('servidor que ainda não terminou nenhuma: espera', () {
+        final app = AppFalso([inter])
+          ..sincronizar([corrente], txs, sincronizada: null);
+        expect(saldos(app), isEmpty);
+      });
+
+      test('conta sem a data em que foi gravada: espera', () {
+        final app = AppFalso([inter])
+          ..sincronizar([conta('c1', saldo: 1000, atualizada: '')], txs);
+        expect(saldos(app), isEmpty);
+      });
+    });
+
     group('data de início', () {
       final comVespera = [...txs, tx('v', 'c1', '2026-11-20', 'VESPERA', -80)];
       const nova = 'mb:saldo-inicial:c1:2026-11-01';
@@ -1222,12 +1289,65 @@ void main() {
         expect(total(app, 'mb:c1'), 100000);
       });
 
-      test('recuada sem nada mais antigo: fica na data em que está', () {
+      test(
+          'recuada sem nada mais antigo: vai para a data nova, e a que chega '
+          'atrasada depois fica à vista', () {
         final app = AppFalso([inter])..sincronizar([corrente], txs);
+        final valor = app.locais[chave]!.centavos;
         app.dataInicio = '2026-11-01';
         final plano = app.sincronizar([corrente], txs);
-        expect(plano.inserir, isEmpty);
-        expect(plano.remover, isEmpty);
+        expect(plano.remover, [chave]);
+        expect([for (final l in plano.inserir) l.chave], [nova]);
+        expect(app.locais[nova]!.centavos, valor);
+        app.sincronizar([corrente], comVespera, completa: false);
+        expect(saldos(app), [nova]);
+        expect(total(app, 'mb:c1'), 100000 - 8000);
+      });
+
+      test('recuada com transação nova na mesma leitura: só a antiga sai', () {
+        final app = AppFalso([inter])..sincronizar([corrente], txs);
+        app.dataInicio = '2026-11-01';
+        app.sincronizar([
+          corrente
+        ], [
+          ...comVespera,
+          tx('n', 'c1', '2026-12-20', 'PADARIA', -15),
+        ]);
+        expect(total(app, 'mb:c1'), 100000 - 1500);
+      });
+
+      test('recuada com o saldo inicial levado para outra carteira: fica lá',
+          () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        final valor = app.locais[chave]!.centavos;
+        app.mover(chave, 'Y');
+        app.dataInicio = '2026-11-01';
+        app.sincronizar([corrente], comVespera);
+        expect(total(app, 'Y'), valor);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test('recuada numa leitura sem o saldo do banco: o total não muda', () {
+        final app = AppFalso([inter])..sincronizar([corrente], comVespera);
+        app.dataInicio = '2026-11-01';
+        app.sincronizar([inter], comVespera);
+        expect(saldos(app), [nova]);
+        expect(total(app, 'mb:c1'), 100000);
+      });
+
+      test(
+          'recuada numa carteira em que a conta corrente já não lança: o '
+          'total dela não muda', () {
+        final credito = cartao('k1');
+        final app = AppFalso([inter])..escolher(credito, carteira: 'mb:c1');
+        app.sincronizar([corrente, credito], txs);
+        app.trocarCarteira('c1', 'X');
+        // Compra antiga do cartão, que continua na carteira de onde a conta corrente saiu.
+        final comCompra = [...txs, tx('k', 'k1', '2026-11-25', 'LOJA', 30)];
+        app.dataInicio = '2026-11-01';
+        app.sincronizar([corrente, credito], comCompra);
+        expect(app.locais['mb:k']!.carteira, 'mb:c1');
+        expect(total(app, 'mb:c1'), 100000);
       });
 
       test('recuada com o saldo inicial editado: fica como está', () {
@@ -1248,14 +1368,15 @@ void main() {
         expect(saldos(app), isEmpty);
       });
 
-      test('recuada depois de a conta trocar de carteira: só o da nova muda',
-          () {
+      test(
+          'recuada depois de a conta trocar de carteira: os dois vão para a '
+          'data nova e os totais não mudam', () {
         final app = AppFalso([inter])..sincronizar([corrente], comVespera);
         app.trocarCarteira('c1', 'X');
         app.sincronizar([corrente], comVespera);
         app.dataInicio = '2026-11-01';
         app.sincronizar([corrente], comVespera);
-        expect(saldos(app), [chave, 'mb:saldo-inicial:c1:2026-11-01']);
+        expect(saldos(app), [nova, '$nova:2']);
         expect(total(app, 'X'), 100000);
         expect(total(app, 'mb:c1'), 100000);
       });
@@ -1267,6 +1388,7 @@ void main() {
         app.juntar('mb:c2', 'mb:c1');
         app.dataInicio = '2026-11-01';
         app.sincronizar([corrente, outra], comVespera);
+        expect(saldos(app), [nova, 'mb:saldo-inicial:c2:2026-11-01']);
         expect(total(app, 'mb:c1'), 130000);
       });
 

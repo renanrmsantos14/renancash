@@ -6,9 +6,12 @@ import 'resposta.dart';
 import 'texto.dart';
 
 const _limiteNome = 250;
-const _chaveDoSaldo = '${prefixoBanco}saldo-inicial:';
+const _prefixoDoSaldo = '${prefixoBanco}saldo-inicial:';
 const _nomeDoSaldo = 'Saldo inicial';
 final _formatoData = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// Fim da chave do saldo inicial, `mb:saldo-inicial:<conta>:<AAAA-MM-DD>` ou com `:<n>` depois.
+final _dataNaChaveDoSaldo = RegExp(r':\d{4}-\d{2}-\d{2}(:\d+)?$');
 
 /// O que o app deve fazer com uma resposta do servidor.
 class PlanoImportacao {
@@ -238,91 +241,103 @@ PlanoImportacao planejarImportacao({
     memoria.excluir(item);
   }
 
-  // Saldo inicial: na primeira leitura completa em que uma conta corrente lança numa carteira, uma transação de ajuste
-  // faz a carteira bater com o saldo do banco, pela mesma conta do "Corrigir saldo total" do Cashew: o saldo menos tudo
-  // o que há na carteira. Depois só as transações mexem no saldo. A leitura parcial pode não trazer tudo o que o saldo
-  // do banco já conta, e por isso só pede a completa.
+  // Saldo inicial: uma transação de ajuste faz a carteira da conta corrente bater com o saldo do banco, uma vez. Depois
+  // só as transações mexem no saldo. Vale o que está na carteira, onde quer que tenha entrado, e o que o usuário apagou
+  // dela, que não volta. É da carteira, não da conta: fica onde foi lançado quando a conta passa a lançar noutra.
+  bool ehSaldo(_Item i) => i.chave.startsWith(_prefixoDoSaldo);
+  void lancarSaldo(String base, String carteira, int centavos) {
+    // A conta pode ter saldo inicial noutra carteira, com a mesma data de início.
+    var chave = '$base:$dataInicio';
+    for (var n = 2; memoria.temChave(chave); n++) {
+      chave = '$base:$dataInicio:$n';
+    }
+    final conteudo = Conteudo(
+      data: dataInicio,
+      centavos: centavos,
+      descricao: _nomeDoSaldo,
+    );
+    memoria.incluir(_Item(
+      chave: chave,
+      carteira: carteira,
+      lancado: conteudo,
+      atual: conteudo,
+      categoria: categoriaAjuste,
+      vinculos: const [],
+    ));
+    inserir.add(Lancamento(
+      chave: chave,
+      carteira: carteira,
+      nome: _nomeDoSaldo,
+      centavos: centavos,
+      data: dataInicio,
+      categoria: categoriaAjuste,
+    ));
+  }
+
+  // Data de início recuada: o saldo inicial intocado vai para a data nova, e o que entra com data anterior à dele sai
+  // do valor. O total da carteira não muda, e a diferença para o banco que já existia continua à vista. Não usa o saldo
+  // do banco nem depende de a conta ainda lançar na carteira.
+  final entram = List.of(inserir);
+  final absorvidas = <String>{};
+  for (final i in memoria.itens.where(ehSaldo).toList()) {
+    final local = locaisPorChave[i.chave];
+    if (local == null ||
+        !_intocada(i, local) ||
+        i.lancado.data.compareTo(dataInicio) <= 0) {
+      continue;
+    }
+    var centavos = i.lancado.centavos;
+    for (final l in entram) {
+      if (l.carteira == local.carteira &&
+          l.data.compareTo(i.lancado.data) < 0 &&
+          absorvidas.add(l.chave)) {
+        centavos -= l.centavos;
+      }
+    }
+    remover.add(i.chave);
+    memoria.excluir(i);
+    lancarSaldo(
+      i.chave.replaceFirst(_dataNaChaveDoSaldo, ''),
+      local.carteira,
+      centavos,
+    );
+  }
+
+  // Nasce na primeira leitura completa em que a carteira tem conta corrente e não tem saldo inicial, pela conta do
+  // "Corrigir saldo total" do Cashew: o saldo do banco menos tudo o que há na carteira. Espera o saldo de todas as
+  // contas correntes dela. A leitura parcial pode não trazer tudo o que o saldo já conta, e por isso só pede a completa.
   final correntes = <String, List<ContaBanco>>{};
   for (final c in resposta.contas) {
-    if (c.balance != null && c.type == 'BANK' && contasAtivas.contains(c.id)) {
-      (correntes[escolhidaPorConta[c.id]!.carteira] ??= []).add(c);
+    if (c.type == 'BANK' && contasAtivas.contains(c.id)) {
+      (correntes[carteiraDe(c.id)] ??= []).add(c);
     }
   }
   var faltaSaldo = false;
-  for (final MapEntry(key: carteira, value: contas) in correntes.entries) {
-    final entram = [
-      for (final l in inserir)
-        if (l.carteira == carteira) l,
-    ];
-    void lancar(int centavos) {
-      // A conta pode ter saldo inicial noutra carteira, com a mesma data de início.
-      final base = '$_chaveDoSaldo${contas.first.id}:$dataInicio';
-      var chave = base;
-      for (var n = 2; memoria.temChave(chave); n++) {
-        chave = '$base:$n';
-      }
-      final conteudo = Conteudo(
-        data: dataInicio,
-        centavos: centavos,
-        descricao: _nomeDoSaldo,
-      );
-      memoria.incluir(_Item(
-        chave: chave,
-        carteira: carteira,
-        lancado: conteudo,
-        atual: conteudo,
-        categoria: categoriaAjuste,
-        // É da carteira, não da conta: fica onde foi lançado quando a conta passa a lançar noutra.
-        vinculos: const [],
-      ));
-      inserir.add(Lancamento(
-        chave: chave,
-        carteira: carteira,
-        nome: _nomeDoSaldo,
-        centavos: centavos,
-        data: dataInicio,
-        categoria: categoriaAjuste,
-      ));
-    }
-
-    // Os que estão na carteira, onde quer que tenham entrado, e os que o usuário apagou dela, que não voltam.
-    final saldos = [
-      for (final i in memoria.itens)
-        if (i.chave.startsWith(_chaveDoSaldo) &&
-            (locaisPorChave[i.chave]?.carteira ?? i.carteira) == carteira)
-          i,
-    ];
-    if (saldos.isEmpty) {
-      if (!resposta.completa) {
-        faltaSaldo = true;
-        continue;
-      }
-      var total = totais[carteira] ?? 0;
-      for (final l in entram) {
-        total += l.centavos;
-      }
-      for (final removida in remover) {
-        final local = locaisPorChave[removida]!;
-        if (local.carteira == carteira) total -= local.centavos;
-      }
-      lancar(contas.fold(0, (soma, c) => soma + (c.balance! * 100).round()) -
-          total);
+  for (final MapEntry(key: carteira, value: daCarteira) in correntes.entries) {
+    final saldos = [for (final c in daCarteira) resposta.saldoDe(c)];
+    if (saldos.contains(null) ||
+        memoria.itens.any((i) =>
+            ehSaldo(i) &&
+            (locaisPorChave[i.chave]?.carteira ?? i.carteira) == carteira)) {
       continue;
     }
-    // Data de início recuada: o que entra com data anterior à do saldo inicial sai do valor dele, que vai para a data
-    // nova. O total da carteira não muda, e a diferença para o banco que já existia continua à vista.
-    for (final i in saldos) {
-      final local = locaisPorChave[i.chave];
-      final antigas = [
-        for (final l in entram)
-          if (l.data.compareTo(i.lancado.data) < 0) l.centavos,
-      ];
-      if (antigas.isEmpty || local == null || !_intocada(i, local)) continue;
-      remover.add(i.chave);
-      memoria.excluir(i);
-      lancar(antigas.fold(i.lancado.centavos, (resto, c) => resto - c));
-      break;
+    if (!resposta.completa) {
+      faltaSaldo = true;
+      continue;
     }
+    var total = totais[carteira] ?? 0;
+    for (final l in inserir) {
+      if (l.carteira == carteira) total += l.centavos;
+    }
+    for (final removida in remover) {
+      final local = locaisPorChave[removida]!;
+      if (local.carteira == carteira) total -= local.centavos;
+    }
+    lancarSaldo(
+      '$_prefixoDoSaldo${daCarteira.first.id}',
+      carteira,
+      saldos.fold(0, (soma, saldo) => soma + saldo!) - total,
+    );
   }
 
   return PlanoImportacao(

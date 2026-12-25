@@ -11,6 +11,7 @@ Map<String, dynamic> conta(
   String bank = 'Banco Inter',
   int removida = 0,
   num? saldo,
+  String atualizada = '2026-12-24T11:00:00.000Z',
 }) =>
     {
       'id': id,
@@ -19,6 +20,7 @@ Map<String, dynamic> conta(
       'name': name,
       'bank': bank,
       'balance': saldo,
+      'updated_at': atualizada,
       'removida': removida,
     };
 
@@ -179,10 +181,12 @@ class AppFalso {
     List<Map<String, dynamic>> transacoes, {
     List<String> removidas = const [],
     bool completa = true,
+    String? sincronizada = '2026-12-24T11:00:30.000Z',
   }) {
     final resposta = jsonDecode(jsonEncode({
       'agora': '2026-12-24T12:00:00.000Z',
       'completo': completa,
+      'sincronizado_em': sincronizada,
       'contas': contasDoBanco,
       'transacoes': transacoes,
       'removidas': removidas,

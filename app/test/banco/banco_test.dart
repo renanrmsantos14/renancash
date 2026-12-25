@@ -45,6 +45,9 @@ class Servidor {
   /// `desde` de cada leitura recebida.
   final leituras = <String?>[];
 
+  /// Fim da última sincronização do servidor que deu certo; as contas de `conta` foram gravadas antes dela.
+  String? sincronizadoEm = '2026-12-24T11:00:30.000Z';
+
   Future<void> _atender(HttpRequest r) async {
     final corpo = await utf8.decodeStream(r);
     var saida = status ?? 200;
@@ -72,6 +75,7 @@ class Servidor {
         'transacoes': transacoes,
         'removidas': removidas,
         'config': {},
+        'sincronizado_em': sincronizadoEm,
       };
     }
     r.response.statusCode = saida;
@@ -97,6 +101,7 @@ Map<String, dynamic> conta(
       'name': name,
       'bank': 'Banco Teste',
       'balance': saldo,
+      'updated_at': '2026-12-24T11:00:00.000Z',
       'removida': removida,
     };
 
@@ -1691,6 +1696,27 @@ void main() {
       comSaldo(1000);
       await sincronizar();
       expect((await database.getTransactionFromPk(chave)).amount, 900);
+      expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
+    });
+
+    test('servidor no meio de uma sincronização: espera ela terminar',
+        () async {
+      // O servidor grava o saldo das contas antes de importar as transações delas.
+      servidor.sincronizadoEm = '2026-12-24T10:59:00.000Z';
+      comSaldo(1000);
+      await configurar();
+      await sincronizar();
+      expect(await saldos(), isEmpty);
+      servidor.leituras.clear();
+      await sincronizar();
+      expect(servidor.leituras, [isNotNull]);
+      servidor.sincronizadoEm = '2026-12-24T11:00:30.000Z';
+      servidor.transacoes = [
+        compra('a', conta: 'corrente', valor: -200),
+        compra('s', conta: 'corrente', valor: 5000),
+      ];
+      await sincronizar();
+      expect(await saldos(), [chave]);
       expect(await totalDa('mb:corrente'), closeTo(1000, 0.001));
     });
 

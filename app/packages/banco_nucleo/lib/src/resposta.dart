@@ -7,6 +7,7 @@ class ContaBanco {
     this.name,
     this.bank,
     this.balance,
+    this.atualizada,
     this.removida = false,
   });
 
@@ -17,6 +18,7 @@ class ContaBanco {
         name: json['name'] as String?,
         bank: json['bank'] as String?,
         balance: (json['balance'] as num?)?.toDouble(),
+        atualizada: DateTime.tryParse(json['updated_at'] as String? ?? ''),
         removida: json['removida'] == 1,
       );
 
@@ -28,6 +30,9 @@ class ContaBanco {
   final String? name;
   final String? bank;
   final double? balance;
+
+  /// Início da sincronização do servidor que gravou a conta, e o saldo dela, pela última vez.
+  final DateTime? atualizada;
 
   /// A conexão foi removida no servidor; as transações antigas continuam lá.
   final bool removida;
@@ -82,6 +87,7 @@ class RespostaBanco {
     this.contas = const [],
     this.transacoes = const [],
     this.removidas = const [],
+    this.sincronizada,
   });
 
   factory RespostaBanco.fromJson(Map<String, dynamic> json) => RespostaBanco(
@@ -98,6 +104,8 @@ class RespostaBanco {
         removidas: [
           for (final id in json['removidas'] as List<dynamic>) id as String,
         ],
+        sincronizada:
+            DateTime.tryParse(json['sincronizado_em'] as String? ?? ''),
       );
 
   /// Cursor do servidor para o próximo `desde`.
@@ -108,4 +116,21 @@ class RespostaBanco {
   final List<ContaBanco> contas;
   final List<TransacaoBanco> transacoes;
   final List<String> removidas;
+
+  /// Fim da última sincronização do servidor que deu certo.
+  final DateTime? sincronizada;
+
+  /// Saldo da conta em centavos; nulo quando o servidor não o informa ou ainda não terminou a sincronização que o
+  /// gravou. O servidor grava o saldo de todas as contas antes de importar as transações: até terminar, o saldo já
+  /// conta transações que esta resposta não traz.
+  int? saldoDe(ContaBanco conta) {
+    final saldo = conta.balance, gravada = conta.atualizada, fim = sincronizada;
+    if (saldo == null ||
+        gravada == null ||
+        fim == null ||
+        gravada.isAfter(fim)) {
+      return null;
+    }
+    return (saldo * 100).round();
+  }
 }
