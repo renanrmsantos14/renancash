@@ -31,6 +31,8 @@ class ResumoMes {
         saiuNoDia[dia] = (saiuNoDia[dia] ?? 0) - valor;
         final (_, antes) = _porCategoria[t.categoryFk] ?? (null, 0.0);
         _porCategoria[t.categoryFk] = (item.category, antes - valor);
+        final noDia = _categoriaNoDia[t.categoryFk] ??= {};
+        noDia[dia] = (noDia[dia] ?? 0) - valor;
       }
     }
   }
@@ -40,13 +42,17 @@ class ResumoMes {
   final entrouNoDia = <DateTime, double>{};
   final saiuNoDia = <DateTime, double>{};
   final _porCategoria = <String, (TransactionCategory, double)>{};
+  final _categoriaNoDia = <String, Map<DateTime, double>>{};
 
-  /// Quanto já tinha saído ao fim de cada dia, do 1 ao último de [mes].
-  List<double> acumulado(DateTime mes) {
+  /// Quanto já tinha saído ao fim de cada dia de [periodo]; com [categoria],
+  /// só nela.
+  List<double> acumulado(DateTimeRange periodo, {String? categoria}) {
+    final noDia =
+        categoria == null ? saiuNoDia : _categoriaNoDia[categoria] ?? const {};
     var soma = 0.0;
     return [
-      for (var d = 1; d <= periodoDoMes(mes).end.day; d++)
-        soma += saiuNoDia[DateTime(mes.year, mes.month, d)] ?? 0,
+      for (var i = 0; i < diasEntre(periodo.start, periodo.end); i++)
+        soma += noDia[diaMais(periodo.start, i)] ?? 0,
     ];
   }
 
@@ -61,18 +67,19 @@ DateTimeRange periodoDoMes(DateTime mes) => DateTimeRange(
     start: DateTime(mes.year, mes.month),
     end: DateTime(mes.year, mes.month + 1, 0));
 
-Stream<List<TransactionWithCategory>> transacoesDoMes(DateTime mes,
-    {SearchFilters? filtros}) {
-  final periodo = periodoDoMes(mes);
-  return database.getTransactionCategoryWithDay(
-    periodo.start,
-    periodo.end,
-    budgetTransactionFilters: null,
-    memberTransactionFilters: null,
-    searchFilters: filtros,
-    limit: 100000,
-  );
-}
+DateTime diaMais(DateTime dia, int quantos) =>
+    DateTime(dia.year, dia.month, dia.day + quantos);
+
+Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo,
+        {SearchFilters? filtros}) =>
+    database.getTransactionCategoryWithDay(
+      periodo.start,
+      periodo.end,
+      budgetTransactionFilters: null,
+      memberTransactionFilters: null,
+      searchFilters: filtros,
+      limit: 100000,
+    );
 
 /// Gasto de um orçamento no período, com a mesma consulta do cartão do Cashew.
 Stream<double> gastoDoOrcamento(
@@ -147,6 +154,25 @@ class _GastoDoOrcamentoState extends State<GastoDoOrcamento> {
         builder: (context, lido) => widget.builder(context, lido.data,
             budgetAmountToPrimaryCurrency(_carteiras, widget.orcamento)),
       );
+}
+
+/// O orçamento mensal de uma categoria só, no mesmo [periodo].
+Budget? orcamentoDaCategoria(
+    List<Budget> orcamentos, String categoria, DateTimeRange periodo) {
+  for (final o in orcamentos) {
+    if (o.income ||
+        o.archived ||
+        o.addedTransactionsOnly ||
+        o.sharedKey != null ||
+        o.reoccurrence != BudgetReoccurence.monthly ||
+        o.periodLength != 1 ||
+        o.amount <= 0 ||
+        (o.categoryFks ?? const []).length != 1 ||
+        o.categoryFks!.single != categoria) continue;
+    final p = getBudgetDate(o, periodo.end);
+    if (p.start.justDay() == periodo.start.justDay()) return o;
+  }
+  return null;
 }
 
 /// O orçamento do mês inteiro: mensal, de gasto e sem recorte de categoria.

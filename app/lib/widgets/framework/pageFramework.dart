@@ -1,4 +1,3 @@
-import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/pele.dart' show alturaCabecalho;
 import 'dart:async';
 import 'dart:math';
@@ -76,8 +75,6 @@ class PageFramework extends StatefulWidget {
     this.backButtonOpacity,
     this.forceBackgroundColors = false,
     this.scrollbar = true,
-    this.luz = false,
-    this.corDaLuz,
   }) : super(key: key);
 
   final String title;
@@ -130,9 +127,6 @@ class PageFramework extends StatefulWidget {
   final ScrollController? scrollController;
   final Widget? selectedTransactionsAppBar;
   final double? backButtonOpacity;
-  // Painel: luz no topo, em tela estreita; sem cor, vale a do mês
-  final bool luz;
-  final Color? corDaLuz;
   final bool forceBackgroundColors;
   final bool scrollbar;
 
@@ -483,9 +477,7 @@ class PageFrameworkState extends State<PageFramework>
 
     Widget scaffold = Scaffold(
       resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
-      backgroundColor: widget.luz && enableDoubleColumn(context) == false
-          ? Colors.transparent
-          : widget.backgroundColor,
+      backgroundColor: widget.backgroundColor,
       body: widget.bodyBuilder != null
           ? Padding(
               // Como aba, o corpo passa por baixo da barra flutuante
@@ -535,7 +527,6 @@ class PageFrameworkState extends State<PageFramework>
               ],
             ),
     );
-    if (widget.luz) scaffold = ComLuz(cor: widget.corDaLuz, child: scaffold);
     Widget? dragDownToDismissScaffold = null;
     if (widget.dragDownToDismiss) {
       dragDownToDismissScaffold = Listener(

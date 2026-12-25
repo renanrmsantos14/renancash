@@ -1,83 +1,62 @@
-/// A curva do mês: quanto já saiu, dia a dia, contra o mês anterior. Arrastar o
-/// dedo mostra o valor de um dia.
+/// O gasto acumulado do período contra uma guia: o ritmo do orçamento ou o
+/// período anterior. Arrastar o dedo escolhe um dia.
 library;
 
 import 'dart:math';
 
-import 'package:budget/banco/painel/componentes.dart';
-import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-class CurvaMes extends StatefulWidget {
-  const CurvaMes({
+class Curva extends StatefulWidget {
+  const Curva({
     super.key,
-    required this.mes,
-    required this.dias,
-    required this.anterior,
+    required this.valores,
+    required this.total,
+    required this.guia,
+    required this.cor,
+    required this.aoTocar,
+    this.altura = 190,
   });
 
-  final DateTime mes;
+  /// Acumulado por dia, só até hoje.
+  final List<double> valores;
 
-  /// Acumulado por dia. No mês atual, só o que vai até hoje é desenhado.
-  final List<double> dias;
-  final List<double> anterior;
+  /// Dias do período inteiro.
+  final int total;
+  final List<double> guia;
+  final Color cor;
+
+  /// Dia sob o dedo; nulo ao soltar.
+  final ValueChanged<int?> aoTocar;
+  final double altura;
 
   @override
-  State<CurvaMes> createState() => _CurvaMesState();
+  State<Curva> createState() => _CurvaState();
 }
 
-class _CurvaMesState extends State<CurvaMes> {
+class _CurvaState extends State<Curva> {
   int? _tocado;
 
-  int get _ultimo {
-    final hoje = DateTime.now();
-    if (ehMesAtual(widget.mes)) return hoje.day - 1;
-    return widget.mes.isAfter(hoje) ? 0 : widget.dias.length - 1;
-  }
-
   void _tocar(double x, double largura) {
-    final dia = (x / largura * (widget.dias.length - 1))
+    final dia = (x / largura * (widget.total - 1))
         .round()
-        .clamp(0, _ultimo)
+        .clamp(0, widget.valores.length - 1)
         .toInt();
     if (dia == _tocado) return;
     HapticFeedback.selectionClick();
     setState(() => _tocado = dia);
+    widget.aoTocar(dia);
   }
 
-  void _soltar() => setState(() => _tocado = null);
-
-  /// O dia marcado, ou o mês até agora.
-  String _legenda(BuildContext context, int dia) {
-    final valor = dinheiro(context, widget.dias[dia], simbolo: true);
-    return _tocado == null ? 'Saiu $valor' : 'Até dia ${dia + 1} saiu $valor';
-  }
-
-  String? _comparacao(BuildContext context, int dia) {
-    if (widget.anterior.isEmpty || widget.anterior.last <= 0) return null;
-    final antes = widget.anterior[min(dia, widget.anterior.length - 1)];
-    final diferenca = widget.dias[dia] - antes;
-    final nome = nomeDoMes(DateTime(widget.mes.year, widget.mes.month - 1))
-        .toLowerCase();
-    if (diferenca.abs() < 1) return 'igual a $nome';
-    return '${dinheiro(context, diferenca.abs())} '
-        '${diferenca > 0 ? 'a mais' : 'a menos'} que $nome';
+  void _soltar() {
+    setState(() => _tocado = null);
+    widget.aoTocar(null);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = Tons.of(context);
-    final escuro = Theme.of(context).brightness == Brightness.dark;
-    final dia = min(_tocado ?? _ultimo, widget.dias.length - 1);
-    final legenda = _legenda(context, dia);
-    final comparacao = _comparacao(context, dia);
-    return Semantics(
-      label: [legenda, if (comparacao != null) comparacao].join(', '),
-      excludeSemantics: true,
-      child: Column(children: [
-        LayoutBuilder(
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: LayoutBuilder(
           builder: (context, limites) => GestureDetector(
             behavior: HitTestBehavior.opaque,
             onHorizontalDragStart: (d) =>
@@ -87,169 +66,152 @@ class _CurvaMesState extends State<CurvaMes> {
             onHorizontalDragEnd: (_) => _soltar(),
             onHorizontalDragCancel: _soltar,
             child: RepaintBoundary(
-              child: ValueListenableBuilder<Luz>(
-                valueListenable: luzDoMes,
-                builder: (context, luz, _) => TweenAnimationBuilder<double>(
-                  key: ValueKey(widget.mes),
-                  tween: Tween(begin: 0, end: 1),
-                  duration: tempo(context, 300),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, v, _) => CustomPaint(
-                    size: Size(limites.maxWidth, 168),
-                    painter: _Curva(
-                      dias: widget.dias.sublist(0, _ultimo + 1),
-                      anterior: widget.anterior,
-                      total: widget.dias.length,
-                      marcado: dia,
-                      tocando: _tocado != null,
-                      visivel: v,
-                      linha: escuro
-                          ? Color.lerp(luz.noEscuro, Colors.white, 0.42)!
-                          : luz.noClaro,
-                      brilho: escuro,
-                      fraca: t.trilho,
-                    ),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: tempo(context, 300),
+                curve: Curves.easeOutCubic,
+                builder: (context, v, _) => CustomPaint(
+                  size: Size(limites.maxWidth, widget.altura),
+                  painter: _Traco(
+                    valores: widget.valores,
+                    guia: widget.guia,
+                    total: widget.total,
+                    tocado: _tocado,
+                    visivel: v,
+                    cor: widget.cor,
+                    fraca: Tons.of(context).fraco,
+                    fundo: Tons.of(context).fundo,
                   ),
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Pontas(legenda, comparacao),
-        ),
-      ]),
-    );
-  }
+      );
 }
 
-class _Curva extends CustomPainter {
-  const _Curva({
-    required this.dias,
-    required this.anterior,
+class _Traco extends CustomPainter {
+  const _Traco({
+    required this.valores,
+    required this.guia,
     required this.total,
-    required this.marcado,
-    required this.tocando,
+    required this.tocado,
     required this.visivel,
-    required this.linha,
-    required this.brilho,
+    required this.cor,
     required this.fraca,
+    required this.fundo,
   });
 
-  final List<double> dias, anterior;
-  final int total, marcado;
-  final bool tocando;
-
-  /// Halo em volta da linha: só no escuro, onde ele aparece.
-  final bool brilho;
+  final List<double> valores, guia;
+  final int total;
+  final int? tocado;
   final double visivel;
-  final Color linha, fraca;
+  final Color cor, fraca, fundo;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final maior = [1.0, ...dias, ...anterior].reduce(max);
+    if (valores.isEmpty) return;
+    final maior = [1.0, ...valores, ...guia].reduce(max);
     // Folga para o traço e a bolinha não cortarem na borda.
-    const folga = 12.0;
+    const folga = 8.0;
     Offset ponto(int dia, double valor) => Offset(
           folga + (size.width - 2 * folga) * dia / max(1, total - 1),
           size.height - folga - (size.height - 2 * folga) * valor / maior,
         );
-    // Suave e sempre subindo: a inclinação em cada dia é a média harmônica das
-    // vizinhas (Fritsch-Carlson), então a curva nunca passa do valor real.
-    Path caminho(List<double> valores) {
-      final p = [for (final (i, v) in valores.take(total).indexed) ponto(i, v)];
-      final linha = Path()..moveTo(p.first.dx, p.first.dy);
-      if (p.length < 2) return linha;
-      final passo = p[1].dx - p[0].dx;
-      final sobe = [
-        for (var i = 1; i < p.length; i++) (p[i].dy - p[i - 1].dy) / passo
-      ];
-      double inclina(int i) {
-        if (i == 0) return sobe.first;
-        if (i == p.length - 1) return sobe.last;
-        final (a, b) = (sobe[i - 1], sobe[i]);
-        return a * b <= 0 ? 0 : 2 * a * b / (a + b);
-      }
+    Path caminho(List<double> lista) => Path()
+      ..addPolygon(
+          [for (final (i, v) in lista.take(total).indexed) ponto(i, v)], false);
 
-      for (var i = 1; i < p.length; i++) {
-        final (a, b) = (p[i - 1], p[i]);
-        linha.cubicTo(a.dx + passo / 3, a.dy + inclina(i - 1) * passo / 3,
-            b.dx - passo / 3, b.dy - inclina(i) * passo / 3, b.dx, b.dy);
+    if (guia.length > 1) {
+      final pontinhos = Paint()..color = fraca.withOpacity(0.65);
+      for (final m in caminho(guia).computeMetrics()) {
+        for (var d = 0.0; d <= m.length; d += 6) {
+          canvas.drawCircle(m.getTangentForOffset(d)!.position, 0.8, pontinhos);
+        }
       }
-      return linha;
     }
 
-    final traco = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    if (anterior.isNotEmpty && anterior.last > 0) {
-      canvas.drawPath(
-          caminho(anterior),
-          traco
-            ..color = fraca
-            ..strokeWidth = 2);
-    }
-    if (dias.isEmpty) return;
-
-    final fim = ponto(dias.length - 1, dias.last);
+    final aqui = tocado ?? valores.length - 1;
+    final fim = ponto(valores.length - 1, valores.last);
     canvas.save();
     canvas
         .clipRect(Rect.fromLTRB(0, 0, (fim.dx + folga) * visivel, size.height));
-    final curva = caminho(dias);
-    final area = Path.from(curva)
-      ..lineTo(fim.dx, size.height)
-      ..lineTo(folga, size.height)
-      ..close();
     canvas.drawPath(
-      area,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [linha.withOpacity(0.3), linha.withOpacity(0)],
-        ).createShader(Offset.zero & size),
-    );
-    if (brilho) {
-      canvas.drawPath(
-          curva,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 7
-            ..color = linha.withOpacity(0.5)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
-    }
-    canvas.drawPath(
-        curva,
-        traco
-          ..color = linha
-          ..strokeWidth = 3);
+        caminho(valores),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = 2.5
+          ..color = cor);
     canvas.restore();
-
     if (visivel < 1) return;
-    final aqui = ponto(marcado, dias[min(marcado, dias.length - 1)]);
-    if (tocando) {
+
+    final p = ponto(aqui, valores[aqui]);
+    if (guia.isNotEmpty) {
+      // A distância até a guia é o que o texto de cima diz.
+      final g = ponto(aqui, guia[min(aqui, guia.length - 1)]);
       canvas.drawLine(
-          Offset(aqui.dx, 0),
-          Offset(aqui.dx, size.height),
+          p,
+          g,
           Paint()
-            ..color = fraca
-            ..strokeWidth = 1);
+            ..strokeWidth = 1
+            ..color = cor.withOpacity(0.5));
     }
-    canvas.drawCircle(aqui, 11, Paint()..color = linha.withOpacity(0.28));
-    canvas.drawCircle(aqui, 6, Paint()..color = brilho ? Colors.white : linha);
+    canvas.drawCircle(p, 6, Paint()..color = cor);
+    canvas.drawCircle(p, 3.5, Paint()..color = fundo);
   }
 
   @override
-  bool shouldRepaint(_Curva a) =>
+  bool shouldRepaint(_Traco a) =>
       a.visivel != visivel ||
-      a.marcado != marcado ||
-      a.tocando != tocando ||
-      a.dias != dias ||
-      a.anterior != anterior ||
-      a.linha != linha ||
+      a.tocado != tocado ||
+      a.valores != valores ||
+      a.guia != guia ||
+      a.total != total ||
+      a.cor != cor ||
       a.fraca != fraca ||
-      a.brilho != brilho;
+      a.fundo != fundo;
+}
+
+/// Acumulado em miniatura, para a linha de uma categoria.
+class Fagulha extends StatelessWidget {
+  const Fagulha(this.valores, this.cor, {super.key});
+
+  final List<double> valores;
+  final Color cor;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: const Size(56, 26), painter: _Fagulha(valores, cor));
+}
+
+class _Fagulha extends CustomPainter {
+  const _Fagulha(this.valores, this.cor);
+
+  final List<double> valores;
+  final Color cor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (valores.length < 2) return;
+    final maior = max(valores.last, 1);
+    canvas.drawPath(
+      Path()
+        ..addPolygon([
+          for (final (i, v) in valores.indexed)
+            Offset(size.width * i / (valores.length - 1),
+                1 + (size.height - 2) * (1 - v / maior)),
+        ], false),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 1.75
+        ..color = cor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Fagulha a) => a.valores != valores || a.cor != cor;
 }

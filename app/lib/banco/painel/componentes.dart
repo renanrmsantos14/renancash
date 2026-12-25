@@ -1,7 +1,7 @@
 /// Peças que se repetem nas telas do Painel.
 library;
 
-import 'package:budget/banco/painel/luz.dart';
+import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -21,6 +21,15 @@ IconData icone(IconData contornado, IconData arredondado) =>
 String dinheiro(BuildContext context, double valor, {bool simbolo = false}) =>
     convertToMoney(Provider.of<AllWallets>(context), valor,
             customSymbol: simbolo ? null : '')
+        .trim()
+        // "R$ 10", não "R$10".
+        .replaceFirstMapped(
+            RegExp(r'([^\d\s.,-])(\d)'), (m) => '${m[1]}\u00A0${m[2]}');
+
+/// Valor arredondado, para texto de apoio e lugar estreito.
+String semCentavos(BuildContext context, double valor) =>
+    convertToMoney(Provider.of<AllWallets>(context), valor.roundToDouble(),
+            customSymbol: '', decimals: 0)
         .trim();
 
 /// Mês mostrado no Início e em Dias: trocar num lugar troca no outro.
@@ -170,17 +179,14 @@ class Bloco extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Toque(
         ativo: aoTocar != null,
-        child: Vidro(
-          cor: cor,
-          child: Tappable(
-            color: Colors.transparent,
-            borderRadius: raioBloco,
-            onTap: aoTocar,
-            onLongPress: aoSegurar,
-            child: Padding(
-                padding: dentro,
-                child: SizedBox(width: double.infinity, child: child)),
-          ),
+        child: Tappable(
+          color: cor ?? Tons.of(context).sup,
+          borderRadius: raioBloco,
+          onTap: aoTocar,
+          onLongPress: aoSegurar,
+          child: Padding(
+              padding: dentro,
+              child: SizedBox(width: double.infinity, child: child)),
         ),
       );
 }
@@ -210,30 +216,76 @@ class LinhaBlocos extends StatelessWidget {
         );
 }
 
-/// Cartão de linhas, separadas por um fio.
+/// Linhas soltas, separadas por um fio.
 class BlocoLista extends StatelessWidget {
   const BlocoLista(this.linhas, {super.key});
 
   final List<Widget> linhas;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Tons.of(context);
-    return Vidro(
-      child: Column(children: [
+  Widget build(BuildContext context) => Column(children: [
         for (final (i, linha) in linhas.indexed) ...[
           if (i > 0)
-            Divider(
-                height: 1,
-                thickness: 1,
-                indent: 16,
-                endIndent: 16,
-                color: t.fio),
+            Divider(height: 1, thickness: 1, color: Tons.of(context).fio),
           linha,
         ],
-      ]),
-    );
-  }
+      ]);
+}
+
+/// Título de seção, com um atalho opcional à direita.
+class Secao extends StatelessWidget {
+  const Secao(this.titulo, {super.key, this.atalho, this.aoTocar});
+
+  final String titulo;
+  final String? atalho;
+  final VoidCallback? aoTocar;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: aoTocar != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: aoTocar,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(children: [
+              Expanded(child: Letra(titulo, tamanho: 20, forte: true)),
+              if (atalho case final atalho?)
+                Letra(atalho, tamanho: 14, fraca: true),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Cabeçalho de um dia na lista: data e total.
+class TituloDia extends StatelessWidget {
+  const TituloDia(
+      {super.key,
+      required this.info,
+      this.extraInfo,
+      this.color,
+      this.maxLines});
+
+  final String info;
+  final String? extraInfo;
+  final Color? color;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: color ?? Tons.of(context).fundo,
+        padding: const EdgeInsetsDirectional.fromSTEB(margem, 16, margem, 4),
+        child: Row(children: [
+          Expanded(
+              child: Letra(info.capitalizeFirst,
+                  tamanho: 17, forte: true, linhas: maxLines ?? 2)),
+          if (extraInfo case final extra?) ...[
+            const SizedBox(width: 12),
+            Letra(extra, forte: true, fraca: true),
+          ],
+        ]),
+      );
 }
 
 /// Barra de progresso com a marca de hoje opcional.
@@ -258,20 +310,20 @@ class Trilho extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           children: [
             Container(
-              height: 10,
+              height: 6,
               decoration: BoxDecoration(
-                  color: t.trilho, borderRadius: BorderRadius.circular(5)),
+                  color: t.trilho, borderRadius: BorderRadius.circular(4)),
             ),
             TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: ate1(parte)),
               duration: tempo(context, 280),
               curve: Curves.easeOutCubic,
               builder: (context, v, _) => Container(
-                height: 10,
+                height: 6,
                 width: limites.maxWidth * v,
                 decoration: BoxDecoration(
-                  color: passou ? t.marca : cor ?? t.acento,
-                  borderRadius: BorderRadius.circular(5),
+                  color: passou ? Tons.estouro : cor ?? t.acento,
+                  borderRadius: BorderRadius.circular(4),
                 ),
               ),
             ),
@@ -282,8 +334,8 @@ class Trilho extends StatelessWidget {
                     .toDouble(),
                 child: Container(
                   width: 2,
-                  height: 16,
-                  color: passou ? t.texto : t.marca,
+                  height: 14,
+                  color: t.texto,
                 ),
               ),
           ],
@@ -293,15 +345,10 @@ class Trilho extends StatelessWidget {
   }
 }
 
+/// O desenho colorido do Cashew para a categoria.
 class IconeCategoria extends StatelessWidget {
   const IconeCategoria(this.categoria,
-      {super.key,
-      this.tamanho = 24,
-      this.sobreAcento = false,
-      this.circulo = false});
-
-  /// Está em um bloco marcado, com as cores invertidas.
-  final bool sobreAcento;
+      {super.key, this.tamanho = 24, this.circulo = false});
 
   /// Com o círculo da cor da categoria atrás.
   final bool circulo;
@@ -313,19 +360,11 @@ class IconeCategoria extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Tons.of(context);
     final categoria = this.categoria;
-    final arquivo = categoria?.iconName;
     final desenho = categoria == null
         ? Icon(icone(Icons.question_mark_outlined, Icons.question_mark_rounded),
             size: tamanho, color: t.fraco)
-        : categoria.emojiIconName == null && arquivo != null
-            ? CacheCategoryIcon(
-                iconName: arquivo,
-                size: tamanho,
-                color: corDaCategoria(context, categoria.colour,
-                    tema: sobreAcento
-                        ? ThemeData.estimateBrightnessForColor(t.acento)
-                        : null),
-              )
+        : categoria.emojiIconName == null && categoria.iconName != null
+            ? CacheCategoryIcon(iconName: categoria.iconName!, size: tamanho)
             : CategoryIcon(
                 categoryPk: categoria.categoryPk,
                 category: categoria,
@@ -337,14 +376,14 @@ class IconeCategoria extends StatelessWidget {
               );
     if (!circulo) return desenho;
     return Container(
-      width: tamanho * 1.9,
-      height: tamanho * 1.9,
+      width: tamanho * 1.75,
+      height: tamanho * 1.75,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: categoria == null
             ? t.sup2
-            : corDaCategoria(context, categoria.colour).withOpacity(0.16),
+            : fundoDoIcone(context, categoria.colour),
       ),
       child: desenho,
     );
@@ -375,9 +414,9 @@ class LinhaValor extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: aoTocar,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
+            constraints: const BoxConstraints(minHeight: 62),
             child: Row(children: [
-              IconeCategoria(categoria, tamanho: 20, circulo: true),
+              IconeCategoria(categoria, circulo: true),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -406,9 +445,9 @@ class Topo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+        padding: const EdgeInsetsDirectional.only(start: margem - 12, end: 8),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: const BoxConstraints(minHeight: 52),
           child: Row(children: [
             Expanded(
               child: Align(
@@ -428,7 +467,7 @@ class TituloTopo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsetsDirectional.only(start: 12),
-        child: Letra(texto, tamanho: 20, forte: true),
+        child: Letra(texto, tamanho: 22, forte: true),
       );
 }
 
@@ -452,12 +491,12 @@ class TituloMes extends StatelessWidget {
               padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 8, 10),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(
-                    child: Letra(nomeDoMes(mes), tamanho: 20, forte: true)),
+                    child: Letra(nomeDoMes(mes), tamanho: 22, forte: true)),
                 const SizedBox(width: 2),
                 Icon(
                     icone(
                         Icons.expand_more_outlined, Icons.expand_more_rounded),
-                    color: Tons.of(context).texto),
+                    color: Tons.of(context).fraco),
               ]),
             ),
           ),
@@ -552,37 +591,35 @@ class Botao extends StatelessWidget {
 
   final String texto;
   final VoidCallback? aoTocar;
+
+  /// Verde cheio; o outro é só texto.
   final bool principal;
 
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
-    final cor = principal ? t.sobreAcento : t.texto;
     return Semantics(
       button: true,
       enabled: aoTocar != null,
       child: Opacity(
-        opacity: aoTocar == null ? 0.45 : 1,
+        opacity: aoTocar == null ? 0.4 : 1,
         child: Toque(
           ativo: aoTocar != null,
-          child: Vidro(
-            raio: 28,
-            forte: true,
-            cor: principal ? t.acento : null,
-            child: Tappable(
-              borderRadius: 28,
-              color: Colors.transparent,
-              onTap: aoTocar,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
-                child: Padding(
-                  padding:
-                      const EdgeInsetsDirectional.symmetric(horizontal: 12),
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Letra(texto, tamanho: 16, forte: true, cor: cor),
-                    ),
+          child: Tappable(
+            borderRadius: raioBotao,
+            color: principal ? t.receita : Colors.transparent,
+            onTap: aoTocar,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: principal ? 54 : 48),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Letra(texto,
+                        tamanho: principal ? 16 : 15,
+                        forte: principal,
+                        cor: principal ? t.fundo : t.texto),
                   ),
                 ),
               ),

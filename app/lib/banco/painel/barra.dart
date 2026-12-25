@@ -1,12 +1,9 @@
-/// Barra de abas flutuante: pílula de vidro, com o nome só na aba aberta.
+/// Barra de abas flutuante: pílula com o nome só na aba aberta.
 library;
-
-import 'dart:ui' show ImageFilter;
 
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/struct/navBarIconsData.dart';
-import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/bottomNavBar.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +17,6 @@ class BarraPainel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
-    final economia = appStateSettings['batterySaver'] == true;
     final itens = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -37,15 +33,7 @@ class BarraPainel extends StatelessWidget {
         _flexivel(3, _aba(context, t, 3, navBarIconsData['more']!)),
       ],
     );
-    final pilula = DecoratedBox(
-      decoration: BoxDecoration(
-        color: economia ? t.sup2 : t.vidro,
-        borderRadius: BorderRadius.circular(alturaBarra / 2),
-        border: Border.all(color: t.fio),
-      ),
-      child: Padding(padding: const EdgeInsets.all(5), child: itens),
-    );
-    return Padding(
+    final barra = Padding(
       // À direita fica o botão de lançar.
       padding: EdgeInsetsDirectional.only(
         start: 16,
@@ -59,18 +47,28 @@ class BarraPainel extends StatelessWidget {
           maxScaleFactor: 1.2,
           child: SizedBox(
             height: alturaBarra,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(alturaBarra / 2),
-              child: economia
-                  ? pilula
-                  : BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                      child: pilula,
-                    ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: t.sup2,
+                borderRadius: BorderRadius.circular(alturaBarra / 2),
+              ),
+              child: Padding(padding: const EdgeInsets.all(5), child: itens),
             ),
           ),
         ),
       ),
+    );
+    // A lista some por baixo da barra em vez de cortar.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [t.fundo.withOpacity(0), t.fundo],
+          stops: const [0, 0.7],
+        ),
+      ),
+      child: Padding(padding: const EdgeInsets.only(top: 28), child: barra),
     );
   }
 
@@ -81,13 +79,10 @@ class BarraPainel extends StatelessWidget {
 
   Widget _aba(BuildContext context, Tons t, int i, NavBarIconData dados) {
     final aberta = i == indice;
-    final nome = switch (dados.label) {
-      'transactions' => 'Dias',
-      _ => (dados.label.tr().length > 15
-              ? dados.labelShort ?? dados.label
-              : dados.label)
-          .tr(),
-    };
+    final nome = (dados.label.tr().length > 15
+            ? dados.labelShort ?? dados.label
+            : dados.label)
+        .tr();
     final cor = aberta ? t.texto : t.fraco;
     return Semantics(
       button: true,
@@ -104,7 +99,7 @@ class BarraPainel extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: EdgeInsetsDirectional.symmetric(horizontal: aberta ? 14 : 0),
           decoration: BoxDecoration(
-            color: aberta ? t.texto.withOpacity(0.12) : Colors.transparent,
+            color: aberta ? t.texto.withOpacity(0.13) : Colors.transparent,
             borderRadius: BorderRadius.circular(alturaBarra / 2),
           ),
           child: Row(
@@ -113,8 +108,8 @@ class BarraPainel extends StatelessWidget {
             children: [
               Icon(
                 dados.label == 'transactions'
-                    ? icone(Icons.calendar_today_outlined,
-                        Icons.calendar_today_rounded)
+                    ? icone(
+                        Icons.receipt_long_outlined, Icons.receipt_long_rounded)
                     : dados.iconData,
                 size: dados.label == 'transactions' ? 21 : dados.iconSize,
                 color: cor,

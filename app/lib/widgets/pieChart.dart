@@ -1,4 +1,3 @@
-import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -451,9 +450,7 @@ class _Badge extends StatelessWidget {
                         ? Container()
                         : CacheCategoryIcon(
                             iconName: iconName,
-                            size: 30,
-                            color: corDaCategoria(
-                                context, toHexString(categoryColor)),
+                            size: 34,
                           ),
                   ),
                 ),

@@ -1,6 +1,4 @@
-import 'package:budget/colors.dart';
 import 'package:budget/functions.dart';
-import 'package:budget/widgets/categoryIcon.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/button.dart';
@@ -424,10 +422,9 @@ class ImageIcon extends StatelessWidget {
         borderRadius: 500,
         child: Padding(
           padding: EdgeInsetsDirectional.all(sizePadding),
-          child: CacheCategoryIcon(
-            iconName: (iconPath ?? "").split("/").last,
-            size: size - sizePadding * 2 - 8,
-            color: getColor(context, "black"),
+          child: Image(
+            image: AssetImage(iconPath ?? ""),
+            width: size,
           ),
         ),
       ),

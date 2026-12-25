@@ -120,7 +120,6 @@ class TransactionsListPageState extends State<TransactionsListPage>
   @override
   Widget build(BuildContext context) {
     return PageFramework(
-      luz: true,
       title: "transactions".tr(),
       listID: pageId,
       scrollController: _scrollController,
@@ -162,6 +161,12 @@ class TransactionsListPageState extends State<TransactionsListPage>
             searchFilters: searchFilters,
             selectFilters: () => selectFilters(context),
             clearSearchFilters: clearSearchFilters,
+            aoFiltrar: () {
+              updateSettings("transactionsListPageSetFiltersString",
+                  searchFilters.getFilterString(),
+                  updateGlobalState: false);
+              setState(() {});
+            },
           );
         return ValueListenableBuilder(
           valueListenable: cancelParentScroll,

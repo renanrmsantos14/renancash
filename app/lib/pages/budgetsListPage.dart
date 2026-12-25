@@ -43,7 +43,6 @@ class BudgetsListPageState extends State<BudgetsListPage> {
   @override
   Widget build(BuildContext context) {
     return PageFramework(
-      luz: _painel(context),
       key: pageState,
       title: "budgets".tr(),
       backButton: widget.enableBackButton,

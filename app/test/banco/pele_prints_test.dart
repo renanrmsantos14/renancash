@@ -1,6 +1,7 @@
 /// PNGs das telas do app inteiro, com dados de exemplo, para comparar a pele.
 /// Só roda com PRINTS_PELE=<pasta>; no CI é pulado.
 /// SO=<parte do nome> gera só algumas cenas; TELA=320 e FONTE=1.5 mudam largura e letra;
+/// LIMITE=1200 muda o orçamento do mês; JANELA=Ano troca o período do Início;
 /// VAZIO=1 abre sem dados; QUADROS=1 grava a animação da cena, quadro a quadro.
 library;
 
@@ -9,8 +10,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:budget/banco/painel/inicio.dart';
-import 'package:budget/banco/painel/luz.dart';
-import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela.dart';
 import 'package:budget/banco/tela_validar.dart';
@@ -205,8 +204,6 @@ void main() {
   ];
 
   if (pasta != null) {
-    // Fora do Início ninguém calcula a luz: vale a do mês de exemplo.
-    luzDoMes.value = Luz.sobrando;
     PainelInicio.servicoDeTeste = ServicoFalso(estado())
       ..pendentes.value = fila;
   }
@@ -348,22 +345,19 @@ void main() {
                 .writeAsBytes(png!.buffer.asUint8List());
           }
 
-          if (quadros && nome == '1-inicial') {
-            // Trocar de mês e voltar: número rolando, curva e luz.
-            final mes = mesDoPainel.value;
-            var q = 0;
-            for (final outro in [DateTime(mes.year, mes.month - 1), mes]) {
-              mesDoPainel.value = outro;
-              for (var i = 0; i < 22; i++) {
-                await Future<void>.delayed(const Duration(milliseconds: 15));
-                await tester.pump(const Duration(milliseconds: 25));
-                await foto('$nome-$tema-q${'${q++}'.padLeft(2, '0')}');
-              }
+          if (Platform.environment['JANELA'] case final janela?) {
+            await tester.tap(find.text(janela));
+            for (var i = 0; i < 10; i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+              await tester.pump(const Duration(milliseconds: 100));
             }
-          } else if (quadros) {
+          }
+          if (quadros) {
             await tester.tap(nome == '3-validar'
-                ? find.text('Confirmar')
-                : find.byIcon(Icons.more_horiz_rounded));
+                ? find.text('Confirmar Mercado')
+                : nome == '1-inicial'
+                    ? find.text('Semana')
+                    : find.byIcon(Icons.more_horiz_rounded));
             for (var i = 0; i < 14; i++) {
               await tester.pump(Duration(milliseconds: i == 0 ? 0 : 33));
               await foto('$nome-$tema-q${'$i'.padLeft(2, '0')}');

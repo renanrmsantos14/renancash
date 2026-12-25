@@ -35,12 +35,14 @@ void main() {
     await assentar(tester);
   }
 
+  final principal = find.byWidgetPredicate((w) => w is Botao && w.principal);
+  Future<void> confirmar(WidgetTester tester) async {
+    await tester.tap(principal);
+    await assentar(tester);
+  }
+
   bool podeConfirmar(WidgetTester tester) =>
-      tester
-          .widgetList<Botao>(find.byType(Botao))
-          .firstWhere((b) => b.texto == 'Confirmar')
-          .aoTocar !=
-      null;
+      tester.widget<Botao>(principal).aoTocar != null;
 
   testWidgets('mostra uma por vez, a mais nova primeiro, e relê a fila',
       (tester) async {
@@ -50,13 +52,10 @@ void main() {
     expect(servico.chamadas, ['atualizarPendentes']);
     expect(find.text('Mercado Exemplo'), findsOneWidget);
     expect(find.text('20/12 · Inter'), findsOneWidget);
-    expect(find.text('faltam 3'), findsOneWidget);
-    // As outras só em "A seguir", sem nada da carta.
-    expect(find.text('A seguir'), findsOneWidget);
-    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
-    expect(find.text('19/12 · Inter'), findsNothing);
-    // Na carta e marcada na grade.
-    expect(find.text('Mercado'), findsNWidgets(2));
+    expect(find.text('1 de 3'), findsOneWidget);
+    expect(find.text('LOJA DESCONHECIDA'), findsNothing);
+    expect(find.text('Mercado'), findsOneWidget);
+    expect(find.text('Confirmar Mercado'), findsOneWidget);
     expect(podeConfirmar(tester), isTrue);
     expect(find.text('Tudo validado'), findsNothing);
   });
@@ -80,18 +79,7 @@ void main() {
     await arrastar(tester, -250);
     expect(servico.chamadas, ['atualizarPendentes']);
     expect(find.text('19/12 · Inter'), findsOneWidget);
-    expect(find.text('faltam 3'), findsOneWidget);
-  });
-
-  testWidgets('tocar em "A seguir" traz para a vez, e confirmar volta à ordem',
-      (tester) async {
-    final servico = comFila();
-    await abrirValidar(tester, servico);
-    await tocar(tester, 'PIX RECEBIDO');
-    expect(find.text('18/12 · Inter · João Exemplo'), findsOneWidget);
-    expect(find.text('faltam 3'), findsOneWidget);
-    await tocar(tester, 'Confirmar');
-    expect(find.text('20/12 · Inter'), findsOneWidget);
+    expect(find.text('2 de 3'), findsOneWidget);
   });
 
   testWidgets('arrastar pouco devolve a carta', (tester) async {
@@ -120,7 +108,7 @@ void main() {
     final gravacao = Completer<void>();
     final servico = comFila()..gravacao = gravacao.future;
     await abrirValidar(tester, servico);
-    await tocar(tester, 'Confirmar');
+    await confirmar(tester);
     expect(find.text('Gravando…'), findsOneWidget);
     gravacao.complete();
     await assentar(tester);
@@ -139,7 +127,7 @@ void main() {
     final antes = tester.getTopLeft(find.text('Mercado Exemplo'));
     await arrastar(tester, 250);
     expect(tester.getTopLeft(find.text('Mercado Exemplo')), antes);
-    expect(find.text('faltam 3'), findsOneWidget);
+    expect(find.text('1 de 3'), findsOneWidget);
     // O aviso do Cashew some sozinho; sem esperar, a animação dele sobra no teste.
     for (var i = 0; i < 100; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -168,11 +156,11 @@ void main() {
     final servico = comFila();
     await abrirValidar(tester, servico);
 
-    await tocar(tester, 'Confirmar');
+    await confirmar(tester);
 
     expect(servico.chamadas.skip(1), ['validar mb:a sem dívida']);
     expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
-    expect(find.text('faltam 2'), findsOneWidget);
+    expect(find.text('1 de 2'), findsOneWidget);
   });
 
   testWidgets('sem categoria: não confirma; atalho troca a categoria',
@@ -184,7 +172,7 @@ void main() {
     expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
     expect(podeConfirmar(tester), isFalse);
     expect(find.text('Escolha a categoria'), findsOneWidget);
-    await tocar(tester, 'Confirmar');
+    await confirmar(tester);
     await tocar(tester, 'Almoço');
 
     expect(servico.chamadas.skip(1), ['categorizar mb:b almoco']);
@@ -217,17 +205,16 @@ void main() {
       (tester) async {
     final servico = comFila();
     await abrirValidar(tester, servico);
-    // Pula a segunda, confirma a terceira: a primeira fica sozinha com uma pulada.
-    await tocar(tester, 'LOJA DESCONHECIDA');
+    // Confirma a primeira e pula as outras duas: volta para a segunda.
+    await confirmar(tester);
     await tocar(tester, 'Pular');
-    await tocar(tester, 'PIX RECEBIDO');
-    await tocar(tester, 'Confirmar');
-    expect(find.text('20/12 · Inter'), findsOneWidget);
+    expect(find.text('18/12 · Inter · João Exemplo'), findsOneWidget);
 
     await tocar(tester, 'Pular');
     expect(find.text('19/12 · Inter').hitTestable(), findsOneWidget);
     await tocar(tester, 'Pular');
-    expect(find.text('20/12 · Inter').hitTestable(), findsOneWidget);
+    expect(find.text('18/12 · Inter · João Exemplo').hitTestable(),
+        findsOneWidget);
   });
 
   testWidgets('pegar a carta enquanto ela volta não a solta do dedo',
@@ -254,13 +241,13 @@ void main() {
     await tocar(tester, 'Pular');
 
     expect(find.text('18/12 · Inter · João Exemplo'), findsOneWidget);
-    expect(find.text('Recebi dívida'), findsNWidgets(2));
+    expect(find.text('Recebi dívida'), findsOneWidget);
     await tocar(tester, 'Dívida: Pai');
     expect(find.text('Escolha a categoria'), findsOneWidget);
     expect(podeConfirmar(tester), isFalse);
 
     await tocar(tester, 'Dívida: Pai');
-    await tocar(tester, 'Confirmar');
+    await confirmar(tester);
     expect(servico.chamadas.skip(1), ['validar mb:c com dívida']);
   });
 
@@ -268,10 +255,10 @@ void main() {
     final servico = ServicoFalso(estado())
       ..pendentes.value = [pendente('a', 'Mercado Exemplo', -1, em: mercado)];
     await abrirValidar(tester, servico);
-    expect(find.text('falta 1'), findsOneWidget);
+    expect(find.text('1 de 1'), findsOneWidget);
     expect(find.text('Pular'), findsNothing);
 
-    await tocar(tester, 'Confirmar');
+    await confirmar(tester);
     expect(find.text('Tudo validado'), findsOneWidget);
     expect(find.text('Não sei'), findsNothing);
   });

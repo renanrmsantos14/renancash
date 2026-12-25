@@ -1,17 +1,14 @@
 /// Telas do Painel com o banco de verdade em memória: números, mês, dias, edição e menu.
 library;
 
-import 'dart:io';
-
 import 'package:budget/banco/painel/barra.dart';
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/curva.dart';
 import 'package:budget/banco/painel/editar.dart';
-import 'package:budget/banco/painel/icones.dart';
 import 'package:budget/banco/painel/inicio.dart';
-import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/mais.dart';
 import 'package:budget/banco/painel/mes.dart';
+import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
@@ -118,6 +115,13 @@ Future<void> abrirTela(WidgetTester tester, Widget tela,
   await esperar(tester);
 }
 
+/// O número grande do Início, com ou sem centavos. Sem símbolo cadastrado no
+/// teste, o Cashew põe a sigla da moeda no fim.
+Finder destaque(String valor) => find.byWidgetPredicate((w) =>
+    w is NumeroRolante &&
+    RegExp('(^|[^\\d.,])${RegExp.escape(valor)}(\\.\\d+)?( BRL)?\$')
+        .hasMatch(w.texto));
+
 /// Desmonta antes do fim para o banco soltar as consultas abertas.
 Future<void> fechar(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
@@ -161,7 +165,8 @@ void main() {
         t('g', -50, em: DateTime(hoje.year, hoje.month - 1, 15)),
         t('h', -3, em: DateTime(hoje.year, hoje.month + 1, 0, 23, 50)),
       ]);
-      final resumo = ResumoMes(await transacoesDoMes(esteMes).first, carteiras);
+      final resumo =
+          ResumoMes(await transacoesDe(periodoDoMes(esteMes)).first, carteiras);
       Future<double> doCashew(bool renda) async =>
           (await database
                   .watchTotalWithCountOfWallet(
@@ -255,26 +260,6 @@ void main() {
     expect(mesDoPainel.value, antigo);
   });
 
-  test('luz: verde no ritmo, laranja apertado, vermelho estourado', () {
-    Luz luz(double gasto, int faltam) => luzDoOrcamento(
-        gasto: gasto, limite: 3000, diasRestantes: faltam, diasTotais: 30);
-    expect(luz(1000, 20), Luz.sobrando);
-    // Aluguel de um terço do orçamento no dia 1 ainda não aperta.
-    expect(luz(1000, 30), Luz.sobrando);
-    expect(luz(2500, 15), Luz.apertado);
-    expect(luz(3000, 0), Luz.sobrando);
-    expect(luz(3001, 10), Luz.estourado);
-    expect(luzDoSaldo(0, 50), Luz.neutra);
-    expect(luzDoSaldo(100, 50), Luz.sobrando);
-    expect(luzDoSaldo(100, 150), Luz.estourado);
-  });
-
-  // O número grande é um widget por algarismo: vale o texto inteiro dele.
-  Finder destaque(String parte) => find
-      .byWidgetPredicate((w) => w is NumeroRolante && w.texto.contains(parte));
-  Finder acao(int quantas) => find.byWidgetPredicate(
-      (w) => w is AcaoRedonda && w.nome == 'Validar' && w.quantas == quantas);
-
   group('Início', () {
     const inicio = Scaffold(
         body: SingleChildScrollView(
@@ -293,14 +278,13 @@ void main() {
       await abrirTela(tester, inicio);
       expect(find.text('Livre no mês'), findsOneWidget);
       expect(destaque('750'), findsOneWidget);
-      expect(luzDoMes.value, Luz.sobrando);
-      expect(find.text('Hoje'), findsOneWidget);
+      expect(find.textContaining('do ritmo'), findsOneWidget);
 
       escolherMes(mesPassado);
       await esperar(tester);
       expect(find.text('Sobrou no mês'), findsOneWidget);
       expect(destaque('600'), findsOneWidget);
-      expect(find.text('Hoje'), findsNothing);
+      expect(find.textContaining('do ritmo'), findsNothing);
 
       // Mês que ainda não acabou não "sobrou".
       escolherMes(DateTime(hoje.year, hoje.month + 1));
@@ -313,40 +297,87 @@ void main() {
     testWidgets('sem orçamento nem transação explica em vez de zerar',
         (tester) async {
       await abrirTela(tester, inicio);
-      expect(find.text('Entrou menos saiu'), findsOneWidget);
-      expect(find.text('Nenhuma transação neste mês'), findsOneWidget);
-      expect(luzDoMes.value, Luz.neutra);
+      expect(find.text('Saiu no mês'), findsOneWidget);
+      expect(find.text('Nenhuma transação no mês'), findsOneWidget);
+      expect(find.text('Validar'), findsNothing);
       expect(tester.takeException(), isNull);
       await fechar(tester);
     });
 
-    testWidgets('a curva compara com o mês anterior e mostra o dia tocado',
+    testWidgets('período e comparação: semana, 3 meses e ano somam o que devem',
         (tester) async {
-      await abrirTela(
-          tester,
-          Center(
-            child: CurvaMes(
-              mes: DateTime(2026, 3),
-              dias: [for (var d = 1; d <= 31; d++) d * 10.0],
-              // Fevereiro é mais curto: depois do dia 28 vale o total dele.
-              anterior: [for (var d = 1; d <= 28; d++) d * 5.0],
-            ),
-          ));
-      expect(find.textContaining('Saiu'), findsOneWidget);
-      expect(
-          find.textContaining(RegExp(r'^170\b.* a mais que')), findsOneWidget);
+      // Longe de hoje, para valer em qualquer dia do ano: maio de 2025.
+      await tester.runAsync(() => gravar([
+            t('sem', -10, em: DateTime(2025, 5, 28, 12)),
+            t('sem-antes', -30, em: DateTime(2025, 5, 20, 12)),
+            t('mes', -100, em: DateTime(2025, 5, 2, 12)),
+            t('mes-antes', -400, em: DateTime(2025, 4, 30, 12)),
+            t('tres', -1000, em: DateTime(2025, 3, 1, 12)),
+            t('fora', -5000, em: DateTime(2025, 2, 28, 12)),
+          ]));
+      mesDoPainel.value = DateTime(2025, 5);
+      await abrirTela(tester, inicio);
+      expect(find.text('Saiu no mês'), findsOneWidget);
+      expect(destaque('140'), findsOneWidget);
+      expect(find.textContaining('a menos que o mês anterior'), findsOneWidget);
 
-      final area = tester.getRect(find.descendant(
-          of: find.byType(CurvaMes), matching: find.byType(CustomPaint)));
+      for (final (aba, total) in [
+        ('Semana', '10'),
+        ('3 meses', '1,540'),
+        ('Ano', '6,540'),
+      ]) {
+        await tester.tap(find.text(aba));
+        await esperar(tester);
+        expect(destaque(total), findsOneWidget, reason: aba);
+      }
+      await fechar(tester);
+    });
+
+    test('períodos vizinhos não se sobrepõem nem deixam buraco', () {
+      for (final j in Janela.values) {
+        for (final mes in [DateTime(2024, 3), DateTime(2025, 1), esteMes]) {
+          expect(diaMais(j.antes(mes).end, 1), j.periodo(mes).start,
+              reason: '$j $mes');
+        }
+      }
+      expect(
+          diasEntre(Janela.semana.periodo(DateTime(2025, 5)).start,
+              DateTime(2025, 5, 31)),
+          7);
+    });
+
+    testWidgets('dedo no gráfico mostra o que tinha saído até o dia',
+        (tester) async {
+      await tester.runAsync(() => gravar([
+            t('a', -100, em: DateTime(2025, 5, 2, 12)),
+            t('b', -40, em: DateTime(2025, 5, 30, 12)),
+          ]));
+      mesDoPainel.value = DateTime(2025, 5);
+      await abrirTela(tester, inicio);
+      final area = tester.getRect(find.byType(Curva));
       final dedo = await tester.startGesture(area.center);
       await dedo.moveBy(const Offset(30, 0));
-      await dedo.moveTo(Offset(area.left, area.center.dy));
-      await tester.pump();
-      expect(find.textContaining('Até dia 1 saiu'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^5\b.* a mais que')), findsOneWidget);
+      await esperar(tester);
+      expect(find.textContaining('Saiu até'), findsOneWidget);
+      expect(destaque('100'), findsOneWidget);
       await dedo.up();
-      await tester.pump();
-      expect(find.textContaining('Até dia'), findsNothing);
+      await esperar(tester);
+      expect(find.textContaining('Saiu até'), findsNothing);
+      expect(destaque('140'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('limite da categoria vira quanto resta nela', (tester) async {
+      await tester.runAsync(() async {
+        await gravar([t('a', -250), t('b', -30, cat: 'almoco')]);
+        await database.createOrUpdateBudget(
+            orcamento('1', valor: 400, categorias: ['mercado']),
+            updateSharedEntry: false);
+      });
+      await abrirTela(tester, inicio);
+      expect(find.text('250 BRL de 400 BRL'), findsOneWidget);
+      expect(find.text('resta 150 BRL'), findsOneWidget);
+      expect(find.text('11% do que saiu'), findsOneWidget);
       await fechar(tester);
     });
 
@@ -355,26 +386,15 @@ void main() {
       final servico = PainelInicio.servicoDeTeste! as ServicoFalso;
       servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
       await abrirTela(tester, inicio);
-      expect(acao(1), findsOneWidget);
+      expect(find.text('Validar'), findsOneWidget);
       servico.pendentes.value = const [];
       await esperar(tester);
-      expect(acao(1), findsNothing);
-      expect(acao(0), findsOneWidget);
+      expect(find.text('Validar'), findsNothing);
       await fechar(tester);
     });
   });
 
-  test('todo ícone de categoria do Cashew tem o traço novo', () {
-    final sem = [
-      for (final f in Directory('assets/categories').listSync())
-        if (f.path.endsWith('.png') &&
-            desenhoDaCategoria(f.uri.pathSegments.last) == null)
-          f.path,
-    ];
-    expect(sem, isEmpty);
-  });
-
-  testWidgets('Dias: tocar num dia mostra só as transações dele',
+  testWidgets('Transações: tocar num dia mostra só as transações dele',
       (tester) async {
     final dia = DateTime(mesPassado.year, mesPassado.month, 10, 12);
     await tester.runAsync(() => gravar([
@@ -386,10 +406,22 @@ void main() {
     expect(find.text('Exemplo dez'), findsOneWidget);
     expect(find.text('Exemplo doze'), findsOneWidget);
 
-    await tester.tap(find.text('10'));
+    await tester.tap(find.byKey(const ValueKey('dia-10')));
     await esperar(tester);
     expect(find.text('Exemplo dez'), findsOneWidget);
     expect(find.text('Exemplo doze'), findsNothing);
+    // A pílula do dia devolve o mês inteiro.
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await esperar(tester);
+    expect(find.text('Exemplo doze'), findsOneWidget);
+
+    await tester.tap(find.text('Entrou'));
+    await esperar(tester);
+    expect(find.text('Exemplo dez'), findsNothing);
+    expect(find.text('Exemplo doze'), findsNothing);
+    await tester.tap(find.text('Todas'));
+    await esperar(tester);
+    expect(find.text('Exemplo dez'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await fechar(tester);
     // O PageFramework do Cashew descarta o ScrollController que recebeu, e a
@@ -598,7 +630,8 @@ void main() {
         tester.getBottomLeft(find.text('última linha')).dy,
         lessThanOrEqualTo(tester
             .getTopLeft(find.descendant(
-                of: find.byType(BarraPainel), matching: find.byType(ClipRRect)))
+                of: find.byType(BarraPainel),
+                matching: find.byType(AnimatedContainer).first))
             .dy));
     await fechar(tester);
   });

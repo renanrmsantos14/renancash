@@ -1,6 +1,6 @@
+import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
-import 'package:budget/widgets/sliverStickyLabelDivider.dart';
 import 'package:flutter/src/widgets/basic.dart';
 import 'package:flutter/src/widgets/framework.dart';
 
@@ -30,13 +30,12 @@ class DateDivider extends StatelessWidget {
             ? 0
             : getHorizontalPaddingConstrained(context),
       ),
-      child: StickyLabelDivider(
+      child: TituloDia(
         info: getWordedDate(date,
                 includeMonthDate: true, includeYearIfNotCurrentYear: true) +
             afterDate,
         extraInfo: info,
         color: color,
-        fontSize: 14,
         maxLines: maxLines,
       ),
     );

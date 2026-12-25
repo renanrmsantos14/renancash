@@ -6,7 +6,10 @@ import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:flutter/material.dart';
 
-const raioBloco = 24.0;
+const raioBloco = 18.0;
+
+/// Margem lateral das telas.
+const margem = 20.0;
 const raioBotao = 16.0;
 const alturaBarra = 60.0;
 const folgaBarra = 12.0;
@@ -27,48 +30,42 @@ class Tons {
     required this.acento,
     required this.sobreAcento,
     required this.receita,
-    required this.vidro,
     required this.marca,
   });
 
   final Color fundo, sup, sup2, trilho, fio, texto, fraco;
-  final Color acento, sobreAcento, receita, vidro;
+  final Color acento, sobreAcento, receita;
 
-  /// Marca de hoje e barra estourada.
+  /// Atenção: acima do ritmo e marca de hoje.
   final Color marca;
 
-  /// Texto secundário em cima da luz do topo, onde o cinza some.
-  Color get sobreLuz => texto.withOpacity(0.74);
-  static const alerta = Color(0xFFFFB35C);
-  static const sobreAlerta = Color(0xFF1C1204);
+  static const estouro = Color(0xFFF2555A);
 
   static const escuro = Tons(
-    fundo: Color(0xFF0A0A0C),
+    fundo: Color(0xFF000000),
     sup: Color(0xFF1A1A1D),
-    sup2: Color(0xFF26262A),
-    trilho: Color(0x2EFFFFFF),
-    fio: Color(0x1AFFFFFF),
-    texto: Color(0xFFF4F4F4),
-    fraco: Color(0xFFA3A3A3),
-    acento: Color(0xFFF4F4F4),
-    sobreAcento: Color(0xFF0A0A0C),
-    receita: Color(0xFF5FD39A),
-    vidro: Color(0x8C2A2A30),
-    marca: alerta,
+    sup2: Color(0xFF242427),
+    trilho: Color(0xFF2F2F33),
+    fio: Color(0xFF1F1F22),
+    texto: Color(0xFFFFFFFF),
+    fraco: Color(0xFF98989F),
+    acento: Color(0xFFFFFFFF),
+    sobreAcento: Color(0xFF000000),
+    receita: Color(0xFF34C77B),
+    marca: Color(0xFFF5A524),
   );
   static const claro = Tons(
-    fundo: Color(0xFFF4F4F4),
-    sup: Color(0xFFFFFFFF),
-    sup2: Color(0xFFEAEAEA),
-    trilho: Color(0x1F000000),
-    fio: Color(0x1A000000),
-    texto: Color(0xFF1A1A1A),
-    fraco: Color(0xFF666666),
-    acento: Color(0xFF1A1A1A),
+    fundo: Color(0xFFFFFFFF),
+    sup: Color(0xFFF4F4F6),
+    sup2: Color(0xFFEAEAED),
+    trilho: Color(0xFFDDDDE1),
+    fio: Color(0xFFECECEF),
+    texto: Color(0xFF0B0B0C),
+    fraco: Color(0xFF66666D),
+    acento: Color(0xFF0B0B0C),
     sobreAcento: Color(0xFFFFFFFF),
-    receita: Color(0xFF1B7F4B),
-    vidro: Color(0xD9FFFFFF),
-    marca: Color(0xFFC46A00),
+    receita: Color(0xFF0A7F49),
+    marca: Color(0xFFA85F00),
   );
 
   /// Neutros fixos; a cor escolhida pelo usuário pinta só o destaque e, com
@@ -112,7 +109,6 @@ class Tons {
         acento: acento ?? this.acento,
         sobreAcento: sobreAcento ?? this.sobreAcento,
         receita: receita,
-        vidro: vidro,
         marca: marca,
       );
 

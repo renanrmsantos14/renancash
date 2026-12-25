@@ -8,8 +8,8 @@ ed7c163688b8d4a0ea4b5ec97509bfc5dcb1270f8c194b2f69ab85a3c18c941c  app/android/ap
 d17ff7b5365cce14bffee54e46324909446b81e88db48cd97d975a7c7b01679f  app/lib/main.dart  # sem Firebase.initializeApp (não há projeto Firebase); gancho do banco ao voltar ao app
 b35c9467c9d5e44d7ca5286e1d500644be4c575ed19802fbcbd884304cf3a58b  app/lib/pages/premiumPage.dart  # recursos Pro liberados: a loja não tem produtos para o id novo
 376a79678ae72806f0c62f177dbba5c6989fc08002c6b82dae5989654b48c304  app/lib/widgets/util/checkWidgetLaunch.dart  # widgets: classe no pacote Kotlin, não no applicationId
-67b2a4b68d1802b52165141e733d9f0226e07f7ab1c1f6f2e61e21cbc487c0e2  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir; Painel: conteúdo atrás da barra e + alinhado a ela
-ad8d4d65c312defe3c0930acf9e9a2002042268644f6f5516fa8af8c0defd803  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações; Painel: menu Mais em blocos e Inter como fonte padrão
+8dbc9c1812b98bdf8ab8e4601a19ce1c1ca7f0085268e9a1250eb576ed745e19  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir; Painel: conteúdo atrás da barra e + alinhado a ela
+ed8e1fa76b1743fd42411841088372b97b6eb993d0d0473cd92a3640e2068ad7  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações; Painel: menu Mais em blocos e Inter como fonte padrão
 removido  app/test/widget_test.dart  # removido: teste modelo do Flutter, já falha no original
 
 # Ícone próprio do RenanCash (copiado de budget/)
@@ -34,21 +34,21 @@ c58a7be85fe622126a8811beb69fc0db0beb5fc8734c83a0b42870af014dee41  app/android/ap
 a1a967b61665ee255afb0ec0bc249b9f504b5534da0915e20a7d4075f73cb1fb  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 0b388842827ea09a51164991446f171b52f4a5ddf79e5698ab0f7d6d63959256  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png
 56a223d31d0f57ea6f4c77cc37b1e5b7fdd9ca96f562805461937658617ed3ea  app/lib/pages/aboutPage.dart  # gancho do banco em "Apagar todos os dados": o token e o registro do banco saem junto
-dc3da3b22cf1f397fad1a466e82cc102a7d67011e28607dd724366fc0a096bb5  app/lib/pages/homePage/homePage.dart  # Painel: Início em blocos na tela estreita
+81ce61e2b24efee28e46c3a71c66cd362efbd7c3078e35ea5c879ba7df111d8d  app/lib/pages/homePage/homePage.dart  # Painel: Início em blocos na tela estreita
 efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct/initializeNotifications.dart  # toque na notificação do banco abre a tela Validar
 
 # Painel: a cara nova do app (docs/features/painel); as telas ficam em app/lib/banco/painel/
 1f8a7eadc52ff147087357a21af286b7a33a255ad67ade03ee730eafa6567e11  app/lib/colors.dart  # Painel: cores do esquema e do getColor
 2a4a8d72e6a5675ecd87980f84a2c2689299d56994a911bea5cf48626cb59747  app/lib/functions.dart  # Painel: sem sombra nos cartões
 327cdcf534319a38a4e5bf78475255e75b775272aa50959a3166c3e893e90412  app/lib/struct/settings.dart  # Painel: fonte, cor e blocos de fábrica, uma vez (vestirPreferencias)
-814d93e7a09a897dbfd4c89105a7ca7663ccd018b5c6c428e28dfa4e180c4233  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta
-bc1d5e7004676ea06129139520a9a14459172f49f44414bc20e981089edbdca9  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
-bd1757d1a602a06c8f8d2c66ad08d6c04f85a90311db33b2050e92fef774d3de  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita; volta ao topo em 300 ms
+8d0176604a55e2acfe74e8c05227f15a322db76d2b5ebaf2dbc65a80067fd173  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta
+1ec2cc80ca81bb08cc3745ba3fe5ae515ea2d2e6f0db510e6ef28e16d9bbf67e  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
+c84f3a4c51034478661ecf1795540ab1f5d240cb3d85efcb7fa595b41b7e30f3  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita; volta ao topo em 300 ms
 0adb7665db231500532efcd6f63b40f96833f6c522361b11b18cfc453f875a71  app/lib/widgets/bottomNavBar.dart  # Painel: barra flutuante no lugar das barras do Cashew
 47afb1f316df13dca07a74559c41abf6c9a6804c216ce052f3fe7cb7664a3add  app/lib/widgets/button.dart  # Painel: botão na cor de destaque, sem pastel
-527b0c9f465adc3faff214cfaacb19731c74f6c8be241fdb8e51d5f5861d3df8  app/lib/widgets/categoryIcon.dart  # Painel: círculo discreto no tema escuro
+0315befc07330b38460d9ae36edfe1e4d4f8523b79a75d0bbad7a2961ab68153  app/lib/widgets/categoryIcon.dart  # Painel: círculo discreto no tema escuro
 1c230d70876034d55917afe6e7c9fbe58abc1d333ffd15899e48ad59b801e767  app/lib/widgets/fab.dart  # Painel: + redondo, sem sombra
-15256705bae2911f259dff5b5bc33cca0ff547e9c09252bf05b5e2e6c3acacdc  app/lib/widgets/framework/pageFramework.dart  # Painel: cabeçalho mais baixo; volta ao topo em 300 ms
+22e03e87f5256789ab29f1857ade22b3c12f330fd11106996d0b082ba865f397  app/lib/widgets/framework/pageFramework.dart  # Painel: cabeçalho mais baixo; volta ao topo em 300 ms
 c594ad45d3272ad910e6e38889c2e57d4b8afd779c0bb898421cc78a981913e9  app/lib/widgets/openContainerNavigation.dart  # Painel: abertura em até 300 ms
 9868d3f677f817a92ede7ce41319dcdd99b89bcd189f70d50382862702180656  app/lib/widgets/outlinedButtonStacked.dart  # Painel: fio de 1 px
 c83abb5dcd75bc61122d1856b3ce4e968cfefe317bebfe0d37bad9968fcbfcea  app/lib/widgets/settingsContainers.dart  # Painel: fio de 1 px
@@ -58,9 +58,8 @@ a15fcb4517402101b009ebe1b5d1e8be5d3de3a34ceadb6706e2c5319c5515c3  app/lib/widget
 51bba541dd805318a0d009baf64c312ed25b6f99991fa655812db23c84c72152  app/lib/widgets/util/watchForDayChange.dart  # Painel: na virada do mês, Início e Dias passam para o mês novo
 c5dbc6090c6525d44ce3400e31f31de9c731b1b7f48106c72795887cdff0e4c1  app/lib/widgets/categoryLimits.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
 9a3d29721063e23ae7da7d9892b7beb22228e348d9f0185a6b4dc2b115d7f38b  app/lib/pages/billSplitter.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
-3a06d55fc571a74b6452e80a1214095318af94ab701b6389e63ceed744203343  app/lib/widgets/categoryEntry.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
+278bf406e93bcd85eeb2b1a17bc3f21cfb70060f7d859eb52b1ca7758a6c9f6d  app/lib/widgets/categoryEntry.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
 91e5aa5ef70cbbaf14f64fb4f5657abbcda07b8fbb2504ae4b16e1fcec61d074  app/lib/pages/budgetPage.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
 035d6780eae131af19482ac55803e5ad065eff049306f665cebe6a654b22795c  app/lib/widgets/transactionEntry/transactionLabel.dart  # Painel: categoria embaixo do nome em cor fraca
 f236e5e5597a7ee38afcf9e6d6fbeaf3b5e357b119d00f3676867dd0baf31e0d  app/lib/widgets/transactionEntry/transactionEntryAmount.dart  # Painel: valor sem seta; + na receita
-5b76ec19ce9e4855b2dd6043134e2ff27da8c540a8f0addbab021b1fcf121c96  app/lib/widgets/pieChart.dart  # Painel: ícone em traço na cor da categoria
-22223f52a9d14577246160c4f97deb5eac29758075625eef77dc2df8726dbcc8  app/lib/widgets/selectCategoryImage.dart  # Painel: escolha mostra o ícone em traço
+0c715ca4adc4eeb4274f28424082764c3177388b3339856057515c8553f286d2  app/lib/widgets/dateDivider.dart  # título do dia no tamanho e na cor do Painel

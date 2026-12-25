@@ -2,7 +2,6 @@
 library;
 
 import 'package:budget/banco/painel/componentes.dart';
-import 'package:budget/banco/painel/luz.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -18,11 +17,17 @@ class Pilula extends StatelessWidget {
     this.antes,
     required this.aoTocar,
     this.aoSegurar,
+    this.baixa = false,
+    this.depois,
   });
 
   final String texto;
   final bool marcada;
   final Widget? antes;
+  final IconData? depois;
+
+  /// Desenho de 36 px dentro da área de toque de 44.
+  final bool baixa;
   final VoidCallback? aoTocar, aoSegurar;
 
   @override
@@ -31,30 +36,33 @@ class Pilula extends StatelessWidget {
     return Semantics(
       button: true,
       selected: marcada,
-      child: Toque(
-        child: Vidro(
-          raio: 24,
-          forte: true,
-          cor: marcada ? t.acento : null,
-          child: Tappable(
-            color: Colors.transparent,
-            borderRadius: 24,
-            onTap: aoTocar,
-            onLongPress: aoSegurar,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (antes case final antes?) ...[
-                    antes,
-                    const SizedBox(width: 8),
-                  ],
-                  Letra(texto,
-                      forte: marcada, cor: marcada ? t.sobreAcento : t.texto),
-                ]),
-              ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: baixa ? 4 : 0),
+        child: Tappable(
+          color: marcada ? t.acento : t.sup2,
+          borderRadius: 24,
+          onTap: aoTocar,
+          onLongPress: aoSegurar,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: baixa ? 36 : 44),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                  horizontal: baixa ? 15 : 16, vertical: baixa ? 0 : 6),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (antes case final antes?) ...[
+                  antes,
+                  const SizedBox(width: 8),
+                ],
+                Letra(texto,
+                    tamanho: baixa ? 14 : 15,
+                    forte: marcada,
+                    cor: marcada ? t.sobreAcento : t.texto),
+                if (depois case final depois?) ...[
+                  const SizedBox(width: 5),
+                  Icon(depois,
+                      size: 18, color: marcada ? t.sobreAcento : t.fraco),
+                ],
+              ]),
             ),
           ),
         ),
@@ -180,8 +188,7 @@ class _FitaCategoriasState extends State<FitaCategorias> {
                 Pilula(
                   c.name,
                   marcada: c.categoryPk == escolhida,
-                  antes: IconeCategoria(c,
-                      tamanho: 22, sobreAcento: c.categoryPk == escolhida),
+                  antes: IconeCategoria(c, tamanho: 22),
                   aoTocar: c.categoryPk == escolhida
                       ? widget.aoVerTodas
                       : () {
@@ -226,7 +233,7 @@ class Campo extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: 54),
                 child: Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(
-                      16, 8, depois == null ? 16 : 6, 8),
+                      4, 8, depois == null ? 4 : 6, 8),
                   child: Row(children: [
                     Letra(nome, fraca: true),
                     const SizedBox(width: 12),

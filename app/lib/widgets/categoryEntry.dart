@@ -18,7 +18,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:budget/widgets/animatedCircularProgress.dart';
 import 'package:provider/provider.dart';
-import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/colors.dart';
 
 class CategoryEntry extends StatelessWidget {
@@ -528,7 +527,6 @@ class CategoryIconPercent extends StatelessWidget {
               child: CacheCategoryIcon(
                 iconName: category.iconName ?? "",
                 size: size,
-                color: corDaCategoria(context, category.colour),
               ),
             )
           : SizedBox.shrink(),
