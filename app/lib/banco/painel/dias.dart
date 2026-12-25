@@ -247,9 +247,11 @@ class _CalendarioState extends State<Calendario> {
         : entrada > 0
             ? '+${_curto(entrada)}'
             : null;
+    void tocar() => diaDoPainel.value = escolhido ? null : dia;
     return Semantics(
       button: true,
       selected: escolhido,
+      onTap: tocar,
       label: [
         getWordedDate(dia),
         if (gasto > 0) 'saiu ${dinheiro(context, gasto)}',
@@ -259,7 +261,7 @@ class _CalendarioState extends State<Calendario> {
       child: Tappable(
         borderRadius: 12,
         color: cor,
-        onTap: () => diaDoPainel.value = escolhido ? null : dia,
+        onTap: tocar,
         child: Container(
           height: 50,
           decoration: BoxDecoration(

@@ -151,7 +151,8 @@ ColorScheme vestirEsquema(ColorScheme c, Color cor) {
     onTertiary: t.sobreAcento,
     tertiaryContainer: t.sup2,
     onTertiaryContainer: t.texto,
-    outline: t.fio,
+    // Bolinha da chave desligada e contorno dos campos do Material.
+    outline: t.fraco,
     outlineVariant: t.fio,
   );
 }

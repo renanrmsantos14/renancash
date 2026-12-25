@@ -296,7 +296,7 @@ class _BillSplitterState extends State<BillSplitter> {
               Color? errorColor = totalCostString == totalAccountedForString
                   ? null
                   : totalCost > totalAccountedFor
-                      ? getColor(context, "expenseAmount")
+                      ? Theme.of(context).colorScheme.error
                       : totalCost < totalAccountedFor
                           ? getColor(context, "warningOrange")
                           : null;
@@ -600,7 +600,7 @@ class BillSplitterItemEntry extends StatelessWidget {
     Color? errorColor = totalString == originalCostString
         ? null
         : total < billSplitterItem.cost * multiplierAmount
-            ? getColor(context, "expenseAmount")
+            ? Theme.of(context).colorScheme.error
             : total > billSplitterItem.cost * multiplierAmount
                 ? getColor(context, "warningOrange")
                 : null;

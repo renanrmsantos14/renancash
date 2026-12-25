@@ -95,6 +95,9 @@ class ServicoFalso implements ServicoBanco {
   /// Segura a leitura da fila, para ver a tela enquanto espera.
   Future<void>? leitura;
 
+  /// Segura a gravação, como quando o banco ainda está lendo.
+  Future<void>? gravacao;
+
   void _tirar(Pendente p) => pendentes.value = [...pendentes.value]..remove(p);
 
   @override
@@ -107,6 +110,7 @@ class ServicoFalso implements ServicoBanco {
   @override
   Future<String?> validar(Pendente p, {required bool comDivida}) async {
     chamadas.add('validar ${p.chave} ${comDivida ? 'com' : 'sem'} dívida');
+    await gravacao;
     if (erroDeValidar != null) return erroDeValidar;
     _tirar(p);
     return null;

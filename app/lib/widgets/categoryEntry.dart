@@ -213,7 +213,7 @@ class CategoryEntry extends StatelessWidget {
                                   fontSize: 20,
                                   textColor: isOverspent
                                       ? overSpentColor ??
-                                          getColor(context, "expenseAmount")
+                                          Theme.of(context).colorScheme.error
                                       : showIncomeExpenseIcons &&
                                               categorySpent != 0
                                           ? categorySpent > 0
@@ -238,8 +238,7 @@ class CategoryEntry extends StatelessWidget {
                                           fontSize: 14,
                                           textColor: isOverspent
                                               ? overSpentColor ??
-                                                  getColor(
-                                                      context, "expenseAmount")
+                                                  Theme.of(context).colorScheme.error
                                               : getColor(context, "black")
                                                   .withOpacity(0.3),
                                         ),
@@ -370,7 +369,7 @@ class CategoryEntry extends StatelessWidget {
                         overSpentColor: showIncomeExpenseIcons
                             ? subcategoryWithTotal.total > 0
                                 ? getColor(context, "incomeAmount")
-                                : getColor(context, "expenseAmount")
+                                : Theme.of(context).colorScheme.error
                             : null,
                         showIncomeExpenseIcons: showIncomeExpenseIcons,
                         onLongPress: onLongPress,

@@ -75,8 +75,9 @@ class BarraPainel extends StatelessWidget {
   }
 
   /// A aba aberta cede largura em tela estreita; as outras não encolhem.
+  /// Sempre o mesmo widget: trocar o tipo perderia a animação da aba.
   Widget _flexivel(int i, Widget filho) =>
-      i == indice ? Flexible(child: filho) : filho;
+      Flexible(flex: i == indice ? 1 : 0, child: filho);
 
   Widget _aba(BuildContext context, Tons t, int i, NavBarIconData dados) {
     final aberta = i == indice;
@@ -92,6 +93,7 @@ class BarraPainel extends StatelessWidget {
       button: true,
       selected: aberta,
       label: nome,
+      onTap: () => aoTocar(i),
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

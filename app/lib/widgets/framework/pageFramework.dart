@@ -479,10 +479,19 @@ class PageFrameworkState extends State<PageFramework>
       resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
       backgroundColor: widget.backgroundColor,
       body: widget.bodyBuilder != null
-          ? widget.bodyBuilder!(
-              _scrollController,
-              widget.scrollPhysics,
-              sliverAppBar,
+          ? Padding(
+              // Como aba, o corpo passa por baixo da barra flutuante
+              padding: EdgeInsetsDirectional.only(
+                bottom: MediaQuery.paddingOf(context).bottom >
+                        MediaQuery.viewPaddingOf(context).bottom
+                    ? MediaQuery.paddingOf(context).bottom
+                    : 0,
+              ),
+              child: widget.bodyBuilder!(
+                _scrollController,
+                widget.scrollPhysics,
+                sliverAppBar,
+              ),
             )
           : Stack(
               children: [

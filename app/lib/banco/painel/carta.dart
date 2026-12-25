@@ -36,6 +36,9 @@ class CartaArrastavelState extends State<CartaArrastavel>
   Offset _onde = Offset.zero;
   bool _saindo = false;
 
+  /// Já saiu da tela e a gravação ainda não voltou (o banco pode estar lendo).
+  bool _gravando = false;
+
   @override
   void initState() {
     super.initState();
@@ -57,10 +60,14 @@ class CartaArrastavelState extends State<CartaArrastavel>
       ..duration = tempo(context, ms)
       ..reset()
       ..addListener(anda);
-    // Se a tela fechar no meio, o orCancel encerra sem travar.
-    await _anima.forward().orCancel.catchError((Object _) {});
+    // Se a tela fechar ou o dedo pegar a carta no meio, o orCancel encerra sem
+    // travar, e a carta fica onde está.
+    var chegou = true;
+    await _anima.forward().orCancel.catchError((Object _) {
+      chegou = false;
+    });
     _anima.removeListener(anda);
-    if (mounted) setState(() => _onde = destino);
+    if (mounted && chegou) setState(() => _onde = destino);
   }
 
   Future<void> sair(Saida saida) async {
@@ -79,8 +86,10 @@ class CartaArrastavelState extends State<CartaArrastavel>
       180,
       Curves.easeInQuad,
     );
+    if (mounted) setState(() => _gravando = true);
     final foi = await widget.aoSair(saida);
     _saindo = false;
+    if (mounted) setState(() => _gravando = false);
     if (!foi && mounted) await _levar(Offset.zero, 200, Curves.easeOutCubic);
   }
 
@@ -103,7 +112,8 @@ class CartaArrastavelState extends State<CartaArrastavel>
     final largura = max(MediaQuery.sizeOf(context).width, 1.0);
     final quanto = (_onde.dx.abs() / (largura * 0.3)).clamp(0.0, 1.0);
     final direita = _onde.dx > 0;
-    return GestureDetector(
+    final carta = GestureDetector(
+      onHorizontalDragStart: _saindo ? null : (_) => _anima.stop(),
       onHorizontalDragUpdate: _saindo
           ? null
           : (d) => setState(() => _onde += Offset(d.delta.dx, 0)),
@@ -148,5 +158,17 @@ class CartaArrastavelState extends State<CartaArrastavel>
         ),
       ),
     );
+    return Stack(alignment: Alignment.center, children: [
+      if (_gravando)
+        // Só aparece se demorar: gravação comum nem chega a mostrar.
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 400),
+          curve: const Interval(0.6, 1),
+          builder: (context, v, filho) => Opacity(opacity: v, child: filho),
+          child: const Letra('Gravando…', tamanho: 16, fraca: true),
+        ),
+      carta,
+    ]);
   }
 }

@@ -206,6 +206,7 @@ class _BlocoLivre extends StatelessWidget {
     // Mês fechado: o período do orçamento que começa dentro dele.
     final data = atual ? DateTime.now() : periodoDoMes(mes).end;
     final periodo = getBudgetDate(o, data);
+    final acabou = periodo.end.justDay().isBefore(DateTime.now().justDay());
     return GastoDoOrcamento(
       o,
       periodo,
@@ -221,9 +222,9 @@ class _BlocoLivre extends StatelessWidget {
             Letra(
                 livre < 0
                     ? 'Passou do orçamento'
-                    : atual
-                        ? 'Livre no mês'
-                        : 'Sobrou no mês',
+                    : acabou
+                        ? 'Sobrou no mês'
+                        : 'Livre no mês',
                 fraca: true),
             Numero(lido != null
                 ? dinheiro(context, livre.abs(), simbolo: true)

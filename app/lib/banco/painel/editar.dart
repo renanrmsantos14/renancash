@@ -125,7 +125,11 @@ class _FitaCategoriasState extends State<FitaCategorias> {
   @override
   void didUpdateWidget(FitaCategorias antes) {
     super.didUpdateWidget(antes);
-    if (antes.renda != widget.renda) _categorias = _ler();
+    if (antes.renda != widget.renda) {
+      _categorias = _ler();
+      // A escolhida pode não estar na lista do outro lado: vai na frente.
+      _frente = widget.escolhida;
+    }
     final pk = widget.escolhida?.categoryPk;
     if (pk == antes.escolhida?.categoryPk) {
       if (pk != null && pk == _frente?.categoryPk) _frente = widget.escolhida;

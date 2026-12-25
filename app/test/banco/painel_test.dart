@@ -14,9 +14,11 @@ import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -273,6 +275,12 @@ void main() {
       expect(find.text('Sobrou no mês'), findsOneWidget);
       expect(find.textContaining('600'), findsWidgets);
       expect(find.text('Hoje'), findsNothing);
+
+      // Mês que ainda não acabou não "sobrou".
+      escolherMes(DateTime(hoje.year, hoje.month + 1));
+      await esperar(tester);
+      expect(find.text('Livre no mês'), findsOneWidget);
+      expect(find.textContaining('por dia'), findsNothing);
       await fechar(tester);
     });
 
@@ -343,6 +351,16 @@ void main() {
     });
   });
 
+  testWidgets('Orçamento de renda fala em recebido, não em usado',
+      (tester) async {
+    await tester.runAsync(() => gravar([t('sal', 300, cat: 'salario')]));
+    await abrirTela(tester,
+        Scaffold(body: CartaoOrcamento(orcamento('renda', renda: true))));
+    expect(find.text('30% recebido'), findsOneWidget);
+    expect(find.textContaining('usado'), findsNothing);
+    await fechar(tester);
+  });
+
   group('Editar', () {
     Future<Transaction> gravada(WidgetTester tester, String pk) async =>
         (await tester.runAsync(() => database.getTransactionFromPk(pk)))!;
@@ -399,6 +417,22 @@ void main() {
       await fechar(tester);
     });
 
+    testWidgets('passar para renda mantém à vista a categoria tocada',
+        (tester) async {
+      await tester.runAsync(() => gravar([t('a', -84.9)]));
+      await abrirTela(
+          tester,
+          AddTransactionPage(
+              transaction: t('a', -84.9),
+              routesToPopAfterDelete: RoutesToPopAfterDelete.One));
+      await tester.tap(find.widgetWithText(Pilula, 'Almoço'));
+      await esperar(tester);
+      await tester.tap(find.text('income'));
+      await esperar(tester);
+      expect(find.widgetWithText(Pilula, 'Almoço'), findsOneWidget);
+      await fechar(tester);
+    });
+
     testWidgets('nova sem categoria pede a categoria', (tester) async {
       await abrirTela(
           tester,
@@ -451,6 +485,69 @@ void main() {
     expect(tocadas, [3]);
     expect(find.text('Dias'), findsNothing);
     await fechar(tester);
+  });
+
+  testWidgets('barra: leitor de tela consegue trocar de aba', (tester) async {
+    final leitor = tester.ensureSemantics();
+    await abrirTela(
+        tester,
+        Scaffold(
+            bottomNavigationBar: BarraPainel(
+                indice: 0, aoTocar: (i, {bool allowReApply = true}) {})));
+    expect(
+        tester
+            .getSemantics(find.byIcon(Icons.more_horiz_rounded))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue);
+    leitor.dispose();
+    await fechar(tester);
+  });
+
+  testWidgets('barra: não cobre o fim das páginas que montam o próprio corpo',
+      (tester) async {
+    await abrirTela(
+      tester,
+      Scaffold(
+        extendBody: true,
+        body: PageFramework(
+          title: 'Página',
+          bodyBuilder: (rolagem, _, __) => CustomScrollView(
+            controller: rolagem,
+            slivers: const [
+              SliverToBoxAdapter(child: SizedBox(height: 2000)),
+              SliverToBoxAdapter(child: Text('última linha')),
+            ],
+          ),
+        ),
+        bottomNavigationBar:
+            BarraPainel(indice: 0, aoTocar: (_, {allowReApply = false}) {}),
+      ),
+      tamanho: const Size(412, 915),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+    await esperar(tester);
+    expect(
+        tester.getBottomLeft(find.text('última linha')).dy,
+        lessThanOrEqualTo(tester
+            .getTopLeft(find.descendant(
+                of: find.byType(BarraPainel), matching: find.byType(ClipRRect)))
+            .dy));
+    await fechar(tester);
+  });
+
+  test('chave desligada continua visível nos dois temas', () {
+    for (final brilho in Brightness.values) {
+      final c = vestirEsquema(
+          ColorScheme.fromSeed(seedColor: Colors.grey, brightness: brilho),
+          Colors.grey);
+      // O Switch do Material pinta a bolinha desligada com outline.
+      final trilho = c.surfaceContainerHighest;
+      final bolinha = Color.alphaBlend(c.outline, trilho);
+      final (a, b) = (bolinha.computeLuminance(), trilho.computeLuminance());
+      final contraste = ((a > b ? a : b) + 0.05) / ((a > b ? b : a) + 0.05);
+      expect(contraste, greaterThan(3), reason: '$brilho');
+    }
   });
 
   testWidgets('menos movimento zera as animações', (tester) async {

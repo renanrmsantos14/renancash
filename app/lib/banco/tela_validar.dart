@@ -101,6 +101,17 @@ class _TelaValidarState extends State<TelaValidar> {
     return erro == null;
   }
 
+  void _pular(Pendente p) {
+    _puladas.add(p.chave);
+    final fila = _servico.pendentes.value;
+    if (!fila.every((o) => _puladas.contains(o.chave))) return;
+    // Deu a volta: começa por outra, senão a carta que acabou de sair seguiria
+    // na vez, fora da tela, com os botões valendo para ela.
+    _puladas.clear();
+    _daVez = fila.where((o) => o.chave != p.chave).firstOrNull?.chave;
+    _naCarta = null;
+  }
+
   Future<void> _editar(Pendente p) async {
     await pushRoute(
       context,
@@ -142,7 +153,7 @@ class _TelaValidarState extends State<TelaValidar> {
     return ValueListenableBuilder<List<Pendente>>(
       valueListenable: _servico.pendentes,
       builder: (context, pendentes, _) {
-        // Pulou todas: começa de novo pela primeira.
+        // Só restam puladas: começa de novo pela primeira.
         if (pendentes.every((p) => _puladas.contains(p.chave))) {
           _puladas.clear();
         }
@@ -171,7 +182,6 @@ class _TelaValidarState extends State<TelaValidar> {
                   else ...[
                     Expanded(
                       child: SingleChildScrollView(
-                        clipBehavior: Clip.none,
                         padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
                         child: Column(children: [
                           _baralho(atual, pendentes.length),
@@ -283,7 +293,7 @@ class _TelaValidarState extends State<TelaValidar> {
             aoSair: (saida) async {
               switch (saida) {
                 case Saida.esquerda:
-                  if (mounted) setState(() => _puladas.add(p.chave));
+                  if (mounted) setState(() => _pular(p));
                   return true;
                 case Saida.direita:
                   return _fazer(_servico.validar(p, comDivida: _comDivida(p)));

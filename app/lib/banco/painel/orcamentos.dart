@@ -119,7 +119,7 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
         Pontas(
           lido == null || limite == 0
               ? ' '
-              : '${(gasto / limite * 100).round()}% usado',
+              : '${(gasto / limite * 100).round()}% ${o.income ? 'recebido' : 'usado'}',
           lido != null && dentro && resta > 0
               ? '${dinheiro(context, resta / dias)} por dia'
               : null,

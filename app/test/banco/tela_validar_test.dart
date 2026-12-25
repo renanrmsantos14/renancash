@@ -115,6 +115,19 @@ void main() {
     expect(find.text('Mercado Exemplo'), findsOneWidget);
   });
 
+  testWidgets('gravação que demora avisa em vez de deixar um buraco',
+      (tester) async {
+    final gravacao = Completer<void>();
+    final servico = comFila()..gravacao = gravacao.future;
+    await abrirValidar(tester, servico);
+    await tocar(tester, 'Confirmar');
+    expect(find.text('Gravando…'), findsOneWidget);
+    gravacao.complete();
+    await assentar(tester);
+    expect(find.text('Gravando…'), findsNothing);
+    expect(find.text('19/12 · Inter'), findsOneWidget);
+  });
+
   testWidgets('erro ao gravar traz a carta de volta', (tester) async {
     final servico = comFila()..erroDeValidar = 'Sem espaço';
     await abrir(tester, servico,
@@ -198,6 +211,39 @@ void main() {
 
     expect(find.text('Mercado Exemplo'), findsOneWidget);
     expect(servico.chamadas, ['atualizarPendentes']);
+  });
+
+  testWidgets('dar a volta traz outra carta, nunca a que acabou de sair',
+      (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+    // Pula a segunda, confirma a terceira: a primeira fica sozinha com uma pulada.
+    await tocar(tester, 'LOJA DESCONHECIDA');
+    await tocar(tester, 'Pular');
+    await tocar(tester, 'PIX RECEBIDO');
+    await tocar(tester, 'Confirmar');
+    expect(find.text('20/12 · Inter'), findsOneWidget);
+
+    await tocar(tester, 'Pular');
+    expect(find.text('19/12 · Inter').hitTestable(), findsOneWidget);
+    await tocar(tester, 'Pular');
+    expect(find.text('20/12 · Inter').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('pegar a carta enquanto ela volta não a solta do dedo',
+      (tester) async {
+    await abrirValidar(tester, comFila());
+    final carta = find.text('Mercado Exemplo');
+    final antes = tester.getTopLeft(carta).dx;
+    await tester.drag(carta, const Offset(90, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final dedo = await tester.startGesture(tester.getCenter(carta));
+    await dedo.moveBy(const Offset(60, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getTopLeft(carta).dx, greaterThan(antes + 30));
+    await dedo.up();
+    await assentar(tester);
   });
 
   testWidgets('dívida sugerida: confirma ligada; desmarcada, pede categoria',
