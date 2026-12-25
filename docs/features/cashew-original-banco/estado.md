@@ -59,6 +59,8 @@
 | 25/12/2026 | A conta do saldo inicial é a do "Corrigir saldo total" do Cashew (saldo do banco menos o total da carteira), só na leitura completa, e vale o saldo inicial que está na carteira | a 1ª versão somava o que o importador tinha lançado por conta: a revisão com sondas achou 8 defeitos (4 altos) e as sequências aleatórias, saldo repetido | técnica |
 | 25/12/2026 | O saldo inicial espera o servidor terminar a sincronização que gravou o saldo, e o saldo de todas as contas correntes da carteira | o servidor grava o saldo antes das transações: uma leitura no meio fazia o saldo nascer com o banco inteiro e o histórico entrar por cima (2ª revisão, achado alto) | técnica |
 | 25/12/2026 | Data de início recuada não usa o saldo do banco: o saldo inicial intocado sempre vai para a data nova | numa leitura sem saldo o ajuste era pulado e as antigas entravam inteiras; e só a primeira atrasada era absorvida (2ª revisão) | técnica |
+| 25/12/2026 | Atualizador no app novo, dentro do #133: aviso ao abrir e "Procurar atualização" em Configurações › Banco; sem merge por enquanto | o Renan pediu o merge para a atualização aparecer no app, mas o app novo não tinha atualizador: o merge sozinho não mudava nada; descartados: só o merge, e seguir baixando pelo link | Renan (card de 25/12) |
+| 25/12/2026 | Dois canais: o APK de PR enxerga a pré-release `app-teste`, o da `main` só as `app-v*` | senão todo PR aberto viraria aviso de versão nova para quem usa o app oficial | Assumido, avisado no chat |
 
 ## Causas lidas no código (nível 2; não confirmadas com dado real)
 - Duplicada: pendente e parcela futura são apagadas e regravadas a cada sincronização, e o id pode mudar; reconexão do banco traz ids novos para as mesmas transações.
@@ -77,6 +79,7 @@
 | 5 | Publicação: APK assinado em pré-release `app-v*`, sem virar "latest" | 1 | C14 | Opus | 24/12: pré-release `app-teste` com APK assinado, `releases/latest` igual à de antes; revisão com 6 achados tratados |
 | 6 | QA no celular do Renan por 3 dias | 4, 5 | C15 | — | 25/12: 1º achado, saldo do Santander negativo (tarefa 7) |
 | 7 | Saldo inicial automático da conta corrente (achado do QA) | 2, 3 | C16 | Opus nas duas revisões | 25/12: regra no núcleo e ligação com o total da carteira do Cashew; 1ª revisão com sondas (8 achados, regra refeita); 2ª revisão (6 achados: 3 corrigidos, 3 viraram limite na spec); regras desfeitas uma a uma, todas pegas pelos testes; 400 sequências aleatórias com o saldo conferido |
+| 8 | Atualizador: procurar o APK mais novo nas releases, baixar, conferir tamanho e SHA-256 e abrir o instalador | 5 | C17 | Opus na revisão | 25/12: portado do atualizador do app antigo; 24 testes e 21 regras desfeitas; revisão com 11 achados (o grave: Voltar durante o download derrubava a tela), 8 corrigidos; prints da linha nova; falta o aparelho |
 
 Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e 3 → `flutter test` no CI (nível 4); 4 → prints claro e escuro no CI; 5 → API do GitHub mostra a `releases/latest` igual à de antes e a pré-release com `.apk` e `.sha256`; 6 → celular (nível 5).
 

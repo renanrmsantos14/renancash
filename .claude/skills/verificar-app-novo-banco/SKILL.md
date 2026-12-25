@@ -40,6 +40,12 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Regra nova no serviço ou na tela ganha teste que falha sem ela: confira trocando a linha e rodando o teste.
 - Sequências aleatórias (grupo `sequências aleatórias de carteiras` do `banco_test.dart`, 400 sementes, dentro do `flutter test test/banco`): cada semente é uma sequência fixa de passos (apagar, juntar e mover carteiras, desmarcar e marcar contas, reconectar o banco, apagar o saldo inicial) e a cada passo confere que nada duplica, nada some, e que o saldo inicial nasce batendo com o banco, não se repete e não volta depois de apagado. Falhou: a saída traz os passos dados; repita só ela com `flutter test test/banco/banco_test.dart --name 'carteiras semente <n>$'`. Não substitui o teste por regra: sozinha acusou 5 de 13 regras desfeitas.
 
+## Atualizador (`app/lib/banco/atualizador.dart`)
+- Escolha (`atualizacaoEntre`, pura): maior build acima do instalado entre os APKs `renancash2-<versão>+<build>.apk` das releases; fora rascunho, APK sem `.sha256` ao lado, endereço que não seja das releases deste repositório, tamanho ausente ou acima de 300 MB, e a tag `app-teste` quando o APK instalado é o oficial (`canalDeTeste` vem de `--dart-define=CANAL_TESTE=true`, que o "Checks do app" só passa em PR).
+- Download (`baixarConferido`): lê o `.sha256` antes; para se passar do tamanho publicado ou ficar 30 s sem receber; só devolve o arquivo com tamanho e SHA-256 iguais; em qualquer falha apaga.
+- Aviso: `sincronizarBanco()` (ao abrir e ao voltar) chama `procurarAtualizacaoAoAbrir`, no máximo uma vez por hora e calado na falha (falha ou app bloqueado: tenta de novo na próxima volta); uma oferta e um download por vez; o diálogo de progresso não fecha com Voltar; "Depois", ou fechar a oferta, guarda `atualizacaoOfertada = <build>|<dia>` nas configurações do Cashew. A linha "Procurar atualização" da tela sempre responde.
+- Testes: `flutter test test/banco/atualizador_test.dart` (cliente HTTP de mentira do pacote `http`). O aviso, a barra de progresso e o instalador só se provam no aparelho: instalar um APK de PR, abrir outro PR ou dar push, abrir o app e tocar em "Atualizar".
+
 ## Roteiro
 1. Em `app/`: `flutter pub get`, `flutter test test/banco` → `All tests passed!`. Usa servidor falso em loopback e Drift em memória (precisa de `libsqlite3.so` no sistema).
 2. Em `app/packages/banco_nucleo/`: `dart pub get && dart test`.
@@ -53,4 +59,5 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - `test` está no `app/pubspec.yaml` só para o analyze enxergar os testes do núcleo.
 
 ## Não verificado aqui
+- Atualizador no aparelho: aviso ao abrir, download, pedido do Android para liberar a instalação e o instalador.
 - Servidor real, celular real e APK. Que `no_backup/` fica mesmo fora do backup do Google só se prova trocando de aparelho.

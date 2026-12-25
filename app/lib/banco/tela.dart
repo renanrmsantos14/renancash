@@ -3,6 +3,7 @@
 library;
 
 import 'package:banco_nucleo/banco_nucleo.dart';
+import 'package:budget/banco/atualizador.dart';
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/cashew.dart' show diaDe, moedaDoBanco;
@@ -63,6 +64,7 @@ class _TelaBancoState extends State<TelaBanco> {
       TextEditingController(text: _servico.estado.value.endereco);
   bool _avancado = false;
   bool _ocupado = false;
+  bool _procurando = false;
   String? _erro;
 
   // O que foi mexido e ainda não foi salvo. Vazio = a tela mostra o que está guardado.
@@ -213,6 +215,12 @@ class _TelaBancoState extends State<TelaBanco> {
     await _executar(_servico.desconectar);
   }
 
+  Future<void> _procurarAtualizacao() async {
+    setState(() => _procurando = true);
+    await procurarAtualizacaoAgora(context);
+    if (mounted) setState(() => _procurando = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<EstadoBanco>(
@@ -254,6 +262,16 @@ class _TelaBancoState extends State<TelaBanco> {
                 onTap: _ocupado ? null : _desconectar,
               ),
             ],
+            SettingsContainer(
+              title: 'Procurar atualização',
+              description: switch (packageInfoGlobal) {
+                final app? => 'Versão ${app.version} (${app.buildNumber})',
+                null => null,
+              },
+              icon: _icone(
+                  Icons.system_update_outlined, Icons.system_update_rounded),
+              onTap: _procurando ? null : _procurarAtualizacao,
+            ),
           ],
         ),
       ),

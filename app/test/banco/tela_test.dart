@@ -1,7 +1,9 @@
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'arnes_tela.dart';
 
@@ -367,6 +369,21 @@ void main() {
     await tester.binding.handlePopRoute();
     await assentar(tester);
     expect(find.text('início'), findsOneWidget);
+  });
+
+  testWidgets('procurar atualização: conectado ou não, com a versão instalada',
+      (tester) async {
+    packageInfoGlobal = PackageInfo(
+        appName: 'RenanCash 2',
+        packageName: 'br.renan.renancash2',
+        version: '5.4.3',
+        buildNumber: '1011');
+    addTearDown(() => packageInfoGlobal = null);
+    for (final conectado in [false, true]) {
+      await abrir(tester, ServicoFalso(estado(conectado: conectado)));
+      expect(find.text('Procurar atualização'), findsOneWidget);
+      expect(find.text('Versão 5.4.3 (1011)'), findsOneWidget);
+    }
   });
 
   testWidgets('lista vazia do servidor', (tester) async {
