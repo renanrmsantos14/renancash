@@ -2,7 +2,10 @@
 /// não mexer nas traduções do original.
 library;
 
+import 'dart:io';
+
 import 'package:banco_nucleo/banco_nucleo.dart';
+import 'package:budget/banco/importar_backup.dart';
 import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/banco/atualizador.dart';
 import 'package:budget/banco/banco.dart' as servico_global show banco;
@@ -27,9 +30,13 @@ import 'package:budget/widgets/transactionEntry/transactionEntryTag.dart'
 import 'package:budget/widgets/util/showDatePicker.dart';
 import 'package:budget/widgets/viewAllTransactionsButton.dart'
     show LowKeyButton;
+import 'package:budget/widgets/globalSnackbar.dart';
+import 'package:budget/widgets/openSnackbar.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 const _carteiraNova = 'Carteira nova';
@@ -216,6 +223,30 @@ class _TelaBancoState extends State<TelaBanco> {
     await _executar(_servico.desconectar);
   }
 
+  bool _importando = false;
+
+  Future<void> _importarBackup() async {
+    final escolha = await FilePicker.platform.pickFiles();
+    final caminho = escolha?.files.single.path;
+    if (caminho == null || !mounted) return;
+    setState(() => _importando = true);
+    String titulo, texto;
+    try {
+      final r =
+          await importarDoBackup(File(caminho), await getTemporaryDirectory());
+      titulo = 'Backup importado';
+      texto = '${r.categorias} categorias, ${r.titulos} títulos e '
+          '${r.orcamentos} orçamentos novos';
+      await _servico.atualizarPendentes();
+    } catch (_) {
+      // O texto do erro pode trazer conteúdo do arquivo.
+      titulo = 'Não deu para importar';
+      texto = 'Escolha um arquivo de backup do Cashew.';
+    }
+    if (mounted) setState(() => _importando = false);
+    openSnackbar(SnackbarMessage(title: titulo, description: texto));
+  }
+
   Future<void> _procurarAtualizacao() async {
     setState(() => _procurando = true);
     await procurarAtualizacaoAgora(context);
@@ -264,6 +295,12 @@ class _TelaBancoState extends State<TelaBanco> {
                 onTap: _ocupado ? null : _desconectar,
               ),
             ],
+            SettingsContainer(
+              title: 'Importar do backup do Cashew',
+              description: 'Categorias, títulos ensinados e orçamentos',
+              icon: _icone(Icons.category_outlined, Icons.category_rounded),
+              onTap: _importando ? null : _importarBackup,
+            ),
             SettingsContainer(
               title: 'Procurar atualização',
               description: switch (packageInfoGlobal) {

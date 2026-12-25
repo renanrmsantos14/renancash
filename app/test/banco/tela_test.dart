@@ -382,6 +382,7 @@ void main() {
     for (final conectado in [false, true]) {
       await abrir(tester, ServicoFalso(estado(conectado: conectado)));
       expect(find.text('Procurar atualização'), findsOneWidget);
+      expect(find.text('Importar do backup do Cashew'), findsOneWidget);
       expect(find.text('Versão 5.4.3 (1011)'), findsOneWidget);
     }
   });

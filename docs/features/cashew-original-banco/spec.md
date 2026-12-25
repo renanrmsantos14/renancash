@@ -72,6 +72,14 @@ Entrou depois do contrato, a pedido do Renan (25/12): ele quer validar cada tran
 - **Avisos.** Notificação quando chegam transações novas (na leitura que o app faz ao abrir ou voltar) e lembrete todo dia às 20h enquanto houver pendência; tocar abre a tela Validar. Sem pendência, os avisos saem.
 - **Limites.** Confirmada sem mudar nada, a transação segue igual à que o banco mandou: se o banco a apagar e recriar diferente, a nova volta para a fila. O app não lê o banco fechado: a notificação de chegada sai quando ele é aberto; quem avisa com o app fechado é o lembrete das 20h. O nome de quem pagou só existe em Pix e transferência. Para ter os nomes do que já estava no app, a primeira leitura depois de atualizar é completa.
 
+## Importar do backup do Cashew
+Entrou a pedido do Renan (card de 25/12), revendo o "nada do backup": ele não quer recriar 55 categorias à mão.
+- Em Configurações › Banco, "Importar do backup do Cashew": ele escolhe no celular o arquivo de backup (o banco local do Cashew) e o app cria as categorias e subcategorias, os títulos ensinados e os orçamentos que ainda não existem.
+- Não toca em transação, carteira nem no que já existe; categoria com a mesma chave ou o mesmo nome no mesmo lugar é aproveitada. Pode rodar de novo sem duplicar.
+- O orçamento vem valendo para todas as carteiras (as do backup não existem aqui); categoria que não veio sai da lista dele. Orçamento compartilhado não vem.
+- O backup é lido numa cópia temporária, apagada no fim. Nenhum dado dele entra no repositório: só o código que lê.
+- Pessoas das dívidas (empréstimos) não vêm: ele não pediu.
+
 ## Cenários de aceite
 Uma linha por cenário. O ID nunca muda nem é reaproveitado; cenário que sai vira `retirado`.
 
@@ -97,7 +105,7 @@ Uma linha por cenário. O ID nunca muda nem é reaproveitado; cenário que sai v
 | C18 | Chega uma compra → aparece em "Validar" (tela inicial); "Confirmar" tira da fila e ela não volta; a sem categoria só sai escolhendo categoria ou "Não sei" | passou (local) | testes do serviço e da tela (`banco_test.dart` grupo "fila de validação", `tela_validar_test.dart`); falta o celular |
 | C19 | Ligo um Pix do meu pai ao empréstimo dele → o próximo Pix dele chega com "Dívida: Pai" marcada e, confirmado, entra no empréstimo | passou (local) | `sugestao_divida_test.dart` e serviço; falta o celular |
 | C20 | Chegam transações → notificação; com pendência, lembrete às 20h; tocar abre "Validar" | não provado | só no aparelho |
-
+| C21 | Escolho o backup antigo em "Importar do backup do Cashew" → as categorias, os títulos e o orçamento aparecem no app; de novo, nada duplica | passou (local) | `importar_backup_test.dart`; no backup de 26/10, local: 52 categorias, 178 títulos e 1 orçamento, e 0 na segunda vez; falta o celular |
 Estados: `pendente` · `em andamento` · `passou` · `passou (local)` · `falhou` · `não provado` · `retirado`.
 `passou` só com prova na superfície que ele usa (link do print, vídeo, PR ou saída). Código pronto sem essa prova é `em andamento`.
 

@@ -55,6 +55,11 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Testes: `banco_test.dart` (grupo "fila de validação"), `sugestao_divida_test.dart`, `tela_validar_test.dart`; prints `validar-*` no `tela_prints_test.dart`.
 - Dois arquivos originais mudam por causa dela (`homePage.dart`, `initializeNotifications.dart`), registrados na trava.
 
+## Importar do backup (`importar_backup.dart`)
+- Abre uma cópia do arquivo como outro `FinanceDatabase`; cria só o que falta (categoria por chave ou por nome no mesmo lugar, título por categoria + texto, orçamento por nome); tudo numa transação.
+- Teste: `flutter test test/banco/importar_backup_test.dart` (monta um backup de mentira em arquivo). O seletor de arquivo só se prova no aparelho.
+- Backup real nunca entra no repositório nem em teste versionado.
+
 ## Roteiro
 1. Em `app/`: `flutter pub get`, `flutter test test/banco` → `All tests passed!`. Usa servidor falso em loopback e Drift em memória (precisa de `libsqlite3.so` no sistema).
 2. Em `app/packages/banco_nucleo/`: `dart pub get && dart test`.
