@@ -1899,7 +1899,7 @@ void main() {
           servidor.contas = [
             for (var c = 0; c <= conexao; c++) ...[
               conta(idDa('corrente', c), 'BANK', 'Conta corrente',
-                  removida: c < conexao ? 1 : 0, saldo: 1000),
+                  removida: c < conexao ? 1 : 0, saldo: saldoDoBanco),
               conta(idDa('cartao', c), 'CREDIT', 'Cartão',
                   removida: c < conexao ? 1 : 0),
             ],
@@ -2006,7 +2006,7 @@ void main() {
                   '$saldosNoApp');
             }
           }
-          for (final t in (await todas()).where((t) => !ehSaldo(t))) {
+          for (final t in tudo.where((t) => !ehSaldo(t))) {
             if (!moedas.containsKey(t.walletFk)) {
               fail('${t.transactionPk} está em ${t.walletFk}, que não existe');
             }
