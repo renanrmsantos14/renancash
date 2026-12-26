@@ -745,7 +745,11 @@ void main() {
 
   group('Transações: o que conta', () {
     /// Um de cada: no orçamento, abatido, fora, entrou e os que não contam.
-    Future<void> gravarDeTudo() async {
+    Future<void> gravarDeTudo({bool comOrcamento = true}) async {
+      if (comOrcamento) {
+        await database.createOrUpdateBudget(orcamento('geral'),
+            updateSharedEntry: false);
+      }
       await gravar([
         t('dentro', -100),
         t('jantar', -200),
@@ -776,8 +780,6 @@ void main() {
         (tester) async {
       final periodo = periodoDoPainel(orcamento('geral'), esteMes);
       final (gasto, mes) = (await tester.runAsync(() async {
-        await database.createOrUpdateBudget(orcamento('geral'),
-            updateSharedEntry: false);
         await gravarDeTudo();
         return (
           await transacoesDe(periodo, o: orcamento('geral')).first,
@@ -809,11 +811,7 @@ void main() {
 
     testWidgets('tocar no bloco filtra a lista; tocar de novo volta',
         (tester) async {
-      await tester.runAsync(() async {
-        await database.createOrUpdateBudget(orcamento('geral'),
-            updateSharedEntry: false);
-        await gravarDeTudo();
-      });
+      await tester.runAsync(gravarDeTudo);
       await ler(tester);
       await tester.tap(find.text('Fora do orçamento').first);
       await esperar(tester);
@@ -851,11 +849,7 @@ void main() {
 
     testWidgets('o orçamento geral some com o bloco Fora escolhido',
         (tester) async {
-      await tester.runAsync(() async {
-        await database.createOrUpdateBudget(orcamento('geral'),
-            updateSharedEntry: false);
-        await gravarDeTudo();
-      });
+      await tester.runAsync(gravarDeTudo);
       await ler(tester);
       await tester.tap(find.text('Fora do orçamento').first);
       await esperar(tester);
@@ -880,9 +874,66 @@ void main() {
       await fecharPagina(tester);
     });
 
+    testWidgets(
+        'orçamento com renda e empréstimo, do dia 15: bate com o do Cashew',
+        (tester) async {
+      final geral = orcamento('geral').copyWith(
+        startDate: DateTime(2026, 1, 15),
+        budgetTransactionFilters: const Value([
+          BudgetTransactionFilters.includeIncome,
+          BudgetTransactionFilters.includeDebtAndCredit,
+        ]),
+      );
+      final periodo = periodoDoPainel(geral, esteMes);
+      final gastei = await tester.runAsync(() async {
+        await gravarDeTudo(comOrcamento: false);
+        await database.createOrUpdateBudget(geral, updateSharedEntry: false);
+        return gastoDoOrcamento(geral, periodo, carteiras).first;
+      });
+      final lido = await ler(tester);
+      expect(gastei, 220 + 70 - 1000);
+      expect(lido.soma(Destino.noOrcamento, carteiras), gastei);
+      expect(lido.de(Destino.entrou), isEmpty);
+      expect({for (final x in lido.de(Destino.naoConta)) x.transactionPk},
+          {'ida', 'futura'});
+      expect(find.text('${diaDoMes(periodo.start)} a ${diaDoMes(periodo.end)}'),
+          findsOneWidget);
+      await fecharPagina(tester);
+    });
+
+    testWidgets('filtro mudado no mesmo objeto muda os blocos', (tester) async {
+      await tester.runAsync(gravarDeTudo);
+      final filtros = SearchFilters();
+      late StateSetter refazer;
+      await abrirTela(tester, StatefulBuilder(builder: (_, setState) {
+        refazer = setState;
+        return Scaffold(
+          body: PaginaDias(
+            controller: ScrollController(),
+            physics: null,
+            listID: 'teste',
+            searchFilters: filtros,
+            selectFilters: () {},
+            clearSearchFilters: () {},
+          ),
+        );
+      }));
+      LeituraDoMes lido() =>
+          tester.widget<OQueConta>(find.byType(OQueConta)).lido;
+      final antes = lido();
+      await tester.tap(find.text('Entrou'));
+      await esperar(tester);
+      expect(lido(), same(antes));
+      refazer(() => filtros.titleContains = 'hotel');
+      await esperar(tester);
+      expect(lido().lista.single.transactionPk, 'hotel');
+      expect(lido().soma(Destino.entrou, carteiras), 0);
+      await fechar(tester);
+    });
+
     testWidgets('sem orçamento geral, tudo o que saiu fica num bloco só',
         (tester) async {
-      await tester.runAsync(gravarDeTudo);
+      await tester.runAsync(() => gravarDeTudo(comOrcamento: false));
       final lido = await ler(tester);
       expect(lido.soma(Destino.noOrcamento, carteiras), 520);
       expect(lido.de(Destino.fora), isEmpty);

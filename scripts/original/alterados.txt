@@ -63,4 +63,4 @@ c5dbc6090c6525d44ce3400e31f31de9c731b1b7f48106c72795887cdff0e4c1  app/lib/widget
 f01bf6b86a5b5ae85bfe17a9f2f32c2f1bce124119c0c48587b8a243e039cdf1  app/lib/widgets/transactionEntry/transactionEntryAmount.dart  # Painel: valor sem seta; + na receita; Reembolso: + no recebido que abate
 0c715ca4adc4eeb4274f28424082764c3177388b3339856057515c8553f286d2  app/lib/widgets/dateDivider.dart  # título do dia no tamanho e na cor do Painel
 bd7faf599bec2fe7283c7ab780b080e429eb71405ed0aacd2402da3a7478cfc4  app/lib/widgets/transactionEntries.dart  # Reembolso: o recebido que abate desconta da despesa no resumo do topo; Transações: filtra pelo bloco escolhido
-33b806267405f8e338465f3963e1f9edc6944a0d4170102e1d4b7b38f71a9043  app/lib/widgets/transactionEntry/transactionEntry.dart  # Transações: a linha do Painel com o selo do que não conta
+eb517c9fc836e6d20d2d6f959ebdc6681684b88d5e94e365bff827b4b4b3c526  app/lib/widgets/transactionEntry/transactionEntry.dart  # Transações: a linha do Painel com o selo do que não conta

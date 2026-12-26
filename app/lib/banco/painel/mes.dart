@@ -2,6 +2,7 @@
 /// só pagas, na moeda principal, sem empréstimo nem correção de saldo.
 library;
 
+import 'package:banco_nucleo/banco_nucleo.dart' show categoriaAjuste;
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/budgetPage.dart' show determineBudgetPolarity;
@@ -14,10 +15,14 @@ import 'package:provider/provider.dart';
 /// Entra no que entrou ou no que saiu.
 bool contaNoMes(Transaction t) =>
     t.paid &&
-    t.categoryFk != '0' &&
+    t.categoryFk != categoriaAjuste &&
     t.objectiveLoanFk == null &&
     t.type != TransactionSpecialType.credit &&
     t.type != TransactionSpecialType.debt;
+
+/// O valor na moeda principal.
+double naPrincipal(Transaction t, AllWallets carteiras) =>
+    t.amount * amountRatioToPrimaryCurrencyGivenPk(carteiras, t.walletFk);
 
 /// [categoria] nula: as compras sem subcategoria.
 typedef Subcategoria = ({
@@ -31,8 +36,7 @@ class ResumoMes {
     for (final item in lista) {
       final t = item.transaction;
       if (!contaNoMes(t)) continue;
-      final valor =
-          t.amount * amountRatioToPrimaryCurrencyGivenPk(carteiras, t.walletFk);
+      final valor = naPrincipal(t, carteiras);
       if (t.income) {
         entrou += valor;
       } else {

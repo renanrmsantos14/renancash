@@ -3,14 +3,15 @@ library;
 
 import 'dart:async';
 
+import 'package:banco_nucleo/banco_nucleo.dart' show categoriaAjuste;
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/pele.dart';
-import 'package:budget/banco/reembolso.dart' show ehAbatimento;
+import 'package:budget/banco/reembolso.dart' show ehAbatimento, ehSaldoInicial;
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/transactionFilters.dart';
-import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:collection/collection.dart' show ListExtensions;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -52,13 +53,16 @@ class LeituraDoMes {
     required Set<String> noOrcamento,
   }) : lista = [for (final item in lista) item.transaction] {
     for (final t in this.lista) {
-      destinos[t.transactionPk] = !contaNoMes(t)
-          ? Destino.naoConta
-          : t.income
-              ? Destino.entrou
-              : !temOrcamento || noOrcamento.contains(t.transactionPk)
-                  ? Destino.noOrcamento
-                  : Destino.fora;
+      // O orçamento vem primeiro: ele pode incluir renda e empréstimo.
+      destinos[t.transactionPk] = noOrcamento.contains(t.transactionPk)
+          ? Destino.noOrcamento
+          : !contaNoMes(t)
+              ? Destino.naoConta
+              : t.income
+                  ? Destino.entrou
+                  : temOrcamento
+                      ? Destino.fora
+                      : Destino.noOrcamento;
     }
   }
 
@@ -70,8 +74,14 @@ class LeituraDoMes {
   /// O primeiro lado de uma transferência: só o segundo guarda o par.
   late final _primeirosLados = {
     for (final t in lista)
-      if (t.categoryFk == '0') t.pairedTransactionFk
+      if (t.categoryFk == categoriaAjuste) t.pairedTransactionFk
   };
+
+  /// Sem orçamento geral não há o que ficar fora dele.
+  List<Destino> get blocos => [
+        for (final d in Destino.values)
+          if (d != Destino.fora || temOrcamento) d
+      ];
 
   String nome(Destino d) =>
       d == Destino.noOrcamento && !temOrcamento ? 'Saiu' : d.nome;
@@ -83,8 +93,8 @@ class LeituraDoMes {
     if (t.type == TransactionSpecialType.credit ||
         t.type == TransactionSpecialType.debt) return 'Empréstimo';
     if (!t.paid) return t.skipPaid ? 'Pulada' : 'Ainda não paga';
-    if (t.categoryFk != '0') return 'Empréstimo';
-    if (t.transactionPk.startsWith('mb:saldo-inicial:')) return 'Saldo inicial';
+    if (t.objectiveLoanFk != null) return 'Empréstimo';
+    if (ehSaldoInicial(t)) return 'Saldo inicial';
     return t.pairedTransactionFk != null ||
             _primeirosLados.contains(t.transactionPk)
         ? 'Entre contas'
@@ -98,13 +108,11 @@ class LeituraDoMes {
   double soma(Destino d, AllWallets carteiras) => de(d).fold(
       0.0,
       (soma, t) =>
-          soma +
-          t.amount *
-              amountRatioToPrimaryCurrencyGivenPk(carteiras, t.walletFk) *
-              (t.income ? 1 : -1));
+          soma + naPrincipal(t, carteiras) * (d == Destino.entrou ? 1 : -1));
 }
 
-/// Lê o mês escolhido no Painel, no período do orçamento geral: a soma bate com a do Início.
+/// Lê o mês escolhido no Painel, no período do orçamento geral: sem filtro, "No orçamento" é o "Gastei" do
+/// Início.
 class LerMes extends StatefulWidget {
   const LerMes({super.key, required this.filtros, required this.builder});
 
@@ -118,6 +126,9 @@ class LerMes extends StatefulWidget {
 class _LerMesState extends State<LerMes> {
   LeituraDoMes? _lido;
   List<Budget>? _orcamentos;
+
+  /// A folha do Cashew muda os filtros no mesmo objeto: só o texto diz se mudou.
+  String? _filtrosLidos;
   late final StreamSubscription<void> _leituraOrcamentos;
   final _leituras = <StreamSubscription<void>>[];
 
@@ -135,8 +146,7 @@ class _LerMesState extends State<LerMes> {
   @override
   void didUpdateWidget(LerMes antes) {
     super.didUpdateWidget(antes);
-    // A folha do Cashew muda os filtros no mesmo objeto: não dá para comparar.
-    _ler();
+    if (widget.filtros.getFilterString() != _filtrosLidos) _ler();
   }
 
   @override
@@ -158,6 +168,7 @@ class _LerMesState extends State<LerMes> {
     final orcamentos = _orcamentos;
     if (orcamentos == null) return;
     _parar();
+    _filtrosLidos = widget.filtros.getFilterString();
     final geral = orcamentoGeral(orcamentos);
     final periodo = periodoDoPainel(geral, mesDoPainel.value);
     List<TransactionWithCategory>? todas;
@@ -182,7 +193,7 @@ class _LerMesState extends State<LerMes> {
         // A tirada à mão do orçamento volta do Cashew como não paga.
         noOrcamento = {
           for (final x in lista)
-            if (contaNoMes(x.transaction)) x.transaction.transactionPk
+            if (x.transaction.paid) x.transaction.transactionPk
         };
         mostrar();
       }));
@@ -207,39 +218,23 @@ class BlocosDoMes extends StatelessWidget {
     final carteiras = Provider.of<AllWallets>(context);
     Widget bloco(Destino d) {
       final quantas = lido.de(d).length;
-      return Expanded(
-        child: _Bloco(
-          d,
-          nome: lido.nome(d),
-          // Misturar o que entrou com o que saiu não daria um total: diz quantas são.
-          valor: d == Destino.naoConta
-              ? '$quantas ${quantas == 1 ? 'transação' : 'transações'}'
-              : semCentavos(context, lido.soma(d, carteiras)),
-          marcado: d == escolhido,
-          aoTocar: () => aoEscolher(d == escolhido ? null : d),
-        ),
+      return _Bloco(
+        d,
+        nome: lido.nome(d),
+        // Misturar o que entrou com o que saiu não daria um total: diz quantas são.
+        valor: d == Destino.naoConta
+            ? '$quantas ${quantas == 1 ? 'transação' : 'transações'}'
+            : semCentavos(context, lido.soma(d, carteiras)),
+        marcado: d == escolhido,
+        aoTocar: () => aoEscolher(d == escolhido ? null : d),
       );
     }
 
-    Widget linha(List<Destino> dois) => IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            bloco(dois.first),
-            const SizedBox(width: 8),
-            bloco(dois.last),
-          ]),
-        );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: margem),
       child: Column(children: [
-        if (lido.temOrcamento) ...[
-          linha(const [Destino.noOrcamento, Destino.fora]),
-          const SizedBox(height: 8),
-          linha(const [Destino.entrou, Destino.naoConta]),
-        ] else ...[
-          linha(const [Destino.noOrcamento, Destino.entrou]),
-          const SizedBox(height: 8),
-          Row(children: [bloco(Destino.naoConta)]),
-        ],
+        for (final dois in lido.blocos.slices(2))
+          LinhaBlocos([for (final d in dois) bloco(d)]),
       ]),
     );
   }
@@ -301,16 +296,13 @@ class OQueConta extends InheritedWidget {
 
   static List<TransactionWithCategory> filtrar(
       BuildContext context, List<TransactionWithCategory> lista) {
-    final aqui = de(context);
-    final escolhido = aqui?.escolhido;
-    return escolhido == null
-        ? lista
-        : [
-            for (final item in lista)
-              if (aqui!.lido.destinos[item.transaction.transactionPk] ==
-                  escolhido)
-                item
-          ];
+    if (de(context) case OQueConta(:final lido, :final escolhido?)) {
+      return [
+        for (final item in lista)
+          if (lido.destinos[item.transaction.transactionPk] == escolhido) item,
+      ];
+    }
+    return lista;
   }
 
   @override
@@ -335,6 +327,8 @@ class LinhaDaTransacao extends StatelessWidget {
 
   /// Nulo enquanto a leitura nova não chega.
   final Destino? destino;
+
+  /// Ver [LeituraDoMes.motivo].
   final String motivo;
   final TransactionCategory? categoria, subcategoria;
 
@@ -348,9 +342,8 @@ class LinhaDaTransacao extends StatelessWidget {
     final (nome, como) = nomeDaCompra(transacao.name);
     final daCategoria = subcategoria?.name ?? categoria?.name;
     final entrou = transacao.income || ehAbatimento(transacao);
-    final valor = transacao.amount.abs() *
-        amountRatioToPrimaryCurrencyGivenPk(
-            Provider.of<AllWallets>(context), transacao.walletFk);
+    final valor =
+        naPrincipal(transacao, Provider.of<AllWallets>(context)).abs();
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Row(children: [
@@ -372,7 +365,7 @@ class LinhaDaTransacao extends StatelessWidget {
                   // No ajuste de saldo, a categoria do Cashew só repetiria o selo.
                   if (nome.isNotEmpty &&
                       daCategoria != null &&
-                      transacao.categoryFk != '0')
+                      transacao.categoryFk != categoriaAjuste)
                     daCategoria,
                   if (como != null) como,
                 ].join(' · '),

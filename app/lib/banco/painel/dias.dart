@@ -73,11 +73,9 @@ class _PaginaDiasState extends State<PaginaDias> {
     return LerMes(
       filtros: widget.searchFilters,
       builder: (context, lido) {
-        // Sem orçamento geral não há bloco Fora: a escolha dele não vale.
+        // O bloco escolhido some quando o orçamento geral é apagado.
         final escolhido =
-            _escolhido == Destino.fora && lido?.temOrcamento == false
-                ? null
-                : _escolhido;
+            lido?.blocos.contains(_escolhido) == true ? _escolhido : null;
         return CustomScrollView(
           controller: widget.controller,
           physics: widget.physics,
