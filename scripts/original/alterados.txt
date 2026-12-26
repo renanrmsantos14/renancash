@@ -8,7 +8,7 @@ ed7c163688b8d4a0ea4b5ec97509bfc5dcb1270f8c194b2f69ab85a3c18c941c  app/android/ap
 d17ff7b5365cce14bffee54e46324909446b81e88db48cd97d975a7c7b01679f  app/lib/main.dart  # sem Firebase.initializeApp (não há projeto Firebase); gancho do banco ao voltar ao app
 b35c9467c9d5e44d7ca5286e1d500644be4c575ed19802fbcbd884304cf3a58b  app/lib/pages/premiumPage.dart  # recursos Pro liberados: a loja não tem produtos para o id novo
 376a79678ae72806f0c62f177dbba5c6989fc08002c6b82dae5989654b48c304  app/lib/widgets/util/checkWidgetLaunch.dart  # widgets: classe no pacote Kotlin, não no applicationId
-8dbc9c1812b98bdf8ab8e4601a19ce1c1ca7f0085268e9a1250eb576ed745e19  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir; Painel: conteúdo atrás da barra e + alinhado a ela
+b232d70c3fe7bf210abe025b8024b14226669123a27a874720f829d1620c9c5b  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir; Painel: conteúdo atrás da barra e + só em tela larga
 ed8e1fa76b1743fd42411841088372b97b6eb993d0d0473cd92a3640e2068ad7  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações; Painel: menu Mais em blocos e Inter como fonte padrão
 removido  app/test/widget_test.dart  # removido: teste modelo do Flutter, já falha no original
 

@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:budget/banco/painel/barra.dart';
 import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela.dart';
@@ -28,7 +29,6 @@ import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/bottomNavBar.dart';
-import 'package:budget/widgets/fab.dart';
 import 'package:budget/widgets/navigationFramework.dart' show navigatorKey;
 import 'package:budget/widgets/util/watchForDayChange.dart';
 import 'package:budget/widgets/watchAllWallets.dart';
@@ -212,7 +212,7 @@ void main() {
   ];
 
   if (pasta != null) {
-    PainelInicio.servicoDeTeste = ServicoFalso(estado())
+    BarraPainel.servicoDeTeste = ServicoFalso(estado())
       ..pendentes.value = fila;
   }
 
@@ -275,27 +275,17 @@ void main() {
         final naBarra = ValueNotifier(aba ?? 0);
         final pagina = aba == null
             ? tela()
-            : Stack(children: [
-                Scaffold(
-                  resizeToAvoidBottomInset: false,
-                  extendBody: true,
-                  body: tela(),
-                  bottomNavigationBar: ValueListenableBuilder<int>(
-                    valueListenable: naBarra,
-                    builder: (_, i, __) => BottomNavBar(
-                        onChanged: (novo) => naBarra.value = novo,
-                        currentNavigationStackedIndex: i),
-                  ),
+            : Scaffold(
+                resizeToAvoidBottomInset: false,
+                extendBody: true,
+                body: tela(),
+                bottomNavigationBar: ValueListenableBuilder<int>(
+                  valueListenable: naBarra,
+                  builder: (_, i, __) => BottomNavBar(
+                      onChanged: (novo) => naBarra.value = novo,
+                      currentNavigationStackedIndex: i),
                 ),
-                PositionedDirectional(
-                  end: 16,
-                  bottom: 12,
-                  child: AddFAB(
-                    tooltip: '',
-                    openPage: const SizedBox(),
-                  ),
-                ),
-              ]);
+              );
         await tester.runAsync(() async {
           await tester.pumpWidget(RepaintBoundary(
             key: chave,

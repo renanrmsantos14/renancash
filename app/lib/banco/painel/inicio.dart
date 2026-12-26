@@ -3,15 +3,11 @@ library;
 
 import 'dart:async';
 
-import 'package:budget/banco/banco.dart' as servico_global show banco;
-import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/editar.dart' show Pilula;
 import 'package:budget/banco/painel/graficos.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/pele.dart';
-import 'package:budget/banco/tela_validar.dart';
-import 'package:budget/banco/validar.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
@@ -24,42 +20,27 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// Período à esquerda; à direita, o que falta validar.
+/// O período, que se troca ao tocar.
 class TopoInicio extends StatelessWidget {
   const TopoInicio({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final servico = PainelInicio.servicoDeTeste ?? servico_global.banco;
-    return ValueListenableBuilder<Janela>(
-      valueListenable: janelaDoInicio,
-      builder: (context, janela, _) => Topo(
-        titulo: TituloMes(
-          texto: janela.titulo,
-          acima: _Abas(janela, (nova) {
-            janelaDoInicio.value = nova;
-            popRoute(context);
-          }),
-        ),
-        acoes: [
-          ValueListenableBuilder<List<Pendente>>(
-            valueListenable: servico.pendentes,
-            builder: (context, pendentes, _) => pendentes.isEmpty
-                ? const SizedBox.shrink()
-                : _Validar(pendentes.length, servico),
+  Widget build(BuildContext context) => ValueListenableBuilder<Janela>(
+        valueListenable: janelaDoInicio,
+        builder: (context, janela, _) => Topo(
+          titulo: TituloMes(
+            texto: janela.titulo,
+            acima: _Abas(janela, (nova) {
+              janelaDoInicio.value = nova;
+              popRoute(context);
+            }),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }
 
 class PainelInicio extends StatefulWidget {
   const PainelInicio({super.key});
-
-  /// Só para os testes: a tela inicial é montada pelo Cashew, sem parâmetro.
-  @visibleForTesting
-  static ServicoBanco? servicoDeTeste;
 
   @override
   State<PainelInicio> createState() => _PainelInicioState();
@@ -207,49 +188,6 @@ class _Abas extends StatelessWidget {
                 baixa: true, marcada: j == aberta, aoTocar: () => aoTrocar(j)),
         ]),
       );
-}
-
-class _Validar extends StatelessWidget {
-  const _Validar(this.quantas, this.servico);
-
-  final int quantas;
-  final ServicoBanco servico;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Tons.of(context);
-    final cor = t.sobreAcento;
-    return Tooltip(
-      message: 'Validar',
-      child: Semantics(
-        button: true,
-        label: 'Validar, $quantas',
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => pushRoute(context, TelaValidar(servico: servico)),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(8, 6, margem - 8, 6),
-            child: Container(
-              height: 36,
-              padding: const EdgeInsetsDirectional.only(start: 9, end: 13),
-              decoration: BoxDecoration(
-                  color: t.acento, borderRadius: BorderRadius.circular(18)),
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.3,
-                child: Row(children: [
-                  Icon(icone(Icons.inbox_outlined, Icons.inbox_rounded),
-                      size: 20, color: cor),
-                  const SizedBox(width: 5),
-                  Letra('$quantas', forte: true, cor: cor),
-                ]),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Os gráficos, que deslizam, e a lista das categorias, que fica. Tocar numa

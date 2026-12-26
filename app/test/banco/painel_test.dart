@@ -12,6 +12,7 @@ import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/banco/painel/pele.dart';
+import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/homePage/homePage.dart';
 import 'package:budget/pages/homePage/homePageNetWorth.dart';
@@ -155,7 +156,7 @@ void main() {
     }
     mesDoPainel.value = esteMes;
     janelaDoInicio.value = Janela.mes;
-    PainelInicio.servicoDeTeste = ServicoFalso(estado());
+    BarraPainel.servicoDeTeste = ServicoFalso(estado());
   });
 
   group('números', () {
@@ -522,18 +523,6 @@ void main() {
           greaterThan(tester.getBottomLeft(find.byType(PainelInicio)).dy - 1));
       await fechar(tester);
     });
-
-    testWidgets('a fila do banco aparece e some junto com as pendentes',
-        (tester) async {
-      final servico = PainelInicio.servicoDeTeste! as ServicoFalso;
-      servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
-      await abrirTela(tester, inicio);
-      expect(find.byTooltip('Validar'), findsOneWidget);
-      servico.pendentes.value = const [];
-      await esperar(tester);
-      expect(find.byTooltip('Validar'), findsNothing);
-      await fechar(tester);
-    });
   });
 
   testWidgets('Transações: Entrou e Saiu filtram a lista do mês',
@@ -729,7 +718,7 @@ void main() {
     await fechar(tester);
   });
 
-  testWidgets('barra: nome só na aba ativa, e tocar avisa qual',
+  testWidgets('barra: tocar avisa qual aba, e não há botão de lançar',
       (tester) async {
     final tocadas = <int>[];
     await abrirTela(
@@ -741,7 +730,33 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_horiz_rounded));
     await esperar(tester);
     expect(tocadas, [3]);
-    expect(find.text('Dias'), findsNothing);
+    expect(find.byIcon(Icons.add_rounded), findsNothing);
+    await fechar(tester);
+  });
+
+  testWidgets('barra: Validar aparece com a fila e some junto com ela',
+      (tester) async {
+    final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    addTearDown(() => servico.pendentes.value = const []);
+    await abrirTela(
+        tester,
+        Scaffold(
+            bottomNavigationBar: BarraPainel(
+                indice: 2, aoTocar: (_, {allowReApply = false}) {})));
+    final vidro = find.byType(BackdropFilter);
+    final comBotao = tester.getSize(vidro).width;
+    expect(find.text('1'), findsOneWidget);
+    servico.pendentes.value = const [];
+    await esperar(tester);
+    expect(find.byTooltip('Validar'), findsNothing);
+    expect(tester.getSize(vidro).width, comBotao + alturaBarra + 10);
+
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    await esperar(tester);
+    await tester.tap(find.byTooltip('Validar'));
+    await esperar(tester);
+    expect(find.byType(TelaValidar), findsOneWidget);
     await fechar(tester);
   });
 
@@ -790,7 +805,7 @@ void main() {
         lessThanOrEqualTo(tester
             .getTopLeft(find.descendant(
                 of: find.byType(BarraPainel),
-                matching: find.byType(AnimatedContainer).first))
+                matching: find.byType(BackdropFilter)))
             .dy));
     await fechar(tester);
   });

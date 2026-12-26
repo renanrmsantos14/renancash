@@ -20,7 +20,7 @@ Desenhos do começo (a estrutura do Início e o calendário mudaram depois, ver 
 | C8 | Orçamentos → quanto resta, barra e marca de hoje; tocar abre; histórico e editar acessíveis | passou (local) | `painel_test` |
 | C9 | Lançar e editar → valor no topo, categorias em linha, demais campos em lista; salvar grava os mesmos dados | passou (local) | `painel_test` |
 | C10 | Mais → todo item do menu do Cashew continua acessível | passou (local) | `painel_test` |
-| C11 | Barra flutuante e botão + → trocam de aba e lançam; nada fica coberto no fim da rolagem nem o botão próprio da página | passou (local) | `painel_test` |
+| C11 | Barra de vidro → troca de aba; ao lado, Validar com o número, que some sem pendente; lançar à mão fica no + do topo de Transações; nada fica coberto no fim da rolagem nem o botão próprio da página | passou (local) | `painel_test`, prints/quadros-barra.png |
 | C12 | Blocos extras ligados em "Editar página inicial" → aparecem abaixo da lista | passou (local) | `painel_test` |
 | C13 | Claro e escuro, letra 1,4 e tela de 320 px → legível; nome comprido corta com reticências | passou (local) | prints/depois-*.png, letra-grande-320.png |
 | C14 | `materialYou`, cor de destaque e fonte escolhidas → continuam valendo | passou (local) | `painel_test` |

@@ -11,7 +11,7 @@ const raioBloco = 18.0;
 /// Margem lateral das telas.
 const margem = 20.0;
 const raioBotao = 16.0;
-const alturaBarra = 60.0;
+const alturaBarra = 62.0;
 const folgaBarra = 12.0;
 
 /// Título das telas internas, em tela estreita.

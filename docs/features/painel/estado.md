@@ -5,7 +5,7 @@
 - Fora do escopo: redesenhar telas internas (só cara nova); `budget/`; servidor; fluidez no aparelho
 - Nível: 2 (interface inteira, sem mudança de dado)
 - Etapa: 6 de 7 Revisão (PR)
-- Próximo passo: Renan testa o build do PR; barra de menu refeita do zero, com opções para ele escolher
+- Próximo passo: Renan testa o build do PR no celular
 - Branch e PR: `claude/pele-nova` · aberto
 - Protótipo: 2 · Painel
 - Go: 25/12/2026 17:41 por Renan (tudo num PR)
@@ -26,6 +26,7 @@
 | 25/12/2026 | Três gráficos que deslizam sobre a lista parada: rosca, caminho do dinheiro, fora do normal | escolha entre seis visões | Renan |
 | 25/12/2026 | "Normal" é a média dos 3 meses anteriores | card | Renan |
 | 25/12/2026 | Aviso só acima de 20% da média e com 5% ou mais do que saiu; some se algum dos 3 meses não teve gasto | sem isso quase toda linha ganhava selo | assumido |
+| 25/12/2026 | Barra de menu "C": vidro, só ícones, com Validar ao lado; sem botão de lançar | "pode tirar o botão de lançar e quero uma barra moderna" | Renan |
 | 25/12/2026 | Validar do Painel em vez da lista "A seguir" do #135 | "Pular" já leva à próxima | assumido |
 
 ## Tarefas e provas
@@ -41,7 +42,7 @@
 
 ## Pendências e fora de escopo
 - Fluidez no aparelho: não provada na nuvem.
-- Barra de menu: refazer do zero (pedido de 25/12/2026).
+- Lançar à mão no topo de Transações: assumido, para a função não sumir com o botão.
 
 ## Retro
 -

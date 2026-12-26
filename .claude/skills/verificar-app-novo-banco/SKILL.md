@@ -60,6 +60,7 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - `pele.dart` tem as cores (`Tons`, claro e escuro), a letra e o tempo das animações; as cores do Cashew saem dele. Sombra fica desligada pela preferência `disableShadows`.
 - Início: quanto saiu por categoria, na moeda principal, sem transferência nem não pago. "+N" = acima da média dos 3 meses anteriores (mais de 20% dela e 5% ou mais do que saiu); some se algum dos 3 não teve gasto.
 - Trocar mês ou período volta o gráfico à rosca. Categoria pequena acende "Outros".
+- Barra (`barra.dart`): quatro abas em vidro e, com pendentes, o botão de Validar com o número. O + de lançar só existe em tela larga; na estreita fica no topo de Transações.
 - Tela larga (barra lateral) continua com a disposição do Cashew.
 - Testes: `painel_test.dart`. Nunca grave no banco com a tela aberta (`runAsync(gravar)` depois de `abrirTela` trava o teste).
 - Prints: `PRINTS_PELE=<pasta> SO="1-inicial escuro" flutter test --plain-name "1-inicial escuro" test/banco/pele_prints_test.dart`; variáveis `TELA`, `FONTE`, `VAZIO`, `QUADROS`, `JANELA`, `GRAFICO`, `ABERTA`.

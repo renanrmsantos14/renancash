@@ -1,4 +1,3 @@
-import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/banco.dart';
 import 'package:animations/animations.dart';
 import 'package:budget/colors.dart';
@@ -515,10 +514,8 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
         alignment: AlignmentDirectional.bottomEnd,
         child: Padding(
           padding: EdgeInsetsDirectional.only(
-            bottom: getIsFullScreen(context)
-                ? getHeightNavigationSidebar(context) + 15
-                : MediaQuery.viewPaddingOf(context).bottom + folgaBarra,
-            end: 16,
+            bottom: getHeightNavigationSidebar(context) + 15,
+            end: 15,
           ),
           child: AnimateFAB(
             key: ValueKey(1),
@@ -528,7 +525,8 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
                 routesToPopAfterDelete: RoutesToPopAfterDelete.None,
               ),
             ),
-            condition: [0, 1, 2, 3, 14].contains(currentPage),
+            condition: getIsFullScreen(context) &&
+                [0, 1, 2, 14].contains(currentPage),
           ),
         ),
       ),

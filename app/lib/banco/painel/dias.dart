@@ -7,12 +7,40 @@ import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
+import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/framework/popupFramework.dart';
+import 'package:budget/widgets/navigationFramework.dart';
+import 'package:budget/widgets/openBottomSheet.dart';
+import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
 import 'package:budget/widgets/transactionEntries.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+
+/// Lançar à mão; segurar mostra o resto que dá para criar.
+class _Lancar extends StatelessWidget {
+  const _Lancar();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'add-transaction'.tr(),
+        child: GestureDetector(
+          onLongPress: () => openBottomSheet(
+              context, PopupFramework(child: AddMoreThingsPopup())),
+          child: IconButton(
+            padding: const EdgeInsets.all(12),
+            onPressed: () => pushRoute(
+              context,
+              AddTransactionPage(
+                  routesToPopAfterDelete: RoutesToPopAfterDelete.None),
+            ),
+            icon: Icon(icone(Icons.add_outlined, Icons.add_rounded)),
+          ),
+        ),
+      );
+}
 
 class PaginaDias extends StatelessWidget {
   const PaginaDias({
@@ -60,6 +88,7 @@ class PaginaDias extends StatelessWidget {
                             icon: Icon(icone(
                                 Icons.search_outlined, Icons.search_rounded)),
                           ),
+                          const _Lancar(),
                         ]),
                         _chips(),
                         if (_outrosFiltros)
