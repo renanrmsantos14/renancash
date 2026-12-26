@@ -107,7 +107,8 @@ class PaginaDias extends StatelessWidget {
           baixa: true,
           marcada: tipos.length == valor.length && tipos.every(valor.contains),
           aoTocar: () {
-            searchFilters.expenseIncome = valor;
+            // Cópia: a folha de filtros mexe nesta mesma lista.
+            searchFilters.expenseIncome = [...valor];
             aoFiltrar();
           },
         );

@@ -475,18 +475,18 @@ class PageFrameworkState extends State<PageFramework>
         ? [...slivers, ...listWidgets]
         : [...listWidgets, ...slivers];
 
+    // Como aba, a página passa por baixo da barra flutuante
+    double floatingBarHeight = MediaQuery.paddingOf(context).bottom >
+            MediaQuery.viewPaddingOf(context).bottom
+        ? MediaQuery.paddingOf(context).bottom
+        : 0;
+
     Widget scaffold = Scaffold(
       resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
       backgroundColor: widget.backgroundColor,
       body: widget.bodyBuilder != null
           ? Padding(
-              // Como aba, o corpo passa por baixo da barra flutuante
-              padding: EdgeInsetsDirectional.only(
-                bottom: MediaQuery.paddingOf(context).bottom >
-                        MediaQuery.viewPaddingOf(context).bottom
-                    ? MediaQuery.paddingOf(context).bottom
-                    : 0,
-              ),
+              padding: EdgeInsetsDirectional.only(bottom: floatingBarHeight),
               child: widget.bodyBuilder!(
                 _scrollController,
                 widget.scrollPhysics,
@@ -731,7 +731,11 @@ class PageFrameworkState extends State<PageFramework>
             alignment: AlignmentDirectional.bottomEnd,
             child: Padding(
               padding: EdgeInsetsDirectional.only(
-                  bottom: getBottomInsetOfFAB(context), end: 15, start: 15),
+                  bottom: floatingBarHeight > 0
+                      ? floatingBarHeight
+                      : getBottomInsetOfFAB(context),
+                  end: 15,
+                  start: 15),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,

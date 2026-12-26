@@ -3,6 +3,7 @@ library;
 
 import 'package:budget/banco/painel/barra.dart';
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/dias.dart';
 import 'package:budget/banco/painel/editar.dart';
 import 'package:budget/banco/painel/graficos.dart';
 import 'package:budget/banco/painel/inicio.dart';
@@ -13,9 +14,11 @@ import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/addTransactionPage.dart';
+import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:drift/native.dart';
@@ -492,6 +495,32 @@ void main() {
     expect('${tester.takeException()}', contains('ScrollController'));
   });
 
+  testWidgets('Transações: depois do atalho Saiu, a folha de filtros funciona',
+      (tester) async {
+    final filtros = SearchFilters();
+    await abrirTela(
+      tester,
+      Scaffold(
+        body: PaginaDias(
+          controller: ScrollController(),
+          physics: null,
+          listID: 'teste',
+          searchFilters: filtros,
+          selectFilters: () {},
+          clearSearchFilters: () {},
+          aoFiltrar: () {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Saiu'));
+    // É o que a folha do Cashew faz ao tocar em despesa e em renda.
+    filtros.expenseIncome
+      ..remove(ExpenseIncome.expense)
+      ..add(ExpenseIncome.income);
+    expect(filtros.expenseIncome, [ExpenseIncome.income]);
+    await fechar(tester);
+  });
+
   group('Orçamentos', () {
     testWidgets('resta, usado e estouro', (tester) async {
       await tester.runAsync(() => gravar([t('a', -300)]));
@@ -696,6 +725,36 @@ void main() {
                 of: find.byType(BarraPainel),
                 matching: find.byType(AnimatedContainer).first))
             .dy));
+    await fechar(tester);
+  });
+
+  testWidgets('barra: não cobre o botão próprio da página', (tester) async {
+    var toques = 0;
+    await abrirTela(
+      tester,
+      Scaffold(
+        extendBody: true,
+        body: PageFramework(
+          title: 'Página',
+          floatingActionButton: TextButton(
+              onPressed: () => toques++, child: const Text('lançar')),
+        ),
+        bottomNavigationBar:
+            BarraPainel(indice: 3, aoTocar: (_, {allowReApply = false}) {}),
+      ),
+      tamanho: const Size(412, 915),
+    );
+    await tester.tap(find.text('lançar'));
+    expect(toques, 1);
+    await fechar(tester);
+  });
+
+  testWidgets('Mais: com a barra lateral, não repete o botão da conta',
+      (tester) async {
+    await abrirTela(tester,
+        const Scaffold(body: SingleChildScrollView(child: PainelMais())),
+        tamanho: const Size(800, 1600));
+    expect(find.byType(GoogleAccountLoginButton), findsNothing);
     await fechar(tester);
   });
 

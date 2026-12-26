@@ -47,7 +47,7 @@ c84f3a4c51034478661ecf1795540ab1f5d240cb3d85efcb7fa595b41b7e30f3  app/lib/pages/
 47afb1f316df13dca07a74559c41abf6c9a6804c216ce052f3fe7cb7664a3add  app/lib/widgets/button.dart  # Painel: botão na cor de destaque, sem pastel
 0315befc07330b38460d9ae36edfe1e4d4f8523b79a75d0bbad7a2961ab68153  app/lib/widgets/categoryIcon.dart  # Painel: círculo discreto no tema escuro
 1c230d70876034d55917afe6e7c9fbe58abc1d333ffd15899e48ad59b801e767  app/lib/widgets/fab.dart  # Painel: + redondo, sem sombra
-22e03e87f5256789ab29f1857ade22b3c12f330fd11106996d0b082ba865f397  app/lib/widgets/framework/pageFramework.dart  # Painel: cabeçalho mais baixo; volta ao topo em 300 ms
+277a21a9722264c3222ccede847737a0ad1006c686fcd047c94df516c4ee4195  app/lib/widgets/framework/pageFramework.dart  # Painel: cabeçalho mais baixo; volta ao topo em 300 ms; botão da página acima da barra
 c594ad45d3272ad910e6e38889c2e57d4b8afd779c0bb898421cc78a981913e9  app/lib/widgets/openContainerNavigation.dart  # Painel: abertura em até 300 ms
 9868d3f677f817a92ede7ce41319dcdd99b89bcd189f70d50382862702180656  app/lib/widgets/outlinedButtonStacked.dart  # Painel: fio de 1 px
 c83abb5dcd75bc61122d1856b3ce4e968cfefe317bebfe0d37bad9968fcbfcea  app/lib/widgets/settingsContainers.dart  # Painel: fio de 1 px

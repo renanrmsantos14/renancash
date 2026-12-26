@@ -150,7 +150,9 @@ class PainelMais extends StatelessWidget {
             ),
         ]),
         const SizedBox(height: 6),
-        GoogleAccountLoginButton(key: settingsGoogleAccountLoginButtonKey),
+        // Com a barra lateral o botão já está nela, e esta chave não se repete.
+        if (!getIsFullScreen(context))
+          GoogleAccountLoginButton(key: settingsGoogleAccountLoginButtonKey),
       ]),
     );
   }
