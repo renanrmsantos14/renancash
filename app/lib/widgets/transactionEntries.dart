@@ -1,5 +1,6 @@
 import 'package:budget/banco/painel/componentes.dart' show TituloDia, diaCurto;
-import 'package:budget/banco/painel/o_que_conta.dart' show OQueConta;
+import 'package:budget/banco/painel/o_que_conta.dart'
+    show CartaoDoDia, OQueConta, corDoCartao;
 import 'package:budget/banco/reembolso.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
@@ -146,14 +147,22 @@ class _TransactionEntriesState extends State<TransactionEntries> {
     int index,
     bool enableFutureTransactionsDivider,
   ) {
+    // Painel: a linha fica dentro do cartão do dia.
+    final noCartao = OQueConta.de(context) != null &&
+        widget.renderType == TransactionEntriesRenderType.sliversNotSticky;
     return TransactionEntry(
       transactionBefore:
           nullIfIndexOutOfRange(transactionListForDay, index - 1)?.transaction,
       transactionAfter:
           nullIfIndexOutOfRange(transactionListForDay, index + 1)?.transaction,
       categoryTintColor: widget.categoryTintColor,
-      useHorizontalPaddingConstrained: widget.useHorizontalPaddingConstrained,
-      containerColor: widget.transactionBackgroundColor,
+      useHorizontalPaddingConstrained:
+          !noCartao && widget.useHorizontalPaddingConstrained,
+      containerColor:
+          noCartao ? corDoCartao(context) : widget.transactionBackgroundColor,
+      customPadding: noCartao
+          ? const EdgeInsetsDirectional.symmetric(horizontal: 4)
+          : null,
       key: ValueKey(item.transaction.transactionPk),
       category: item.category,
       subCategory: item.subCategory,
@@ -198,6 +207,13 @@ class _TransactionEntriesState extends State<TransactionEntries> {
       builder: (context, snapshot) {
         if (snapshot.data != null && snapshot.hasData) {
           List<TransactionWithCategory> data = snapshot.data ?? [];
+          final painel = OQueConta.de(context);
+          // Painel: a aba escolhida mostra só as dela.
+          if (painel?.so case final so?)
+            data = [
+              for (final item in data)
+                if (so.contains(item.transaction.transactionPk)) item
+            ];
           int totalNumberTransactionsAll = data.length;
           if (loadAll == false)
             data = data.take(widget.initialLoadLimit ?? 30).toList();
@@ -362,7 +378,7 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                             enableFutureTransactionsDivider == false,
                         dateToCompare: currentTransactionDate,
                         listID: widget.listID,
-                        child: OQueConta.de(context) != null
+                        child: painel != null
                             ? Padding(
                                 padding: EdgeInsetsDirectional.symmetric(
                                     horizontal: getHorizontalPaddingConstrained(
@@ -370,25 +386,29 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                                         enabled: widget
                                             .useHorizontalPaddingConstrained)),
                                 child: TituloDia(
-                                    info: diaCurto(currentTransactionDate)),
+                                    info: diaCurto(currentTransactionDate),
+                                    extraInfo: painel.totalDoDia(context, [
+                                      for (final item in transactionListForDay)
+                                        item.transaction
+                                    ])),
                               )
                             : DateDivider(
-                            useHorizontalPaddingConstrained:
-                                widget.useHorizontalPaddingConstrained,
-                            color: widget.dateDividerColor,
-                            date: currentTransactionDate,
-                            afterDate: daysDifference >= 0 ||
-                                    widget.showNumberOfDaysUntilForFutureDates ==
-                                        false
-                                ? ""
-                                : " • " +
-                                    (daysDifference * -1).toString() +
-                                    " " +
-                                    (daysDifference * -1 == 1
-                                        ? "day".tr()
-                                        : "days".tr()),
-                            info:
-                                appStateSettings["netSpendingDayTotal"] == true
+                                useHorizontalPaddingConstrained:
+                                    widget.useHorizontalPaddingConstrained,
+                                color: widget.dateDividerColor,
+                                date: currentTransactionDate,
+                                afterDate: daysDifference >= 0 ||
+                                        widget.showNumberOfDaysUntilForFutureDates ==
+                                            false
+                                    ? ""
+                                    : " • " +
+                                        (daysDifference * -1).toString() +
+                                        " " +
+                                        (daysDifference * -1 == 1
+                                            ? "day".tr()
+                                            : "days".tr()),
+                                info: appStateSettings["netSpendingDayTotal"] ==
+                                        true
                                     ? convertToMoney(
                                         Provider.of<AllWallets>(context),
                                         netSpent,
@@ -433,17 +453,33 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                     widgetsOut.add(pastTransactionsDivider);
                   }
                   widgetsOut.add(dateDividerWidget);
-                  for (int index = 0;
-                      index < transactionListForDay.length;
-                      index++) {
-                    widgetsOut.add(
+                  final linhasDoDia = [
+                    for (int index = 0;
+                        index < transactionListForDay.length;
+                        index++)
                       createTransactionEntry(
                         transactionListForDay,
                         transactionListForDay[index],
                         index,
                         enableFutureTransactionsDivider,
                       ),
-                    );
+                  ];
+                  if (painel == null) {
+                    widgetsOut.addAll(linhasDoDia);
+                  } else {
+                    // Painel: o dia inteiro num cartão.
+                    widgetsOut.add(CollapseFutureTransactions(
+                      alwaysExpanded: enableFutureTransactionsDivider == false,
+                      dateToCompare: currentTransactionDate,
+                      listID: widget.listID,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.symmetric(
+                            horizontal: getHorizontalPaddingConstrained(context,
+                                enabled:
+                                    widget.useHorizontalPaddingConstrained)),
+                        child: CartaoDoDia(linhasDoDia),
+                      ),
+                    ));
                   }
                 } else if (widget.renderType ==
                     TransactionEntriesRenderType.implicitlyAnimatedSlivers) {

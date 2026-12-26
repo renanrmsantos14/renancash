@@ -84,11 +84,11 @@ DateTimeRange periodoDoMes(DateTime mes) => DateTimeRange(
     end: DateTime(mes.year, mes.month + 1, 0));
 
 /// Com [o], só as que contam nesse orçamento, pelas regras de [gastoDoOrcamento].
-Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo,
+Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange? periodo,
         {Budget? o, SearchFilters? filtros}) =>
     database.getTransactionCategoryWithDay(
-      periodo.start,
-      periodo.end,
+      periodo?.start,
+      periodo?.end,
       categoryFks: o?.categoryFks,
       categoryFksExclude: o?.categoryFksExclude,
       walletFks: o?.walletFks ?? const [],

@@ -62,5 +62,6 @@ c5dbc6090c6525d44ce3400e31f31de9c731b1b7f48106c72795887cdff0e4c1  app/lib/widget
 035d6780eae131af19482ac55803e5ad065eff049306f665cebe6a654b22795c  app/lib/widgets/transactionEntry/transactionLabel.dart  # Painel: categoria embaixo do nome em cor fraca
 f01bf6b86a5b5ae85bfe17a9f2f32c2f1bce124119c0c48587b8a243e039cdf1  app/lib/widgets/transactionEntry/transactionEntryAmount.dart  # Painel: valor sem seta; + na receita; Reembolso: + no recebido que abate
 0c715ca4adc4eeb4274f28424082764c3177388b3339856057515c8553f286d2  app/lib/widgets/dateDivider.dart  # título do dia no tamanho e na cor do Painel
-b31029369bb409f0e368c54fd37f21871156ecfd09002e63142e539ca22f39d5  app/lib/widgets/transactionEntries.dart  # Reembolso: o recebido que abate desconta da despesa no resumo do topo; Transações: título do dia do Painel
+5839ef2e1dcb385f9607f09932fe83794b60d66279ba7e2c1b3d83e8028e0df0  app/lib/widgets/transactionEntries.dart  # Reembolso: o recebido que abate desconta da despesa no resumo do topo; Transações: título do dia do Painel com o total, dia em cartão e abas por grupo
+eab6e1e7776cfa8ad604553090337788418529a1c1fe205fc8e34bd0d267f096  app/lib/pages/transactionsSearchPage.dart  # Busca: períodos em um toque e resumo do resultado (total, quantidade e média)
 eb517c9fc836e6d20d2d6f959ebdc6681684b88d5e94e365bff827b4b4b3c526  app/lib/widgets/transactionEntry/transactionEntry.dart  # Transações: a linha do Painel com o selo do que não conta

@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/resumo_busca.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/transactionFilters.dart';
@@ -299,6 +300,23 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
                 },
                 clearSearchFilters: clearSearchFilters,
                 //openSelectDate: () => selectDateRange(context),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: getHorizontalPaddingConstrained(context)),
+              child: ResumoDaBusca(
+                filtros: searchFilters,
+                mudou: () {
+                  updateSettings(
+                    "searchTransactionsSetFiltersString",
+                    searchFilters.getFilterString(),
+                    updateGlobalState: false,
+                  );
+                  setState(() {});
+                },
               ),
             ),
           ),

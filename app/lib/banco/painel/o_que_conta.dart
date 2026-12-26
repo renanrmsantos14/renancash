@@ -10,7 +10,10 @@ import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/reembolso.dart' show ehAbatimento, ehSaldoInicial;
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/transactionFilters.dart';
+import 'package:budget/banco/painel/trocar_categoria.dart';
+import 'package:budget/banco/validar.dart' show Pendente;
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -88,10 +91,14 @@ class LeituraDoMes {
       lista.where((t) => destinos[t.transactionPk] == d);
 
   /// Na moeda principal.
-  double soma(Destino d, AllWallets carteiras) => de(d).fold(
-      0.0,
-      (soma, t) =>
-          soma + naPrincipal(t, carteiras) * (d == Destino.entrou ? 1 : -1));
+  /// Com [entre], só as desse pedaço do mês.
+  double soma(Destino d, AllWallets carteiras,
+          {Iterable<Transaction>? entre}) =>
+      (entre?.where((t) => destinos[t.transactionPk] == d) ?? de(d)).fold(
+          0.0,
+          (soma, t) =>
+              soma +
+              naPrincipal(t, carteiras) * (d == Destino.entrou ? 1 : -1));
 }
 
 /// Lê o mês escolhido no Painel, no período do orçamento geral: sem filtro, "No orçamento" é o "Gastei" do
@@ -189,15 +196,86 @@ class _LerMesState extends State<LerMes> {
 
 /// Dentro dele, a lista do Cashew mostra as linhas do Painel.
 class OQueConta extends InheritedWidget {
-  const OQueConta(this.lido, {super.key, required super.child});
+  const OQueConta(
+    this.lido, {
+    super.key,
+    this.so,
+    this.pendentes = const {},
+    required super.child,
+  });
 
   final LeituraDoMes lido;
+
+  /// Só estas aparecem na lista; nulo mostra todas.
+  final Set<String>? so;
+
+  /// As que esperam no Validar, pela chave da transação.
+  final Map<String, Pendente> pendentes;
 
   static OQueConta? de(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<OQueConta>();
 
+  /// O gasto do dia que conta no mês; sem gasto, o que entrou.
+  String totalDoDia(BuildContext context, Iterable<Transaction> dia) {
+    final carteiras = Provider.of<AllWallets>(context);
+    double soma(Destino d) => lido.soma(d, carteiras, entre: dia);
+    final gasto = soma(Destino.noOrcamento) + soma(Destino.fora);
+    if (gasto >= 0.005) return dinheiro(context, gasto);
+    // O que abateu mais do que se gastou no dia entra como recebido.
+    final entrou = soma(Destino.entrou) - gasto;
+    return entrou >= 0.005 ? '+${dinheiro(context, entrou)}' : '';
+  }
+
   @override
-  bool updateShouldNotify(OQueConta antes) => lido != antes.lido;
+  bool updateShouldNotify(OQueConta antes) =>
+      lido != antes.lido ||
+      !setEquals(so, antes.so) ||
+      !mapEquals(pendentes, antes.pendentes);
+}
+
+/// A cor do que espera no Validar.
+Color corDeValidar(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF5B9DFF)
+        : const Color(0xFF1F6FEB);
+
+/// As linhas de um dia dentro de um cartão, separadas por um fio.
+class CartaoDoDia extends StatelessWidget {
+  const CartaoDoDia(this.linhas, {super.key});
+
+  final List<Widget> linhas;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tons.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: margem - 8),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: corDoCartao(context),
+        borderRadius: BorderRadius.circular(raioBloco + 2),
+      ),
+      child: Column(children: [
+        for (final (i, linha) in linhas.indexed) ...[
+          if (i > 0)
+            Divider(
+                height: 1,
+                thickness: 1,
+                indent: 63,
+                endIndent: 14,
+                color: t.trilho.withOpacity(0.55)),
+          linha,
+        ],
+      ]),
+    );
+  }
+}
+
+/// O fundo do cartão do dia: um degrau acima do fundo, mais discreto que os blocos.
+Color corDoCartao(BuildContext context) {
+  final t = Tons.of(context);
+  return Color.alphaBlend(t.sup.withOpacity(0.6), t.fundo);
 }
 
 /// A linha da transação: só marca o que não entra no orçamento.
@@ -233,15 +311,85 @@ class LinhaDaTransacao extends StatelessWidget {
     final daCategoria = subcategoria?.name ?? categoria?.name;
     final entrou = transacao.income || ehAbatimento(transacao);
     final valor =
-        naPrincipal(transacao, Provider.of<AllWallets>(context)).abs();
+        '${entrou ? '+' : ''}${dinheiro(context, naPrincipal(transacao, Provider.of<AllWallets>(context)).abs())}';
+    final titulo = nome.isEmpty ? daCategoria ?? '' : nome;
+    final pendente = OQueConta.de(context)?.pendentes[transacao.transactionPk];
+    // A que ainda espera no Validar fica inteira, para dar para classificar.
+    if (naoConta && pendente == null) {
+      // O que não conta fica numa linha fina: está ali para conferir, não para ler.
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(children: [
+          antes,
+          SizedBox(
+            width: _ladoDoIcone,
+            child: Center(
+              child: Opacity(
+                opacity: 0.45,
+                child: IconeCategoria(categoria,
+                    tamanho: 14, circulo: true, canto: 9),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: titulo),
+                TextSpan(
+                  // O motivo já diz por que não conta; sem ele, o nome do grupo.
+                  text: '  ${motivo.isNotEmpty ? motivo : destino!.nome}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: letra(context, tamanho: 13.5, cor: t.fraco),
+            ),
+          ),
+          // Pagar ou pular continua à mão, sem engrossar a linha.
+          Align(
+            widthFactor: 0.7,
+            heightFactor: 0.7,
+            child: Transform.scale(scale: 0.7, child: acao),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            valor,
+            style: letra(context, tamanho: 13.5, cor: t.fraco).copyWith(
+                decoration: TextDecoration.lineThrough,
+                decorationColor: t.fraco),
+          ),
+        ]),
+      );
+    }
+    final detalhe = [
+      // Na que espera, a categoria vai no botão de trocar.
+      if (pendente == null && nome.isNotEmpty && daCategoria != null)
+        daCategoria,
+      if (como != null) como,
+    ].join(' · ');
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: const BoxConstraints(minHeight: 58),
       child: Row(children: [
         antes,
-        Opacity(
-          opacity: naoConta ? 0.45 : 1,
-          child: IconeCategoria(categoria, tamanho: 21, circulo: true),
-        ),
+        Stack(clipBehavior: Clip.none, children: [
+          IconeCategoria(categoria, tamanho: 22, circulo: true, canto: 13),
+          if (pendente != null)
+            PositionedDirectional(
+              top: -2,
+              end: -2,
+              child: Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: corDeValidar(context),
+                  border: Border.all(color: corDoCartao(context), width: 2),
+                ),
+              ),
+            ),
+        ]),
         acao,
         const SizedBox(width: 12),
         Expanded(
@@ -249,62 +397,32 @@ class LinhaDaTransacao extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Letra(nome.isEmpty ? daCategoria ?? '' : nome, fraca: naoConta),
-              Letra(
-                [
-                  // No ajuste de saldo, a categoria do Cashew só repetiria o selo.
-                  if (nome.isNotEmpty &&
-                      daCategoria != null &&
-                      transacao.categoryFk != categoriaAjuste)
-                    daCategoria,
-                  if (como != null) como,
-                ].join(' · '),
-                tamanho: 12.5,
-                fraca: true,
-              ),
-              if (destino == Destino.fora || naoConta)
-                _Selo(
-                  destino!,
-                  [destino!.nome, if (motivo.isNotEmpty) motivo].join(' · '),
-                ),
+              Letra(titulo),
+              if (pendente != null)
+                BotaoTrocarCategoria(pendente, detalhe: detalhe)
+              else if (detalhe.isNotEmpty)
+                Letra(detalhe, tamanho: 12.5, fraca: true),
             ],
           ),
         ),
         const SizedBox(width: 10),
-        Text(
-          '${entrou ? '+' : ''}${dinheiro(context, valor)}',
-          style: letra(context,
-                  tamanho: 15,
-                  forte: true,
-                  cor: naoConta
-                      ? t.fraco
-                      : entrou
-                          ? t.receita
-                          : null)
-              .copyWith(
-                  decoration: naoConta ? TextDecoration.lineThrough : null,
-                  decorationColor: t.fraco),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              valor,
+              style: letra(context,
+                  tamanho: 15, forte: true, cor: entrou ? t.receita : null),
+            ),
+            if (destino == Destino.fora)
+              Letra(destino!.nome,
+                  tamanho: 11.5, forte: true, cor: destino!.cor(context)),
+          ],
         ),
       ]),
     );
   }
 }
 
-class _Selo extends StatelessWidget {
-  const _Selo(this.destino, this.texto);
-
-  final Destino destino;
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) {
-    final cor = destino.cor(context);
-    return Container(
-      margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-          color: cor.withOpacity(0.16), borderRadius: BorderRadius.circular(6)),
-      child: Letra(texto, tamanho: 11.5, forte: true, cor: cor),
-    );
-  }
-}
+const _ladoDoIcone = 22 * 1.75;

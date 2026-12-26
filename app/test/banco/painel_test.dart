@@ -8,12 +8,19 @@ import 'package:budget/banco/painel/editar.dart';
 import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/painel/mais.dart';
 import 'package:budget/banco/painel/o_que_conta.dart';
+import 'package:budget/banco/painel/resumo_busca.dart';
+import 'package:budget/banco/painel/trocar_categoria.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/reembolso.dart';
 import 'package:budget/banco/tela_validar.dart';
+import 'package:budget/widgets/categoryIcon.dart';
+import 'package:budget/widgets/globalSnackbar.dart';
+import 'package:budget/widgets/navigationFramework.dart' show snackbarKey;
+import 'package:budget/widgets/selectCategory.dart';
+import 'package:budget/banco/validar.dart' show Pendente;
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/homePage/homePage.dart';
 import 'package:budget/pages/homePage/homePageNetWorth.dart';
@@ -803,8 +810,10 @@ void main() {
 
       expect(lido.periodo, periodo);
       expect(find.text('Fora do orçamento'), findsOneWidget);
-      expect(find.text('Não conta · Empréstimo'), findsOneWidget);
-      expect(find.text('Não conta · Ainda não paga'), findsOneWidget);
+      expect(find.textContaining('  Empréstimo', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('  Ainda não paga', findRichText: true),
+          findsOneWidget);
       await fecharPagina(tester);
     });
 
@@ -924,6 +933,147 @@ void main() {
       };
       await esperar(tester);
       await fecharPagina(tester);
+    });
+
+    testWidgets('abas mostram só o grupo, e o dia soma o que conta',
+        (tester) async {
+      await tester.runAsync(gravarDeTudo);
+      await ler(tester);
+      Future<void> tocar(String nome) async {
+        final aba =
+            find.descendant(of: find.byType(Abas), matching: find.text(nome));
+        await tester.ensureVisible(aba);
+        await tester.tap(aba);
+      }
+
+      // 100 + 200 - 80 do orçamento e 300 de fora.
+      expect(tester.widget<TituloDia>(find.byType(TituloDia)).extraInfo,
+          contains('520'));
+      expect(tester.widget<Abas>(find.byType(Abas)).contagens,
+          {Aba.validar: 0, Aba.fora: 1});
+
+      await tocar('Fora');
+      await esperar(tester);
+      expect(find.text('Exemplo hotel'), findsOneWidget);
+      expect(find.text('Exemplo dentro'), findsNothing);
+
+      await tocar('Não conta');
+      await esperar(tester);
+      expect(find.textContaining('Exemplo ida', findRichText: true),
+          findsOneWidget);
+      expect(find.text('Exemplo hotel'), findsNothing);
+      expect(tester.widget<TituloDia>(find.byType(TituloDia)).extraInfo, '');
+
+      await tocar('Entradas');
+      await esperar(tester);
+      expect(find.text('Exemplo salario'), findsOneWidget);
+      expect(
+          find.textContaining('Exemplo ida', findRichText: true), findsNothing);
+
+      await tocar('Validar');
+      await esperar(tester);
+      expect(find.text('Nada em "Validar" em ${nomeDoMes(esteMes)}.'),
+          findsOneWidget);
+      await fecharPagina(tester);
+    });
+
+    testWidgets('sem orçamento geral não há aba Fora', (tester) async {
+      await tester.runAsync(() => gravarDeTudo(comOrcamento: false));
+      await ler(tester);
+      expect(tester.widget<Abas>(find.byType(Abas)).abas,
+          isNot(contains(Aba.fora)));
+      await fecharPagina(tester);
+    });
+
+    testWidgets('a que espera no Validar troca de categoria na linha',
+        (tester) async {
+      final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+      servico.pendentes.value = [
+        Pendente(transacao: t('dentro', -100), carteira: 'Conta')
+      ];
+      addTearDown(() => servico.pendentes.value = const []);
+      await tester.runAsync(gravarDeTudo);
+      await abrirTela(
+          tester,
+          Stack(children: [
+            const TransactionsListPage(),
+            GlobalSnackbar(key: snackbarKey),
+          ]));
+      expect(tester.widget<Abas>(find.byType(Abas)).contagens[Aba.validar], 1);
+      expect(find.byType(BotaoTrocarCategoria), findsOneWidget);
+
+      await tester.tap(find.byType(BotaoTrocarCategoria));
+      await esperar(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(SelectCategory),
+          matching: find.byWidgetPredicate(
+              (w) => w is CategoryIcon && w.categoryPk == 'almoco')));
+      await esperar(tester);
+      expect(servico.chamadas, contains('validar dentro em almoco'));
+      expect(find.text('Almoço · Exemplo dentro'), findsOneWidget);
+      // O aviso some sozinho; sem esperar, a animação dele sobra no fim.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await fecharPagina(tester);
+    });
+
+    testWidgets('busca: o resumo soma o que conta e troca o período',
+        (tester) async {
+      await tester.runAsync(gravarDeTudo);
+      final filtros = SearchFilters(searchQuery: 'Exemplo');
+      var mudou = 0;
+      await abrirTela(
+          tester,
+          Scaffold(
+              body: StatefulBuilder(
+                  builder: (context, refazer) => ResumoDaBusca(
+                      filtros: filtros, mudou: () => refazer(() => mudou++)))));
+      String numero(String rotulo) => tester
+          .widget<Letra>(find
+              .descendant(
+                  of: find
+                      .ancestor(
+                          of: find.text(rotulo), matching: find.byType(Column))
+                      .first,
+                  matching: find.byType(Letra))
+              .last)
+          .texto;
+      // -100 -200 +80 -300 +1000; ajuste, empréstimo e a não paga ficam fora.
+      expect(numero('Total'), startsWith('+480'));
+      expect(numero('Transações'), '8');
+      expect(numero('Média'), startsWith('+96'));
+
+      await tester.tap(find.text('Este ano'));
+      await esperar(tester);
+      expect(filtros.dateTimeRange?.start, DateTime(hoje.year));
+      await tester.tap(find.text('Tudo'));
+      await esperar(tester);
+      expect(filtros.dateTimeRange, isNull);
+      expect(mudou, 2);
+      await fechar(tester);
+    });
+
+    testWidgets('busca vazia não mostra total', (tester) async {
+      await tester.runAsync(gravarDeTudo);
+      await abrirTela(
+          tester,
+          Scaffold(
+              body: ResumoDaBusca(filtros: SearchFilters(), mudou: () {})));
+      expect(find.text('Tudo'), findsOneWidget);
+      expect(find.text('Total'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('texto apagado da busca não mostra total', (tester) async {
+      await tester.runAsync(gravarDeTudo);
+      await abrirTela(
+          tester,
+          Scaffold(
+              body: ResumoDaBusca(
+                  filtros: SearchFilters(searchQuery: ''), mudou: () {})));
+      expect(find.text('Total'), findsNothing);
+      await fechar(tester);
     });
   });
 
