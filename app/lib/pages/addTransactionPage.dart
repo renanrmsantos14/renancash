@@ -1,5 +1,7 @@
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/editar.dart';
+import 'package:budget/banco/painel/reembolso.dart';
+import 'package:budget/banco/reembolso.dart';
 import 'package:budget/database/generatePreviewData.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -478,7 +480,9 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         // set in the logic of updateCloselyRelatedBalanceTransfer
 
         // If these fields are touched they will not trigger the popup
-        if ((await addDefaultMissingValues(widget.transaction!)).copyWith(
+        // Só transferência tem par: o recebido que abate um gasto também usa pairedTransactionFk
+        if (widget.transaction!.categoryFk == "0" &&
+            (await addDefaultMissingValues(widget.transaction!)).copyWith(
               dateTimeModified: Value(null),
               walletFk: "",
               name: "",
@@ -652,12 +656,26 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       }
     }
 
+    // O recebido que abate um gasto é despesa com valor positivo.
+    final bool abatia =
+        widget.transaction != null && ehAbatimento(widget.transaction!);
+    final bool abate = abatia &&
+        !selectedIncome &&
+        selectedCategory?.categoryPk != "0" &&
+        selectedType == null &&
+        selectedObjectiveLoanPk == null;
+    final bool deixouDeAbater = abatia && !abate;
+    // Continua sendo dinheiro que entrou.
+    final bool income = selectedIncome || deixouDeAbater;
+
     Transaction createdTransaction = Transaction(
       transactionPk:
           widget.transaction != null ? widget.transaction!.transactionPk : "-1",
-      pairedTransactionFk: widget.transaction?.pairedTransactionFk,
+      // Virou renda, transferência ou empréstimo: deixa de abater o gasto.
+      pairedTransactionFk:
+          deixouDeAbater ? null : widget.transaction?.pairedTransactionFk,
       name: (selectedTitle ?? "").trim(),
-      amount: (selectedIncome || selectedAmount == 0 //Prevent negative 0
+      amount: (income || abate || selectedAmount == 0 //Prevent negative 0
           ? (selectedAmount ?? 0).abs()
           : (selectedAmount ?? 0).abs() * -1),
       note: _noteInputController.text,
@@ -666,7 +684,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       dateCreated: selectedDate,
       endDate: selectedEndDate,
       dateTimeModified: null,
-      income: selectedIncome,
+      income: income,
       walletFk: selectedWalletPk,
       paid: selectedPaid,
       skipPaid: skipPaid,

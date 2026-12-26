@@ -471,6 +471,14 @@ void main() {
       expect(categoria('UBER EATS SP', const [eats, uber]), 'delivery');
     });
 
+    test('título que aponta para o ajuste não faz o próximo deixar de contar',
+        () {
+      expect(
+          categoria('PIX RECEBIDO',
+              const [TituloAssociado('Pix recebido', categoriaAjuste)]),
+          categoriaAClassificar);
+    });
+
     test('C12: título que aponta para A classificar não esconde o aprendido',
         () {
       expect(

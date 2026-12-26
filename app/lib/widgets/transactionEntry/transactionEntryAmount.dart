@@ -1,3 +1,4 @@
+import 'package:budget/banco/reembolso.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -45,7 +46,7 @@ class TransactionEntryAmount extends StatelessWidget {
                                           TransactionSpecialType.debt) &&
                                   transaction.paid == false)
                               ? SizedBox.shrink()
-                              : transaction.income
+                              : transaction.income || ehAbatimento(transaction)
                                   ? TextFont(
                                       text: "+",
                                       fontSize: 17,
@@ -119,7 +120,7 @@ Color getTransactionAmountColor(BuildContext context, Transaction transaction) {
                   transaction.paid == false
               ? getColor(context, "textLight")
               : transaction.paid
-                  ? transaction.income == true
+                  ? transaction.income == true || ehAbatimento(transaction)
                       ? getColor(context, "incomeAmount")
                       : getColor(context, "expenseAmount")
                   : transaction.skipPaid

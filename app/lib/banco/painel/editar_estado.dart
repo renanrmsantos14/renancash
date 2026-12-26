@@ -28,6 +28,13 @@ extension EditarNoPainel on _AddTransactionPageState {
         selectedIncomeInitial: selectedIncome,
       );
 
+  /// Antes de marcar o reembolso, que fecha a página. Sem mudança não salva: salvar ensina a categoria do título.
+  /// Falso quando havia mudança e ela não foi salva.
+  Future<bool> _salvarMudancas() async =>
+      createTransaction() ==
+          await addDefaultMissingValues(widget.transaction!) ||
+      await addTransaction();
+
   Future<void> editarCategoria() async {
     await pushRoute(
       context,
@@ -275,6 +282,9 @@ extension EditarNoPainel on _AddTransactionPageState {
               .tr(),
           aoTocar: openSelectSpecialTransactionTypeInfo,
         ),
+        if (widget.transaction case final aberta?
+            when selectedType == null && podeSerReembolso(aberta))
+          CampoReembolso(aberta, aoMarcar: _salvarMudancas),
       ]),
     );
   }

@@ -94,7 +94,8 @@ Como provar: 1 → "Checks do app" verde, APK no artefato e saída da trava; 2 e
 |---|---|---|---|---|---|---|
 
 ## Pendências e fora de escopo
-- Candidatos a voltar, um por vez: reembolso com um toque (o Renan escolhe a compra; nunca automático), conferência de saldo banco × app, atualizador dentro do app novo, ciclo do salário, avisos do banco, web.
+- Reembolso voltou em 26/12/2026, a pedido do Renan (ver `docs/features/reembolso/estado.md`): o app sugere, ele escolhe.
+- Candidatos a voltar, um por vez: conferência de saldo banco × app, atualizador dentro do app novo, ciclo do salário, avisos do banco, web.
 - Retirar `budget/`, o espelho, a IA e o MCP do Worker: só com o app novo em uso e a pedido.
 - PR #132 (Mapa do dinheiro) fica parado.
 - Login Google e backup no Drive não funcionam sem Firebase próprio (inferência; igual ao fork de hoje).

@@ -188,6 +188,32 @@ void main() {
     expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
   });
 
+  testWidgets('não conta tira da fila; com devolução, pergunta das duas',
+      (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+    expect(find.text('Abater de um gasto'), findsNothing);
+    await tocar(tester, 'Não conta');
+    expect(servico.chamadas.skip(1), ['naoConta mb:a']);
+
+    servico.devolucao = servico.pendentes.value.last.transacao;
+    await tocar(tester, 'Não conta');
+    expect(find.text('Um anula o outro?'), findsOneWidget);
+    expect(servico.chamadas.length, 2);
+    await tocar(tester, 'Os dois não contam');
+    expect(servico.chamadas.last, 'naoConta mb:b e mb:c');
+    expect(find.text('Tudo validado'), findsOneWidget);
+  });
+
+  testWidgets('devolução sugerida: dá para marcar só uma', (tester) async {
+    final servico = comFila();
+    servico.devolucao = servico.pendentes.value.last.transacao;
+    await abrirValidar(tester, servico);
+    await tocar(tester, 'Não conta');
+    await tocar(tester, 'Só este');
+    expect(servico.chamadas.last, 'naoConta mb:a');
+  });
+
   testWidgets('pular dá a volta e não grava nada', (tester) async {
     final servico = comFila();
     await abrirValidar(tester, servico);

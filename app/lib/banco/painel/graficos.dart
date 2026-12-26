@@ -80,6 +80,8 @@ Map<String, HSLColor> _separarMatizes(List<TransactionCategory> categorias) {
   return matizes;
 }
 
+double _soma(List<Fatia> fatias) => fatias.fold(0, (s, f) => s + f.valor);
+
 class Rosca extends StatelessWidget {
   const Rosca({
     super.key,
@@ -97,12 +99,14 @@ class Rosca extends StatelessWidget {
   static const _grossura = 46.0;
   static const _vao = 0.035;
 
-  /// Começo e tamanho de cada fatia, em radianos, a partir do topo.
+  /// Começo e tamanho de cada fatia, em radianos, a partir do topo. As fatias podem somar mais que o total: o que
+  /// voltou de um gasto de outro mês desconta do total, e a categoria dele não tem fatia.
   List<(double, double)> get _arcos {
+    final soma = _soma(fatias);
     var inicio = 0.0;
     final arcos = <(double, double)>[];
     for (final f in fatias) {
-      final tamanho = 2 * pi * f.valor / total;
+      final tamanho = 2 * pi * f.valor / soma;
       arcos.add((inicio, tamanho));
       inicio += tamanho;
     }
@@ -246,7 +250,10 @@ class Caminho extends StatelessWidget {
       const SizedBox(height: 10),
       Expanded(
         child: LayoutBuilder(builder: (context, c) {
-          final base = max(entrou, saiu);
+          // O que voltou de um gasto de outro mês também cobre as fatias.
+          final soma = _soma(fatias);
+          final coberto = entrou + max(0.0, soma - saiu);
+          final base = max(coberto, soma);
           final valores = [
             for (final f in fatias) f.valor,
             if (sobrou > 0) sobrou,
@@ -279,7 +286,7 @@ class Caminho extends StatelessWidget {
                   alturas: alturas,
                   cores: cores,
                   marcada: fatias.indexWhere((f) => f.chave == marcada),
-                  entrou: entrou / base,
+                  entrou: coberto / base,
                   fim: fim,
                   tronco: t.acento,
                   falta: t.estouro,

@@ -2269,6 +2269,67 @@ void main() {
           unorderedEquals(['mb:a', 'mb:b', 'mb:velha-sem']));
     });
 
+    test('reembolso sai da fila, a leitura seguinte não mexe, desfazer volta',
+        () async {
+      await criarCategoria('comida');
+      await ensinar('padaria', 'comida', 0);
+      servidor.transacoes = [
+        pix('veio', 55, 'Ana Exemplo', data: ha(2)),
+        pix('foi', -55, 'Ana Exemplo', data: ha(1)),
+        pix('parte', 40, 'Bia Exemplo', data: ha(1)),
+        pix('jantar', -80, 'Bar Exemplo', data: ha(1)),
+      ];
+      await configurar();
+      await sincronizar();
+      expect(fila().length, 4);
+
+      final outra = await banco.devolucaoProvavel(pendente('foi').transacao);
+      expect(outra!.transactionPk, 'mb:veio');
+      expect(await banco.naoConta('mb:foi', par: 'mb:veio'), isNull);
+      expect(await banco.abater('mb:parte', 'mb:jantar'), isNull);
+      expect(fila(), ['mb:jantar']);
+      // O gasto ganha categoria depois, em Validar: o abatimento vai junto.
+      final comida = await database.getCategoryInstance('comida');
+      expect(await banco.categorizar(pendente('jantar'), comida), isNull);
+      expect((await uma('parte')).categoryFk, 'comida');
+
+      final antes = [
+        for (final id in ['foi', 'veio', 'parte']) await uma(id)
+      ];
+      await sincronizar();
+      expect([
+        for (final id in ['foi', 'veio', 'parte']) await uma(id)
+      ], antes);
+      expect(fila(), ['mb:jantar']);
+
+      expect(await banco.voltarAContar('mb:foi'), isNull);
+      expect(fila(), unorderedEquals(['mb:jantar', 'mb:foi']));
+      // Sem o gasto, o recebido volta a contar e a esperar.
+      await database
+          .deleteTransactions(['mb:jantar'], updateSharedEntry: false);
+      expect(await banco.atualizarPendentes(), isNull);
+      expect(fila(), unorderedEquals(['mb:foi', 'mb:parte']));
+      expect((await uma('parte')).income, isTrue);
+    });
+
+    test('voltar a contar sem conseguir gravar a fila não muda a transação',
+        () async {
+      servidor.transacoes = [pix('veio', 55, 'Ana Exemplo', data: ha(1))];
+      await configurar();
+      await sincronizar();
+      expect(await banco.naoConta('mb:veio'), isNull);
+
+      // Uma pasta no lugar do arquivo temporário: a gravação falha.
+      final trava = Directory('${pasta.path}/banco.json.novo');
+      await trava.create();
+      expect(await banco.voltarAContar('mb:veio'), isNotNull);
+      expect((await uma('veio')).categoryFk, categoriaAjuste);
+
+      await trava.delete();
+      expect(await banco.voltarAContar('mb:veio'), isNull);
+      expect(fila(), ['mb:veio']);
+    });
+
     test('confirmar tira da fila e não volta, nem depois de reabrir', () async {
       await criarCategoria('comida');
       await ensinar('padaria', 'comida', 0);

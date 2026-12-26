@@ -1,3 +1,4 @@
+import 'package:budget/banco/reembolso.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/transactionFilters.dart';
@@ -312,10 +313,11 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                             Provider.of<AllWallets>(context),
                             transactionWithCategory.transaction.walletFk));
                 totalSpentForDay += amountForDay;
-                if (amountForDay < 0) {
+                // O recebido que abate um gasto diminui a despesa
+                if (amountForDay < 0 ||
+                    ehAbatimento(transactionWithCategory.transaction)) {
                   totalExpense += amountForDay;
-                }
-                if (amountForDay > 0) {
+                } else if (amountForDay > 0) {
                   totalIncome += amountForDay;
                 }
               }
