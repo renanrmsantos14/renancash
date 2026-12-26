@@ -37,7 +37,7 @@ class Tons {
   final Color fundo, sup, sup2, trilho, fio, texto, fraco;
   final Color acento, sobreAcento, receita;
 
-  /// Atenção: acima do normal ou perto do limite.
+  /// Atenção: perto do limite.
   final Color marca;
 
   final Color estouro;

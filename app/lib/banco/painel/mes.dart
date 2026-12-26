@@ -2,8 +2,6 @@
 /// só pagas, na moeda principal, sem empréstimo nem correção de saldo.
 library;
 
-import 'dart:math';
-
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/budgetPage.dart' show determineBudgetPolarity;
@@ -45,24 +43,6 @@ class ResumoMes {
       if (c.$2 > 0) c,
   ]..sort((a, b) => b.$2.compareTo(a.$2));
 
-  /// Quanto cada categoria passou da média dos meses [antes]. Nulo se faltar
-  /// gasto em algum deles: sem histórico não há normal. Pouca coisa não conta:
-  /// precisa passar 20% da média e pesar 5% do que saiu.
-  Map<String, double>? acimaDoNormal(List<ResumoMes> antes) {
-    if (antes.any((m) => m.saiu <= 0)) return null;
-    final acima = <String, double>{};
-    for (final (c, valor) in ondeFoi) {
-      final soma = antes.fold<double>(
-          0, (s, m) => s + max(0, m._porCategoria[c.categoryPk]?.$2 ?? 0));
-      final media = soma / antes.length;
-      final aMais = valor - media;
-      if (aMais > media * 0.2 && aMais >= saiu * 0.05) {
-        acima[c.categoryPk] = aMais;
-      }
-    }
-    return acima;
-  }
-
   /// As compras da categoria, com o valor na moeda principal; a mais nova antes.
   List<(Transaction, double)> comprasDe(String categoria) => [
         ...?_compras[categoria]
@@ -73,12 +53,18 @@ DateTimeRange periodoDoMes(DateTime mes) => DateTimeRange(
     start: DateTime(mes.year, mes.month),
     end: DateTime(mes.year, mes.month + 1, 0));
 
-Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo) =>
+/// Com [o], só as que contam nesse orçamento, pelas regras de [gastoDoOrcamento].
+Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo,
+        [Budget? o]) =>
     database.getTransactionCategoryWithDay(
       periodo.start,
       periodo.end,
-      budgetTransactionFilters: null,
-      memberTransactionFilters: null,
+      categoryFks: o?.categoryFks,
+      categoryFksExclude: o?.categoryFksExclude,
+      walletFks: o?.walletFks ?? const [],
+      budgetTransactionFilters: o?.budgetTransactionFilters,
+      memberTransactionFilters: o?.memberTransactionFilters,
+      budget: o,
       limit: 100000,
     );
 
@@ -110,6 +96,11 @@ int diasEntre(DateTime inicio, DateTime fim) =>
         .difference(DateTime.utc(inicio.year, inicio.month, inicio.day))
         .inDays +
     1;
+
+/// O período do orçamento mensal [o] de [haMeses] meses atrás; zero é o que contém hoje. Conta para trás a partir
+/// dele, para dois meses nunca caírem no mesmo período quando o orçamento não começa no dia 1.
+DateTimeRange periodoDoOrcamento(Budget o, int haMeses) =>
+    getBudgetDate(o, getDatePastToDetermineBudgetDate(haMeses, o));
 
 /// Lê o gasto do orçamento uma vez por período; [builder] recebe nulo até a
 /// primeira leitura, e o limite na moeda principal.
@@ -157,17 +148,27 @@ class _GastoDoOrcamentoState extends State<GastoDoOrcamento> {
       );
 }
 
+bool _gastoMensal(Budget o) =>
+    !o.income &&
+    !o.archived &&
+    !o.addedTransactionsOnly &&
+    o.sharedKey == null &&
+    o.reoccurrence == BudgetReoccurence.monthly &&
+    o.periodLength == 1 &&
+    o.amount > 0;
+
+/// O orçamento do mês que vale para tudo; sem ele, o primeiro de várias categorias.
+Budget? orcamentoGeral(List<Budget> orcamentos) {
+  int quantas(Budget o) => o.categoryFks?.length ?? 0;
+  final gerais = orcamentos.where((o) => _gastoMensal(o) && quantas(o) != 1);
+  return gerais.where((o) => quantas(o) == 0).firstOrNull ?? gerais.firstOrNull;
+}
+
 /// O orçamento mensal de uma categoria só, no mesmo [periodo].
 Budget? orcamentoDaCategoria(
     List<Budget> orcamentos, String categoria, DateTimeRange periodo) {
   for (final o in orcamentos) {
-    if (o.income ||
-        o.archived ||
-        o.addedTransactionsOnly ||
-        o.sharedKey != null ||
-        o.reoccurrence != BudgetReoccurence.monthly ||
-        o.periodLength != 1 ||
-        o.amount <= 0 ||
+    if (!_gastoMensal(o) ||
         (o.categoryFks ?? const []).length != 1 ||
         o.categoryFks!.single != categoria) continue;
     final p = getBudgetDate(o, periodo.end);

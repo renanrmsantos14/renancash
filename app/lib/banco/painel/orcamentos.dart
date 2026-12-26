@@ -65,11 +65,7 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
     final passou = resta < 0;
     final mostrarGasto = appStateSettings['showTotalSpentForBudget'] == true;
     final categorias = o.categoryFks ?? const <String>[];
-    final hoje = DateTime.now().justDay();
-    final dentro =
-        !hoje.isBefore(periodo.start.justDay()) && !hoje.isAfter(periodo.end);
-    final dias = diasEntre(DateTime.now(), periodo.end);
-    final total = diasEntre(periodo.start, periodo.end);
+    final dias = _diasQueFaltam(periodo);
     final valor = mostrarGasto ? gasto : resta.abs();
     final de = dinheiro(context, limite);
     final tamanho = categorias.isEmpty ? 42.0 : 28.0;
@@ -113,7 +109,7 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
         if (lido == null)
           Numero(' ', tamanho: tamanho)
         else
-          NumeroRolante(dinheiro(context, valor, simbolo: true),
+          NumeroRolante(dinheiro(context, valor),
               tamanho: tamanho,
               cor: passou && !o.income && !mostrarGasto
                   ? Tons.of(context).estouro
@@ -122,19 +118,17 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
         const SizedBox(height: 10),
         Trilho(
           limite == 0 ? 0 : gasto / limite,
-          cor: passou && !o.income
-              ? Tons.of(context).estouro
-              : o.income || gasto < limite * 0.8
-                  ? Tons.of(context).receita
-                  : Tons.of(context).marca,
-          hoje: dentro && total > 1 ? (total - dias + 0.5) / total : null,
+          cor: o.income
+              ? Tons.of(context).receita
+              : _corDoGasto(context, gasto, limite),
+          hoje: _marcaDeHoje(periodo),
         ),
         const SizedBox(height: 4),
         Pontas(
           lido == null || limite == 0
               ? ' '
               : '${(gasto / limite * 100).round()}% ${o.income ? 'recebido' : 'usado'}',
-          lido != null && dentro && resta > 0
+          lido != null && dias != null && resta > 0
               ? '${dinheiro(context, resta / dias)} por dia'
               : null,
         ),
@@ -147,6 +141,181 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
     return fim.year == hoje.year && fim.month == hoje.month
         ? 'até dia ${fim.day}'
         : 'até ${DateFormat.MMMd(Localizations.localeOf(context).toString()).format(fim)}';
+  }
+}
+
+/// Contando hoje; nulo se [periodo] não é o de hoje.
+int? _diasQueFaltam(DateTimeRange periodo) {
+  final hoje = DateTime.now().justDay();
+  return hoje.isBefore(periodo.start.justDay()) || hoje.isAfter(periodo.end)
+      ? null
+      : diasEntre(hoje, periodo.end);
+}
+
+/// Onde hoje cai na barra, de 0 a 1.
+double? _marcaDeHoje(DateTimeRange periodo) {
+  final dias = _diasQueFaltam(periodo);
+  final total = diasEntre(periodo.start, periodo.end);
+  return dias == null || total <= 1 ? null : (total - dias + 0.5) / total;
+}
+
+Color _corDoGasto(BuildContext context, double gasto, double limite) {
+  final t = Tons.of(context);
+  return gasto > limite
+      ? t.estouro
+      : gasto < limite * 0.8
+          ? t.receita
+          : t.marca;
+}
+
+/// O orçamento do mês no Início, em dois blocos: o que já gastei e o que ainda posso gastar.
+class OrcamentoDoInicio extends StatelessWidget {
+  const OrcamentoDoInicio(this.orcamento, this.periodo,
+      {super.key, required this.haMeses});
+
+  final Budget orcamento;
+  final DateTimeRange periodo;
+
+  /// Quantos períodos atrás do de hoje.
+  final int haMeses;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tons.of(context);
+    final dias = _diasQueFaltam(periodo);
+    final marca = _marcaDeHoje(periodo);
+    return GastoDoOrcamento(
+      // Outro período começa vazio: nunca mostra o gasto de um no lugar do outro.
+      key: ValueKey((orcamento.budgetPk, periodo)),
+      orcamento,
+      periodo,
+      builder: (context, lido, limite) {
+        final gasto = lido ?? 0;
+        final resta = limite - gasto;
+        final passou = resta < 0;
+        final cor = _corDoGasto(context, gasto, limite);
+        String valor(double v) => lido == null ? ' ' : semCentavos(context, v);
+        return Bloco(
+          cor: Colors.transparent,
+          dentro: const EdgeInsetsDirectional.only(top: 2, bottom: 4),
+          aoTocar: () => pushRoute(
+            context,
+            BudgetPage(
+                budgetPk: orcamento.budgetPk,
+                dateForRange:
+                    getDatePastToDetermineBudgetDate(haMeses, orcamento),
+                dateForRangeIndex: haMeses),
+          ),
+          child: Column(children: [
+            _bloco(t.sup, [
+              const Letra('Gastei', fraca: true),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    NumeroRolante(valor(gasto),
+                        tamanho: 36, cor: passou ? t.estouro : null),
+                    const SizedBox(width: 8),
+                    Letra('de ${semCentavos(context, limite)}', fraca: true),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              if (marca != null) _Hoje(marca),
+              Trilho(gasto / limite, cor: cor, hoje: marca, altura: 10),
+            ]),
+            const SizedBox(height: 8),
+            _bloco(
+              Color.alphaBlend(
+                  cor.withOpacity(
+                      Theme.of(context).brightness == Brightness.dark
+                          ? 0.16
+                          : 0.1),
+                  t.fundo),
+              [
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 16,
+                    runSpacing: 6,
+                    children: [
+                      _linhas(CrossAxisAlignment.start, [
+                        Letra(
+                            passou
+                                ? 'Passei'
+                                : dias == null
+                                    ? haMeses < 0
+                                        ? 'Posso gastar'
+                                        : 'Sobrou'
+                                    : 'Posso gastar por dia',
+                            linhas: 3,
+                            cor: cor),
+                        Numero(valor(passou ? -resta : resta / (dias ?? 1)),
+                            tamanho: 28),
+                      ]),
+                      if (dias != null)
+                        _linhas(CrossAxisAlignment.end, [
+                          if (!passou)
+                            Numero('Restam ${valor(resta)}', tamanho: 15),
+                          Letra(
+                              dias == 1
+                                  ? 'no último dia'
+                                  : passou
+                                      ? 'faltam $dias dias'
+                                      : 'para $dias dias',
+                              fraca: true),
+                        ]),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
+  Widget _bloco(Color cor, List<Widget> filhos) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration:
+            BoxDecoration(color: cor, borderRadius: BorderRadius.circular(22)),
+        child: _linhas(CrossAxisAlignment.start, filhos),
+      );
+
+  Widget _linhas(CrossAxisAlignment lado, List<Widget> filhos) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: lado,
+      children: filhos);
+}
+
+/// O balão em cima da marca do dia.
+class _Hoje extends StatelessWidget {
+  const _Hoje(this.onde);
+
+  final double onde;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tons.of(context);
+    return Align(
+      alignment: Alignment(onde * 2 - 1, 0),
+      // O alinhamento encosta nas pontas; isto põe o meio do balão na marca.
+      child: FractionalTranslation(
+        translation: Offset(onde - 0.5, 0),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+              color: t.texto, borderRadius: BorderRadius.circular(7)),
+          child: Letra('Hoje', tamanho: 12, forte: true, cor: t.fundo),
+        ),
+      ),
+    );
   }
 }
 

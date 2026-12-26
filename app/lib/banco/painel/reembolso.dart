@@ -89,7 +89,7 @@ class _Gastos extends StatelessWidget {
           const _Pergunta('De qual gasto?'),
           if (gastos.isEmpty)
             Letra(
-                'Nenhum gasto de ${dinheiro(context, recebido.amount, simbolo: true)} ou mais nos $diasParaAbater dias antes.',
+                'Nenhum gasto de ${dinheiro(context, recebido.amount)} ou mais nos $diasParaAbater dias antes.',
                 fraca: true,
                 linhas: 4),
           BlocoLista([
