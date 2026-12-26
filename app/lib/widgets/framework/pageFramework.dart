@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/pele.dart' show alturaCabecalho;
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
@@ -172,7 +173,7 @@ class PageFrameworkState extends State<PageFramework>
     }
   }
 
-  void scrollToTop({int duration = 1200}) {
+  void scrollToTop({int duration = 300}) {
     if (getDistanceToTop() == null ||
         (getDistanceToTop() ?? 0) > scrollingLimit ||
         duration == 0) {
@@ -181,13 +182,8 @@ class PageFrameworkState extends State<PageFramework>
     } else {
       _scrollController.animateTo(0,
           duration: Duration(
-              milliseconds: (getPlatform() == PlatformOS.isIOS
-                      ? duration * 0.2
-                      : duration)
-                  .round()),
-          curve: getPlatform() == PlatformOS.isIOS
-              ? Curves.easeInOut
-              : Curves.elasticOut);
+              milliseconds: duration),
+          curve: Curves.easeOutCubic);
     }
   }
 
@@ -479,14 +475,23 @@ class PageFrameworkState extends State<PageFramework>
         ? [...slivers, ...listWidgets]
         : [...listWidgets, ...slivers];
 
+    // Como aba, a página passa por baixo da barra flutuante
+    double floatingBarHeight = MediaQuery.paddingOf(context).bottom >
+            MediaQuery.viewPaddingOf(context).bottom
+        ? MediaQuery.paddingOf(context).bottom
+        : 0;
+
     Widget scaffold = Scaffold(
       resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
       backgroundColor: widget.backgroundColor,
       body: widget.bodyBuilder != null
-          ? widget.bodyBuilder!(
-              _scrollController,
-              widget.scrollPhysics,
-              sliverAppBar,
+          ? Padding(
+              padding: EdgeInsetsDirectional.only(bottom: floatingBarHeight),
+              child: widget.bodyBuilder!(
+                _scrollController,
+                widget.scrollPhysics,
+                sliverAppBar,
+              ),
             )
           : Stack(
               children: [
@@ -726,7 +731,11 @@ class PageFrameworkState extends State<PageFramework>
             alignment: AlignmentDirectional.bottomEnd,
             child: Padding(
               padding: EdgeInsetsDirectional.only(
-                  bottom: getBottomInsetOfFAB(context), end: 15, start: 15),
+                  bottom: floatingBarHeight > 0
+                      ? floatingBarHeight
+                      : getBottomInsetOfFAB(context),
+                  end: 15,
+                  start: 15),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -1307,6 +1316,9 @@ double getExpandedHeaderHeight(
     BuildContext context, double? expandedHeightPassed,
     {bool? isHomePageSpace}) {
   if (expandedHeightPassed != null) return expandedHeightPassed;
+  if (isHomePageSpace != true &&
+      getPlatform() != PlatformOS.isIOS &&
+      enableDoubleColumn(context) == false) return alturaCabecalho;
   double height = MediaQuery.sizeOf(context).height;
 
   double minHeaderHeight = getPlatform() == PlatformOS.isIOS

@@ -493,7 +493,7 @@ class _BudgetPageContentState extends State<_BudgetPageContent> {
                             todayPercent: todayPercent,
                             overSpentColor: category.total > 0
                                 ? getColor(context, "incomeAmount")
-                                : getColor(context, "expenseAmount"),
+                                : Theme.of(context).colorScheme.error,
                             showIncomeExpenseIcons: showIncomeExpenseIcons,
                             onLongPress: (TransactionCategory category,
                                 CategoryBudgetLimit? categoryBudgetLimit) {

@@ -1,15 +1,15 @@
 # Arquivos do Cashew original (commit 9cfbe50) que mudamos, um por linha:
 #   <sha256 do estado aprovado, ou a palavra removido>  <caminho>  # por quê
 # Mudou de novo? Atualize o hash aqui (a trava mostra o hash atual) e diga por quê.
-93e1544c436f13a68d1d12c29275909c16b6b82ae45820ff32843ddfcc9b9f64  app/pubspec.yaml  # versões que resolvem no Flutter 3.24.5; banco_nucleo, flutter_test e test; http, crypto e open_filex do atualizador
+7917b2034da6e6a0d01c82f97e8687096087f011a30fd6f181ff3e05e769d769  app/pubspec.yaml  # versões que resolvem no Flutter 3.24.5; banco_nucleo, flutter_test e test; http, crypto e open_filex do atualizador
 6e79858addf3d3e0b9357d002322990d87d87feb1749d19d499ced1142937c0d  app/android/build.gradle  # sem google-services; compileSdk 34 nos plugins
 ed7c163688b8d4a0ea4b5ec97509bfc5dcb1270f8c194b2f69ab85a3c18c941c  app/android/app/build.gradle  # sem google-services; applicationId próprio
 48880d05aa8c309b095b8e8d43673ba73b745a52e0072657a0a44d095f4e8d96  app/android/app/src/main/AndroidManifest.xml  # nome "RenanCash 2"; permissão de instalar o APK baixado pelo atualizador
 d17ff7b5365cce14bffee54e46324909446b81e88db48cd97d975a7c7b01679f  app/lib/main.dart  # sem Firebase.initializeApp (não há projeto Firebase); gancho do banco ao voltar ao app
 b35c9467c9d5e44d7ca5286e1d500644be4c575ed19802fbcbd884304cf3a58b  app/lib/pages/premiumPage.dart  # recursos Pro liberados: a loja não tem produtos para o id novo
 376a79678ae72806f0c62f177dbba5c6989fc08002c6b82dae5989654b48c304  app/lib/widgets/util/checkWidgetLaunch.dart  # widgets: classe no pacote Kotlin, não no applicationId
-7afa6360742111120841315e6a69bd748d995d8162fcebc829051617ddf5ca09  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir
-70b1b08bc7ae2e86247eb3ee5c6fe9fd4177991ade829b633b471d2503332e19  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações (abre app/lib/banco/tela.dart)
+b232d70c3fe7bf210abe025b8024b14226669123a27a874720f829d1620c9c5b  app/lib/widgets/navigationFramework.dart  # gancho do banco ao abrir; Painel: conteúdo atrás da barra e + só em tela larga
+ed8e1fa76b1743fd42411841088372b97b6eb993d0d0473cd92a3640e2068ad7  app/lib/pages/settingsPage.dart  # item "Banco" nas Configurações; Painel: menu Mais em blocos e Inter como fonte padrão
 removido  app/test/widget_test.dart  # removido: teste modelo do Flutter, já falha no original
 
 # Ícone próprio do RenanCash (copiado de budget/)
@@ -34,5 +34,31 @@ c58a7be85fe622126a8811beb69fc0db0beb5fc8734c83a0b42870af014dee41  app/android/ap
 a1a967b61665ee255afb0ec0bc249b9f504b5534da0915e20a7d4075f73cb1fb  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 0b388842827ea09a51164991446f171b52f4a5ddf79e5698ab0f7d6d63959256  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png
 56a223d31d0f57ea6f4c77cc37b1e5b7fdd9ca96f562805461937658617ed3ea  app/lib/pages/aboutPage.dart  # gancho do banco em "Apagar todos os dados": o token e o registro do banco saem junto
-93b289af42114f02dd74876406327e2330f365a15eddf9c601ae95380a99ef9f  app/lib/pages/homePage/homePage.dart  # faixa "Validar" no topo da tela inicial quando há transação do banco esperando (app/lib/banco/tela_validar.dart)
+e71728615f6da97489c69ebc0700dbb135e8c16614a341a05bc49c5c5e0672aa  app/lib/pages/homePage/homePage.dart  # Painel: Início em blocos na tela estreita
 efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct/initializeNotifications.dart  # toque na notificação do banco abre a tela Validar
+
+# Painel: a cara nova do app (docs/features/painel); as telas ficam em app/lib/banco/painel/
+1f8a7eadc52ff147087357a21af286b7a33a255ad67ade03ee730eafa6567e11  app/lib/colors.dart  # Painel: cores do esquema e do getColor
+327cdcf534319a38a4e5bf78475255e75b775272aa50959a3166c3e893e90412  app/lib/struct/settings.dart  # Painel: fonte, cor e blocos de fábrica, uma vez (vestirPreferencias)
+8d0176604a55e2acfe74e8c05227f15a322db76d2b5ebaf2dbc65a80067fd173  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta
+b5e417387be5e60f6c1749c268324584a50d4ddaa77f51cda47addb383843a73  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
+c84f3a4c51034478661ecf1795540ab1f5d240cb3d85efcb7fa595b41b7e30f3  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita; volta ao topo em 300 ms
+0adb7665db231500532efcd6f63b40f96833f6c522361b11b18cfc453f875a71  app/lib/widgets/bottomNavBar.dart  # Painel: barra flutuante no lugar das barras do Cashew
+47afb1f316df13dca07a74559c41abf6c9a6804c216ce052f3fe7cb7664a3add  app/lib/widgets/button.dart  # Painel: botão na cor de destaque, sem pastel
+0315befc07330b38460d9ae36edfe1e4d4f8523b79a75d0bbad7a2961ab68153  app/lib/widgets/categoryIcon.dart  # Painel: círculo discreto no tema escuro
+1c230d70876034d55917afe6e7c9fbe58abc1d333ffd15899e48ad59b801e767  app/lib/widgets/fab.dart  # Painel: + redondo, sem sombra
+277a21a9722264c3222ccede847737a0ad1006c686fcd047c94df516c4ee4195  app/lib/widgets/framework/pageFramework.dart  # Painel: cabeçalho mais baixo; volta ao topo em 300 ms; botão da página acima da barra
+c594ad45d3272ad910e6e38889c2e57d4b8afd779c0bb898421cc78a981913e9  app/lib/widgets/openContainerNavigation.dart  # Painel: abertura em até 300 ms
+a988038f3f0c1062b811d82c46753e1524b052551986148c63f9945cb27b98b7  app/lib/widgets/outlinedButtonStacked.dart  # Painel: fio de 1 px
+c83abb5dcd75bc61122d1856b3ce4e968cfefe317bebfe0d37bad9968fcbfcea  app/lib/widgets/settingsContainers.dart  # Painel: fio de 1 px
+a15fcb4517402101b009ebe1b5d1e8be5d3de3a34ceadb6706e2c5319c5515c3  app/lib/widgets/textWidgets.dart  # Painel: números tabulares e espaço entre letras
+900d0f346f2aadd9e1f1b6f5404d3fd49aba32488455c83a85491624c64ecaaf  app/lib/widgets/animatedExpanded.dart  # Painel: abrir e fechar em 280 ms
+263477b99ed728549d802062b09f9828c892f003fec68214c9bec71ba68e6dbd  app/lib/widgets/selectedTransactionsAppBar.dart  # Painel: barra de seleção em 280 ms
+51bba541dd805318a0d009baf64c312ed25b6f99991fa655812db23c84c72152  app/lib/widgets/util/watchForDayChange.dart  # Painel: na virada do mês, Início e Dias passam para o mês novo
+c5dbc6090c6525d44ce3400e31f31de9c731b1b7f48106c72795887cdff0e4c1  app/lib/widgets/categoryLimits.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
+9a3d29721063e23ae7da7d9892b7beb22228e348d9f0185a6b4dc2b115d7f38b  app/lib/pages/billSplitter.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
+278bf406e93bcd85eeb2b1a17bc3f21cfb70060f7d859eb52b1ca7758a6c9f6d  app/lib/widgets/categoryEntry.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
+91e5aa5ef70cbbaf14f64fb4f5657abbcda07b8fbb2504ae4b16e1fcec61d074  app/lib/pages/budgetPage.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
+035d6780eae131af19482ac55803e5ad065eff049306f665cebe6a654b22795c  app/lib/widgets/transactionEntry/transactionLabel.dart  # Painel: categoria embaixo do nome em cor fraca
+f236e5e5597a7ee38afcf9e6d6fbeaf3b5e357b119d00f3676867dd0baf31e0d  app/lib/widgets/transactionEntry/transactionEntryAmount.dart  # Painel: valor sem seta; + na receita
+0c715ca4adc4eeb4274f28424082764c3177388b3339856057515c8553f286d2  app/lib/widgets/dateDivider.dart  # título do dia no tamanho e na cor do Painel

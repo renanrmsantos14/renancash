@@ -1,18 +1,18 @@
-/// Validar: as transações que chegam do banco, uma por vez. O usuário confirma, troca a categoria, diz que não sabe
-/// o que é ou pula para a próxima. Tocar no cartão abre a tela de edição do Cashew.
+/// Validar: as transações que chegam do banco, uma por vez, com a folha das categorias embaixo.
+/// O usuário confirma, troca a categoria, diz que não sabe o que é ou pula para a próxima.
+/// Tocar na transação abre a tela de edição do Cashew.
 library;
 
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
+import 'package:budget/banco/painel/carta.dart';
+import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/movimento.dart';
+import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/validar.dart';
-import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
-import 'package:budget/struct/settings.dart';
-import 'package:budget/widgets/button.dart';
-import 'package:budget/widgets/categoryIcon.dart';
-import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
@@ -20,15 +20,9 @@ import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
 import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/selectCategory.dart';
 import 'package:budget/widgets/settingsContainers.dart';
-import 'package:budget/widgets/statusBox.dart';
 import 'package:budget/widgets/tappable.dart';
-import 'package:budget/widgets/textWidgets.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:provider/provider.dart';
-
-IconData _icone(IconData contornado, IconData arredondado) =>
-    appStateSettings['outlinedIcons'] == true ? contornado : arredondado;
 
 String quantasParaValidar(int n) =>
     n == 1 ? '1 transação para validar' : '$n transações para validar';
@@ -49,15 +43,12 @@ class EntradaValidar extends StatelessWidget {
           : SettingsContainer(
               title: 'Validar',
               description: quantasParaValidar(pendentes.length),
-              icon: _icone(Icons.fact_check_outlined, Icons.fact_check_rounded),
+              icon: icone(Icons.fact_check_outlined, Icons.fact_check_rounded),
               onTap: () => pushRoute(context, TelaValidar(servico: servico)),
             ),
     );
   }
 }
-
-/// Quantas da fila aparecem em "A seguir".
-const quantasASeguir = 3;
 
 class TelaValidar extends StatefulWidget {
   const TelaValidar({super.key, this.servico});
@@ -76,28 +67,48 @@ class _TelaValidarState extends State<TelaValidar> {
   final _semDivida = <String>{};
   final _puladas = <String>{};
 
-  /// A que ele tocou em "A seguir": passa na frente das outras.
+  /// Passa na frente das outras depois de dar a volta na fila.
   String? _daVez;
 
-  /// Quantas saíram da fila nesta visita, para a barra de progresso.
-  int _feitas = 0;
+  GlobalKey<CartaArrastavelState> _carta = GlobalKey();
+  String? _naCarta;
+
+  bool _lendo = true;
+  String? _erroDeLeitura;
 
   @override
   void initState() {
     super.initState();
-    _servico.atualizarPendentes();
+    _ler();
   }
 
-  Future<void> _fazer(Future<String?> acao, {bool conta = false}) async {
+  Future<void> _ler() async {
+    final erro = await _servico.atualizarPendentes();
+    if (!mounted) return;
+    setState(() {
+      _lendo = false;
+      _erroDeLeitura = erro;
+    });
+  }
+
+  /// Verdadeiro quando gravou.
+  Future<bool> _fazer(Future<String?> acao) async {
     final erro = await acao;
     if (erro != null) {
       openSnackbar(SnackbarMessage(title: 'Não deu certo', description: erro));
-    } else if (conta && mounted) {
-      setState(() {
-        _feitas++;
-        _daVez = null;
-      });
     }
+    return erro == null;
+  }
+
+  void _pular(Pendente p) {
+    _puladas.add(p.chave);
+    final fila = _servico.pendentes.value;
+    if (!fila.every((o) => _puladas.contains(o.chave))) return;
+    // Deu a volta: começa por outra, senão a carta que acabou de sair seguiria
+    // na vez, fora da tela, com os botões valendo para ela.
+    _puladas.clear();
+    _daVez = fila.where((o) => o.chave != p.chave).firstOrNull?.chave;
+    _naCarta = null;
   }
 
   Future<void> _editar(Pendente p) async {
@@ -127,12 +138,21 @@ class _TelaValidarState extends State<TelaValidar> {
     );
   }
 
+  bool _comDivida(Pendente p) =>
+      p.divida != null && !_semDivida.contains(p.chave);
+
+  TransactionCategory? _categoriaDe(Pendente p) =>
+      p.subcategoria ??
+      p.categoria ??
+      (_comDivida(p) ? p.categoriaDaDivida : null);
+
   @override
   Widget build(BuildContext context) {
+    final cores = Tons.of(context);
     return ValueListenableBuilder<List<Pendente>>(
       valueListenable: _servico.pendentes,
       builder: (context, pendentes, _) {
-        // Pulou todas: começa de novo pela primeira.
+        // Só restam puladas: começa de novo pela primeira.
         if (pendentes.every((p) => _puladas.contains(p.chave))) {
           _puladas.clear();
         }
@@ -140,163 +160,223 @@ class _TelaValidarState extends State<TelaValidar> {
             pendentes.where((p) => !_puladas.contains(p.chave)).toList();
         final atual = naFila.where((p) => p.chave == _daVez).firstOrNull ??
             naFila.firstOrNull;
-        final aSeguir = [
-          ...naFila.where((p) => p != atual),
-          ...pendentes.where((p) => _puladas.contains(p.chave)),
-        ];
-        return Material(
-          color: Theme.of(context).colorScheme.background,
-          child: Column(
-            children: [
-              Expanded(
-                child: PageFramework(
-                  title: 'Validar',
-                  dragDownToDismiss: true,
-                  horizontalPaddingConstrained: true,
-                  expandedHeight: 56,
-                  backgroundColor: Theme.of(context).colorScheme.background,
-                  appBarBackgroundColor:
-                      Theme.of(context).colorScheme.background,
-                  appBarBackgroundColorStart:
-                      Theme.of(context).colorScheme.background,
-                  listWidgets: [
-                    if (atual == null)
-                      StatusBox(
-                        title: 'Tudo validado',
-                        description: 'O que chegar do banco aparece aqui.',
-                        icon: _icone(Icons.check_circle_outlined,
-                            Icons.check_circle_rounded),
-                        color: Theme.of(context).colorScheme.secondary,
-                        padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 18, vertical: 6),
-                      )
-                    else ...[
-                      _progresso(pendentes.length),
-                      _cartao(atual),
-                      _categorias(atual),
-                      if (aSeguir.isNotEmpty) _aSeguir(aSeguir),
-                      const SizedBox(height: 12),
-                    ],
-                  ],
-                ),
-              ),
-              if (atual != null) _acoes(atual, pendentes.length),
-            ],
+        if (atual?.chave != _naCarta) {
+          _naCarta = atual?.chave;
+          _carta = GlobalKey();
+        }
+        return Scaffold(
+          backgroundColor: cores.fundo,
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(children: [
+                SafeArea(
+                    bottom: false,
+                    child: _topo(
+                        pendentes.length, pendentes.length - naFila.length)),
+                if (atual == null)
+                  Expanded(child: _semCarta())
+                else ...[
+                  Expanded(child: _transacao(atual, pendentes.length)),
+                  _folha(atual, pendentes.length),
+                ],
+              ]),
+            ),
           ),
         );
       },
     );
   }
 
-  bool _comDivida(Pendente p) =>
-      p.divida != null && !_semDivida.contains(p.chave);
-
-  TransactionCategory? _categoriaDe(Pendente p) =>
-      p.categoria ?? (_comDivida(p) ? p.categoriaDaDivida : null);
-
-  Widget _progresso(int faltam) {
-    final cores = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 20, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: LinearProgressIndicator(
-              value: _feitas / (_feitas + faltam),
-              minHeight: 4,
-              backgroundColor: cores.onSurface.withOpacity(0.08),
+  Widget _topo(int faltam, int puladas) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 8, end: margem),
+        child: SizedBox(
+          height: 52,
+          child: Row(children: [
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              padding: const EdgeInsets.all(12),
+              onPressed: () => popRoute(context),
+              icon: Icon(icone(Icons.close_outlined, Icons.close_rounded)),
             ),
-          ),
+            const Spacer(),
+            if (faltam > 0) Letra('${puladas + 1} de $faltam', fraca: true),
+          ]),
+        ),
+      );
+
+  /// Vazio, lendo ou com erro.
+  Widget _semCarta() {
+    final erro = _erroDeLeitura;
+    final (titulo, texto) = _lendo
+        ? ('Procurando…', 'Lendo o que chegou do banco.')
+        : erro != null
+            ? ('Não deu para ler a fila', erro)
+            : ('Tudo validado', 'O que chegar do banco aparece aqui.');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 0, 28, 56),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Letra(titulo, tamanho: 30, forte: true, linhas: 2),
           const SizedBox(height: 6),
-          TextFont(
-            text: faltam == 1 ? 'falta 1' : 'faltam $faltam',
-            fontSize: 14,
-            textColor: getColor(context, 'textLight'),
-          ),
+          Letra(texto, tamanho: 16, fraca: true, linhas: 5),
+          if (!_lendo) ...[
+            const SizedBox(height: 24),
+            Botao(
+              erro == null ? 'Voltar' : 'Tentar de novo',
+              principal: true,
+              aoTocar: erro == null
+                  ? () => popRoute(context)
+                  : () {
+                      setState(() => _lendo = true);
+                      _ler();
+                    },
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _cartao(Pendente p) {
-    final t = p.transacao;
-    final categoria = _categoriaDe(p);
-    final cores = Theme.of(context).colorScheme;
-    final valor =
-        convertToMoney(Provider.of<AllWallets>(context), t.amount.abs());
-    return Padding(
-      key: ValueKey('validar-${p.chave}'),
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 0),
-      child: Tappable(
-        borderRadius: 28,
-        color: getColor(context, 'lightDarkAccentHeavyLight'),
-        onTap: () => _editar(p),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 20),
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              children: [
-                if (categoria == null)
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: cores.onSurface.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(
-                      _icone(Icons.question_mark_outlined,
-                          Icons.question_mark_rounded),
-                      size: 24,
-                      color: cores.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  CategoryIcon(
-                    categoryPk: categoria.categoryPk,
-                    category: categoria,
-                    size: 30,
-                    sizePadding: 18,
-                    margin: EdgeInsetsDirectional.zero,
-                    canEditByLongPress: false,
-                  ),
-                const SizedBox(height: 14),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: TextFont(
-                    text: t.amount > 0 ? '+$valor' : valor,
-                    fontSize: 42,
-                    fontWeight: FontWeight.bold,
-                    textColor: t.amount > 0
-                        ? getColor(context, 'incomeAmount')
-                        : getColor(context, 'black'),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                TextFont(
-                  text: t.name,
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                ),
-                const SizedBox(height: 6),
-                TextFont(
-                  text: [
-                    DateFormat('dd/MM').format(t.dateCreated),
-                    p.carteira,
-                    if (p.pessoa case final pessoa?) pessoa,
-                  ].join(' · '),
-                  fontSize: 15,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  textColor: getColor(context, 'textLight'),
-                ),
-              ],
+  Widget _transacao(Pendente p, int faltam) => Center(
+        child: SingleChildScrollView(
+          // Na tela baixa a folha fica por cima; aqui rola.
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey('entra-${p.chave}'),
+            tween: Tween(begin: 0, end: 1),
+            duration: tempo(context, 220),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, filho) => Opacity(
+              opacity: v,
+              child: Transform.translate(
+                  offset: Offset(0, 14 * (1 - v)), child: filho),
             ),
+            child: CartaArrastavel(
+              key: _carta,
+              podeSair: (saida) => switch (saida) {
+                Saida.esquerda => faltam > 1,
+                Saida.direita => p.pronta(comDivida: _comDivida(p)),
+                Saida.baixo => true,
+              },
+              aoSair: (saida) async {
+                switch (saida) {
+                  case Saida.esquerda:
+                    if (mounted) setState(() => _pular(p));
+                    return true;
+                  case Saida.direita:
+                    return _fazer(
+                        _servico.validar(p, comDivida: _comDivida(p)));
+                  case Saida.baixo:
+                    return _fazer(_servico.naoSei(p));
+                }
+              },
+              child: _conteudo(p),
+            ),
+          ),
+        ),
+      );
+
+  Widget _conteudo(Pendente p) {
+    final t = p.transacao;
+    final valor = dinheiro(context, t.amount.abs(), simbolo: true);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _editar(p),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: margem, vertical: 12),
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                IconeCategoria(_categoriaDe(p), tamanho: 32, circulo: true),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Letra(t.name, tamanho: 20, forte: true, linhas: 2),
+                      const SizedBox(height: 2),
+                      Letra(
+                        [
+                          DateFormat('dd/MM').format(t.dateCreated),
+                          p.carteira,
+                          if (p.pessoa case final pessoa?) pessoa,
+                        ].join(' · '),
+                        fraca: true,
+                        linhas: 2,
+                      ),
+                    ],
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 18),
+              Numero(t.amount > 0 ? '+$valor' : valor,
+                  tamanho: 60,
+                  cor: t.amount > 0 ? Tons.of(context).receita : null),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// "O que foi isso?": categorias e botões, sempre à mão.
+  Widget _folha(Pendente p, int faltam) => Container(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.64),
+        decoration: BoxDecoration(
+          color: Tons.of(context).sup,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(margem, 24, margem, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Letra('O que foi isso?', tamanho: 20, forte: true),
+                    const SizedBox(height: 18),
+                    _categorias(p),
+                    if (p.divida != null) _divida(p),
+                  ],
+                ),
+              ),
+            ),
+            _acoes(p, faltam),
+          ]),
+        ),
+      );
+
+  Widget _divida(Pendente p) {
+    final cores = Tons.of(context);
+    final ligada = _comDivida(p);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        checked: ligada,
+        child: Tappable(
+          borderRadius: raioBotao,
+          color: cores.sup2,
+          onTap: () => setState(() =>
+              ligada ? _semDivida.add(p.chave) : _semDivida.remove(p.chave)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(children: [
+              Expanded(child: Letra('Dívida: ${p.divida!.name}', linhas: 2)),
+              Icon(
+                ligada
+                    ? icone(Icons.check_box_outlined, Icons.check_box_rounded)
+                    : Icons.check_box_outline_blank_rounded,
+                color: ligada ? cores.acento : cores.fraco,
+              ),
+            ]),
           ),
         ),
       ),
@@ -304,246 +384,119 @@ class _TelaValidarState extends State<TelaValidar> {
   }
 
   Widget _categorias(Pendente p) {
-    final escolhida = p.subcategoria ?? _categoriaDe(p);
-    final comDivida = _comDivida(p);
-    final cores = Theme.of(context).colorScheme;
-    // A escolhida vem primeiro; o resto são as que ele mais usa.
+    final escolhida = _categoriaDe(p);
+    // A escolhida não pula de lugar: só entra na frente se não era atalho.
     final opcoes = [
-      if (escolhida != null) escolhida,
+      if (escolhida != null &&
+          !p.atalhos.any((c) => c.categoryPk == escolhida.categoryPk))
+        escolhida,
       for (final c in p.atalhos)
-        if (c.categoryPk != escolhida?.categoryPk &&
+        if (c.categoryPk == escolhida?.categoryPk ||
             c.categoryPk != p.categoria?.categoryPk)
           c,
-    ].take(quantosAtalhos);
-    final ladrilhos = [
+    ];
+    final blocos = [
       for (final c in opcoes)
-        _ladrilho(
+        _bloco(
           c.name,
-          marcado: c == escolhida,
-          icone: CategoryIcon(
-            categoryPk: c.categoryPk,
-            category: c,
-            size: 26,
-            sizePadding: 0,
-            noBackground: true,
-            margin: EdgeInsetsDirectional.zero,
-            canEditByLongPress: false,
-          ),
-          onTap:
-              c == escolhida ? null : () => _fazer(_servico.categorizar(p, c)),
+          IconeCategoria(c, tamanho: 34),
+          cor: fundoDoIcone(context, c.colour),
+          marcado: c.categoryPk == escolhida?.categoryPk,
+          onTap: c.categoryPk == escolhida?.categoryPk
+              ? null
+              : () => _fazer(_servico.categorizar(p, c)),
         ),
-      _ladrilho(
+      _bloco(
         'Outra',
-        icone: Icon(Icons.add_rounded, size: 26, color: cores.onSurfaceVariant),
+        Icon(icone(Icons.more_horiz_outlined, Icons.more_horiz_rounded),
+            size: 28, color: Tons.of(context).fraco),
+        cor: Tons.of(context).trilho,
         onTap: () => _outraCategoria(p),
       ),
     ];
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 0),
-      child: Column(
-        children: [
-          if (p.divida case final divida?)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: 8),
-              child: Tappable(
-                borderRadius: 18,
-                color: comDivida
-                    ? cores.primary
-                    : cores.onSurface.withOpacity(0.08),
-                onTap: () => setState(() => comDivida
-                    ? _semDivida.add(p.chave)
-                    : _semDivida.remove(p.chave)),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      Icon(
-                        comDivida
-                            ? _icone(Icons.check_box_outlined,
-                                Icons.check_box_rounded)
-                            : Icons.check_box_outline_blank_rounded,
-                        size: 20,
-                        color: comDivida
-                            ? cores.onPrimary
-                            : getColor(context, 'black'),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFont(
-                          text: 'Dívida: ${divida.name}',
-                          fontSize: 16,
-                          textColor: comDivida
-                              ? cores.onPrimary
-                              : getColor(context, 'black'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          for (var i = 0; i < ladrilhos.length; i += 3)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: 8),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var j = i; j < i + 3; j++) ...[
-                      if (j > i) const SizedBox(width: 8),
-                      Expanded(
-                        child: j < ladrilhos.length
-                            ? ladrilhos[j]
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _ladrilho(String texto,
-      {required Widget icone, bool marcado = false, VoidCallback? onTap}) {
-    final cores = Theme.of(context).colorScheme;
-    return Tappable(
-      borderRadius: 18,
-      color: marcado ? cores.primary : cores.onSurface.withOpacity(0.08),
-      onTap: onTap,
-      child: Padding(
-        padding:
-            const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 12),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(height: 28, child: Center(child: icone)),
-            const SizedBox(height: 6),
-            TextFont(
-              text: texto,
-              fontSize: 14,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              textColor: marcado ? cores.onPrimary : getColor(context, 'black'),
-            ),
-          ],
+    return Column(children: [
+      for (var i = 0; i < blocos.length; i += 4)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var j = i; j < i + 4; j++) ...[
+              if (j > i) const SizedBox(width: 8),
+              Expanded(child: j < blocos.length ? blocos[j] : const SizedBox()),
+            ],
+          ]),
         ),
-      ),
-    );
+    ]);
   }
 
-  /// As próximas da fila; tocar numa traz para a vez.
-  Widget _aSeguir(List<Pendente> proximas) {
-    final carteiras = Provider.of<AllWallets>(context);
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 10, 20, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
-            child: TextFont(
-              text: 'A seguir',
-              fontSize: 14,
-              textColor: getColor(context, 'textLight'),
-            ),
-          ),
-          for (final p in proximas.take(quantasASeguir))
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: 6),
-              child: Tappable(
-                key: ValueKey('seguir-${p.chave}'),
-                borderRadius: 16,
-                color: getColor(context, 'lightDarkAccentHeavyLight'),
-                onTap: () => setState(() {
-                  _puladas.remove(p.chave);
-                  _daVez = p.chave;
-                }),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextFont(
-                          text: p.transacao.name,
-                          fontSize: 15,
-                          maxLines: 1,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      TextFont(
-                        text: (p.transacao.amount > 0 ? '+' : '') +
-                            convertToMoney(carteiras, p.transacao.amount.abs()),
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        textColor: p.transacao.amount > 0
-                            ? getColor(context, 'incomeAmount')
-                            : getColor(context, 'black'),
-                      ),
-                    ],
-                  ),
-                ),
+  Widget _bloco(String texto, Widget desenho,
+      {required Color cor, bool marcado = false, VoidCallback? onTap}) {
+    final cores = Tons.of(context);
+    return Semantics(
+      button: true,
+      selected: marcado,
+      child: Toque(
+        ativo: onTap != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Column(children: [
+            // O anel fica por fora: trocar a escolha não mexe em nada.
+            AnimatedContainer(
+              duration: tempo(context, 160),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(23),
+                border: Border.all(
+                    width: 2,
+                    color: marcado ? cores.texto : cores.texto.withOpacity(0)),
+              ),
+              child: Container(
+                width: 60,
+                height: 60,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: cor, borderRadius: BorderRadius.circular(19)),
+                child: desenho,
               ),
             ),
-        ],
+            const SizedBox(height: 5),
+            Rotulo(texto,
+                tamanho: 13,
+                forte: marcado,
+                centro: true,
+                cor: marcado ? cores.texto : cores.fraco),
+          ]),
+        ),
       ),
     );
   }
 
   Widget _acoes(Pendente p, int faltam) {
-    final comDivida = _comDivida(p);
-    final categoria = p.subcategoria ?? _categoriaDe(p);
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Button(
-              label: categoria == null
-                  ? 'Escolha a categoria'
-                  : 'Confirmar · ${categoria.name}',
-              expandedLayout: true,
-              disabled: !p.pronta(comDivida: comDivida),
-              onTap: () => _fazer(_servico.validar(p, comDivida: comDivida),
-                  conta: true),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _secundario(
-                      'Não sei', () => _fazer(_servico.naoSei(p), conta: true)),
-                ),
-                if (faltam > 1) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _secundario(
-                        'Pular',
-                        () => setState(() {
-                              _puladas.add(p.chave);
-                              _daVez = null;
-                            })),
-                  ),
-                ],
-              ],
-            ),
-          ],
+    final categoria = _categoriaDe(p);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(margem, 4, margem, 6),
+      child: Column(children: [
+        Botao(
+          categoria == null
+              ? 'Escolha a categoria'
+              : 'Confirmar ${categoria.name}',
+          principal: true,
+          aoTocar: p.pronta(comDivida: _comDivida(p))
+              ? () => _carta.currentState?.sair(Saida.direita)
+              : null,
         ),
-      ),
+        Row(children: [
+          Expanded(
+            child: Botao('Não sei',
+                aoTocar: () => _carta.currentState?.sair(Saida.baixo)),
+          ),
+          if (faltam > 1)
+            Expanded(
+              child: Botao('Pular',
+                  aoTocar: () => _carta.currentState?.sair(Saida.esquerda)),
+            ),
+        ]),
+      ]),
     );
   }
-
-  Widget _secundario(String texto, VoidCallback onTap) => Button(
-        label: texto,
-        expandedLayout: true,
-        color: Theme.of(context).colorScheme.onSurface.withOpacity(0.08),
-        textColor: getColor(context, 'black'),
-        onTap: onTap,
-      );
 }

@@ -10,7 +10,7 @@ class AnimatedExpanded extends StatefulWidget {
   AnimatedExpanded({
     this.expand = false,
     required this.child,
-    this.duration = const Duration(milliseconds: 425),
+    this.duration = const Duration(milliseconds: 280),
     this.sizeCurve = Curves.fastOutSlowIn,
     this.axis = Axis.vertical,
     super.key,
@@ -91,7 +91,7 @@ class AnimatedSizeSwitcher extends StatelessWidget {
   const AnimatedSizeSwitcher({
     required this.child,
     this.sizeCurve = Curves.easeInOutCubicEmphasized,
-    this.sizeDuration = const Duration(milliseconds: 800),
+    this.sizeDuration = const Duration(milliseconds: 280),
     this.switcherDuration = const Duration(milliseconds: 250),
     this.sizeAlignment = AlignmentDirectional.center,
     this.clipBehavior = Clip.hardEdge,

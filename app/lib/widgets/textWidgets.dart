@@ -2,6 +2,7 @@ import 'package:budget/colors.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/util/contextMenu.dart';
 import 'package:flutter/material.dart';
+import 'dart:ui' show FontFeature;
 import 'package:auto_size_text/auto_size_text.dart';
 
 // Don't use Inter or the offset
@@ -63,7 +64,8 @@ class TextFont extends StatelessWidget {
     }
 
     final TextStyle textStyle = TextStyle(
-      letterSpacing: letterSpacing,
+      letterSpacing: letterSpacing ?? (fontSize >= 20 ? -0.4 : 0),
+      fontFeatures: const [FontFeature.tabularFigures()],
       fontWeight: this.fontWeight,
       fontSize: this.fontSize,
       fontFamily: fallbackFontLocales.contains(appStateSettings["locale"]) &&

@@ -1,0 +1,922 @@
+/// Telas do Painel com o banco de verdade em memória: números, mês, dias, edição e menu.
+library;
+
+import 'package:budget/banco/painel/barra.dart';
+import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/dias.dart';
+import 'package:budget/banco/painel/editar.dart';
+import 'package:budget/banco/painel/graficos.dart';
+import 'package:budget/banco/painel/inicio.dart';
+import 'package:budget/banco/painel/mais.dart';
+import 'package:budget/banco/painel/mes.dart';
+import 'package:budget/banco/painel/movimento.dart';
+import 'package:budget/banco/painel/orcamentos.dart';
+import 'package:budget/banco/painel/pele.dart';
+import 'package:budget/banco/tela_validar.dart';
+import 'package:budget/database/tables.dart';
+import 'package:budget/pages/homePage/homePage.dart';
+import 'package:budget/pages/homePage/homePageNetWorth.dart';
+import 'package:budget/pages/addTransactionPage.dart';
+import 'package:budget/pages/transactionFilters.dart';
+import 'package:budget/pages/transactionsListPage.dart';
+import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/accountAndBackup.dart';
+import 'package:budget/widgets/framework/pageFramework.dart';
+import 'package:budget/widgets/openPopup.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+import 'arnes_tela.dart';
+
+final hoje = DateTime.now();
+final esteMes = DateTime(hoje.year, hoje.month);
+final mesPassado = DateTime(hoje.year, hoje.month - 1);
+
+Transaction t(
+  String pk,
+  double valor, {
+  String cat = 'mercado',
+  DateTime? em,
+  String conta = '0',
+  bool paga = true,
+  TransactionSpecialType? tipo,
+  String? emprestimo,
+}) =>
+    Transaction(
+      transactionPk: pk,
+      name: 'Exemplo $pk',
+      amount: valor,
+      note: 'nota $pk',
+      categoryFk: cat,
+      walletFk: conta,
+      dateCreated: em ?? DateTime(hoje.year, hoje.month, hoje.day, 9, 30),
+      income: valor > 0,
+      paid: paga,
+      skipPaid: false,
+      type: tipo,
+      objectiveLoanFk: emprestimo,
+    );
+
+Budget orcamento(
+  String pk, {
+  double valor = 1000,
+  List<String>? categorias,
+  List<String>? menos,
+  bool renda = false,
+  BudgetReoccurence repete = BudgetReoccurence.monthly,
+}) =>
+    Budget(
+      budgetPk: pk,
+      name: 'Orçamento $pk',
+      amount: valor,
+      startDate: DateTime(2026, 1, 1),
+      endDate: DateTime(2026, 1, 31),
+      categoryFks: categorias,
+      categoryFksExclude: menos,
+      budgetTransactionFilters: const [
+        BudgetTransactionFilters.defaultBudgetTransactionFilters
+      ],
+      income: renda,
+      archived: false,
+      addedTransactionsOnly: false,
+      periodLength: 1,
+      reoccurrence: repete,
+      dateCreated: DateTime(2026),
+      pinned: true,
+      order: 0,
+      walletFk: '0',
+      isAbsoluteSpendingLimit: false,
+    );
+
+final contas = [
+  carteira('0', 'Conta'),
+  carteira('dolar', 'Dólar', moeda: 'usd').copyWith(order: 1),
+];
+final carteiras = AllWallets(
+    list: contas, indexedByPk: {for (final c in contas) c.walletPk: c});
+
+Future<void> gravar(List<Transaction> lista) async {
+  for (final x in lista) {
+    await database.createOrUpdateTransaction(x, updateSharedEntry: false);
+  }
+}
+
+/// O banco responde fora do relógio falso: alterna espera real e quadros.
+Future<void> esperar(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> abrirTela(WidgetTester tester, Widget tela,
+    {Size tamanho = const Size(412, 1600)}) async {
+  await abrir(tester, ServicoFalso(estado()),
+      tamanho: tamanho, carteiras: contas, tela: (_) => tela);
+  await esperar(tester);
+}
+
+/// O número grande do Início, com ou sem centavos. Sem símbolo cadastrado no
+/// teste, o Cashew põe a sigla da moeda no fim.
+Finder destaque(String valor) => find.byWidgetPredicate((w) =>
+    w is NumeroRolante &&
+    RegExp('(^|[^\\d.,])${RegExp.escape(valor)}(\\.\\d+)?( BRL)?\$')
+        .hasMatch(w.texto));
+
+/// Desmonta antes do fim para o banco soltar as consultas abertas.
+Future<void> fechar(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 6));
+}
+
+void main() {
+  setUpAll(() async {
+    await prepararApp();
+    await initializeDateFormatting('en');
+    appStateSettings['cachedCurrencyExchange'] = {'brl': 5.0, 'usd': 1.0};
+    vestirPreferencias(appStateSettings);
+  });
+  setUp(() async {
+    database = FinanceDatabase(NativeDatabase.memory());
+    for (final c in contas) {
+      await database.createOrUpdateWallet(c);
+    }
+    for (final (i, c) in [
+      categoria('0', 'Correção'),
+      categoria('mercado', 'Mercado'),
+      categoria('almoco', 'Almoço'),
+      categoria('salario', 'Salário').copyWith(income: true),
+    ].indexed) {
+      await database.createOrUpdateCategory(c.copyWith(order: i));
+    }
+    mesDoPainel.value = esteMes;
+    janelaDoInicio.value = Janela.mes;
+    BarraPainel.servicoDeTeste = ServicoFalso(estado());
+  });
+
+  group('números', () {
+    test('entrou e saiu são os mesmos do resumo do Cashew', () async {
+      await gravar([
+        t('a', -100),
+        t('b', -20, conta: 'dolar'),
+        t('c', 5000, cat: 'salario'),
+        t('d', -7, paga: false, tipo: TransactionSpecialType.upcoming),
+        t('e', -300, cat: '0'),
+        t('f', -40, tipo: TransactionSpecialType.credit),
+        t('g', -50, em: DateTime(hoje.year, hoje.month - 1, 15)),
+        t('h', -3, em: DateTime(hoje.year, hoje.month + 1, 0, 23, 50)),
+      ]);
+      final resumo =
+          ResumoMes(await transacoesDe(periodoDoMes(esteMes)).first, carteiras);
+      Future<double> doCashew(bool renda) async =>
+          (await database
+                  .watchTotalWithCountOfWallet(
+                    isIncome: renda,
+                    allWallets: carteiras,
+                    onlyIncomeAndExpense: true,
+                    forcedDateTimeRange: periodoDoMes(esteMes),
+                  )
+                  .first)
+              ?.total ??
+          0;
+
+      expect(resumo.saiu, closeTo(203, 0.001));
+      expect(resumo.entrou, 5000);
+      expect(resumo.saiu, closeTo((await doCashew(false)).abs(), 0.001));
+      expect(resumo.entrou, closeTo(await doCashew(true), 0.001));
+      expect(resumo.ondeFoi.single.$1.name, 'Mercado');
+    });
+
+    test('dias contam o primeiro e o último, a qualquer hora', () {
+      final fim = DateTime(2026, 12, 31);
+      expect(diasEntre(DateTime(2026, 12, 25, 23, 50), fim), 7);
+      expect(diasEntre(DateTime(2026, 12, 31, 8), fim), 1);
+      expect(diasEntre(DateTime(2026, 12), fim), 31);
+    });
+
+    test('acima do normal: média dos meses, sem ninharia nem mês vazio', () {
+      ResumoMes mes(Map<String, double> gastos) => ResumoMes([
+            for (final MapEntry(key: cat, value: v) in gastos.entries)
+              TransactionWithCategory(
+                  category: categoria(cat, cat),
+                  transaction: t('$cat$v', -v, cat: cat),
+                  objectiveLoan: null),
+          ], carteiras);
+      final agora = mes({'mercado': 500, 'almoco': 240, 'luz': 115, 'bala': 9});
+      final antes = [
+        mes({'mercado': 480, 'almoco': 90, 'luz': 100}),
+        mes({'mercado': 520, 'luz': 100}),
+        mes({'mercado': 500, 'almoco': 150, 'luz': 100}),
+      ];
+      // Média do almoço: (90 + 0 + 150) / 3. A luz subiu só 15%; a bala é
+      // gasto novo, mas pesa 1%.
+      expect(agora.acimaDoNormal(antes), {'almoco': 160.0});
+      expect(agora.acimaDoNormal([antes.first, mes({}), antes.last]), isNull);
+    });
+
+    test('fatias: as maiores e o resto junto', () {
+      List<(TransactionCategory, double)> n(int quantas) => [
+            for (var i = quantas; i > 0; i--) (categoria('$i', 'C$i'), i * 10.0)
+          ];
+      expect(fatiar(n(6)).map((f) => f.nome), hasLength(6));
+      expect(fatiar(n(6)).last.nome, 'C1');
+      final oito = fatiar(n(8));
+      expect(oito, hasLength(6));
+      expect((oito.last.nome, oito.last.valor), ('Outros', 60.0));
+    });
+
+    testWidgets('fatias da mesma cor se distinguem', (tester) async {
+      late List<Color> cores;
+      await tester.pumpWidget(Builder(builder: (context) {
+        cores = [
+          for (final f in fatiar([
+            (categoria('a', 'A', cor: '0xff66bb6a'), 3),
+            (categoria('b', 'B', cor: '0xff66bb6a').copyWith(order: 1), 2),
+            (categoria('c', 'C', cor: '0xff4caf50').copyWith(order: 2), 1),
+          ]))
+            f.cor(context),
+        ];
+        return const SizedBox();
+      }));
+      final matizes = [for (final c in cores) HSLColor.fromColor(c).hue]
+        ..sort();
+      expect(matizes[1] - matizes[0], greaterThan(25));
+      expect(matizes[2] - matizes[1], greaterThan(25));
+    });
+  });
+
+  group('preferências', () {
+    Map<String, dynamic> deFabrica() => {
+          ...appStateSettings,
+          'font': 'Avenir',
+          'accentSystemColor': true,
+          'showWalletSwitcher': true,
+          'showPinnedBudgets': true,
+          'showSpendingGraph': true,
+          'showTransactionsList': true,
+          'showUsernameWelcomeBanner': true,
+        }..remove('pelePainel');
+
+    test('de fábrica passa para as do Painel, uma vez só', () {
+      final prefs = deFabrica();
+      vestirPreferencias(prefs);
+      expect(prefs['font'], 'Inter');
+      expect(prefs['accentSystemColor'], false);
+      expect(prefs['showSpendingGraph'], false);
+
+      prefs['font'] = 'Avenir';
+      prefs['showSpendingGraph'] = true;
+      vestirPreferencias(prefs);
+      expect(prefs['font'], 'Avenir');
+      expect(prefs['showSpendingGraph'], true);
+    });
+
+    test('o que foi escolhido à mão fica', () {
+      final prefs = deFabrica()
+        ..['font'] = 'DMSans'
+        ..['accentSystemColor'] = false
+        ..['accentColor'] = '0xFFE53935'
+        ..['showNetWorth'] = true;
+      vestirPreferencias(prefs);
+      expect(prefs['font'], 'DMSans');
+      expect(prefs['accentColor'], '0xFFE53935');
+      expect(prefs['showSpendingGraph'], true);
+      expect(prefs['showNetWorth'], true);
+    });
+  });
+
+  test('cor escolhida pinta o destaque; Material You tinge o fundo', () {
+    final antes = (
+      appStateSettings['materialYou'],
+      appStateSettings['forceFullDarkBackground'],
+    );
+    addTearDown(() {
+      appStateSettings['materialYou'] = antes.$1;
+      appStateSettings['forceFullDarkBackground'] = antes.$2;
+    });
+    appStateSettings['forceFullDarkBackground'] = false;
+    const azul = Color(0xFF1E66F5);
+    Tons tons(Color cor, bool tinge) {
+      appStateSettings['materialYou'] = tinge;
+      return Tons.para(Brightness.light, cor);
+    }
+
+    expect(tons(Colors.grey, true).acento, Tons.claro.acento);
+    expect(tons(azul, false).acento, isNot(Tons.claro.acento));
+    expect(tons(azul, false).sup2, Tons.claro.sup2);
+    expect(tons(azul, true).sup2, isNot(Tons.claro.sup2));
+  });
+
+  test('virada do mês: só acompanha quem estava no mês atual', () {
+    final ultimoDia = DateTime(hoje.year, hoje.month, 0);
+    mesDoPainel.value = mesPassado;
+    virarDia(ultimoDia);
+    expect(mesDoPainel.value, esteMes);
+
+    final antigo = DateTime(hoje.year, hoje.month - 3);
+    mesDoPainel.value = antigo;
+    virarDia(ultimoDia);
+    expect(mesDoPainel.value, antigo);
+  });
+
+  group('Início', () {
+    const inicio = Scaffold(
+        body: SingleChildScrollView(
+            child: Column(children: [TopoInicio(), PainelInicio()])));
+
+    testWidgets('trocar o mês troca tudo; o que passou da média é avisado',
+        (tester) async {
+      await tester.runAsync(() => gravar([
+            t('a', -250),
+            t('b', -30, cat: 'almoco'),
+            for (var m = 1; m <= 3; m++)
+              t('m$m', -100, em: DateTime(hoje.year, hoje.month - m, 10)),
+          ]));
+      await abrirTela(tester, inicio);
+      expect(destaque('280'), findsOneWidget);
+      expect(find.text('+150 BRL'), findsOneWidget);
+      expect(find.byType(ForaDoNormal), findsNothing);
+      for (var i = 0; i < 2; i++) {
+        await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+        await esperar(tester);
+      }
+      expect(find.text('Mercado, acima do seu normal'), findsOneWidget);
+      expect(destaque('+150'), findsOneWidget);
+
+      // Outro período recomeça pela rosca, com o ponto dela aceso.
+      janelaDoInicio.value = Janela.ano;
+      await esperar(tester);
+      expect(find.byType(Rosca), findsOneWidget);
+      final pontos = tester
+          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+          .map((p) => p.constraints?.maxWidth)
+          .where((l) => l == 7 || l == 22);
+      expect(pontos, [22, 7]);
+      janelaDoInicio.value = Janela.mes;
+
+      // Mês passado: faltam meses de antes para comparar.
+      escolherMes(mesPassado);
+      await esperar(tester);
+      expect(destaque('100'), findsOneWidget);
+      expect(find.textContaining('+'), findsNothing);
+      await fechar(tester);
+    });
+
+    for (final (gasto, palavra, valor) in [
+      (-250.0, 'sobrou', '750 BRL'),
+      (-1200.0, 'faltou', '200 BRL'),
+    ]) {
+      testWidgets('caminho: diz o que $palavra', (tester) async {
+        await tester.runAsync(() => gravar([
+              t('a', gasto),
+              t('s', 1000, cat: 'salario'),
+            ]));
+        await abrirTela(tester, inicio);
+        await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+        await esperar(tester);
+        expect(find.text(palavra), findsOneWidget);
+        expect(find.text(valor), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await fechar(tester);
+      });
+    }
+
+    testWidgets('tocar na fatia marca a categoria e abre as compras',
+        (tester) async {
+      await tester.runAsync(() => gravar([
+            t('a', -300),
+            t('b', -100, cat: 'almoco'),
+          ]));
+      await abrirTela(tester, inicio);
+      // Três horas do relógio: dentro dos 75% do mercado.
+      final rosca = tester.getRect(find.byType(Rosca));
+      final raio = rosca.shortestSide / 2 - 29;
+      await tester.tapAt(rosca.center + Offset(raio, 0));
+      await esperar(tester);
+      expect(destaque('300'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsOneWidget);
+      // Dez e meia: o almoço.
+      await tester.tapAt(rosca.center + Offset(-raio * .7, -raio * .7));
+      await esperar(tester);
+      expect(destaque('100'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsNothing);
+      expect(find.text('Exemplo b'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('"Outros" aceso pela lista apaga no primeiro toque',
+        (tester) async {
+      final base =
+          (await tester.runAsync(() => database.getCategory('mercado').$2))!;
+      await tester.runAsync(() async {
+        for (var i = 0; i < 7; i++) {
+          await database.createOrUpdateCategory(
+              base.copyWith(
+                  categoryPk: 'c$i', name: 'Categoria $i', order: 50 + i),
+              updateSharedEntry: false);
+        }
+        await gravar([
+          for (var i = 0; i < 7; i++) t('$i', i < 5 ? -100 : -50, cat: 'c$i'),
+        ]);
+      });
+      await abrirTela(tester, inicio);
+      Rosca rosca() => tester.widget<Rosca>(find.byType(Rosca));
+      await tester.tap(find.text('Categoria 6').last);
+      await esperar(tester);
+      expect(rosca().marcada, Fatia.outros);
+      expect(find.text('Exemplo 6'), findsOneWidget);
+      rosca().aoTocar(Fatia.outros);
+      await esperar(tester);
+      expect(rosca().marcada, isNull);
+      expect(find.text('Exemplo 6'), findsNothing);
+      await fechar(tester);
+      await tester.runAsync(() async {
+        for (var i = 0; i < 7; i++) {
+          await database.deleteCategory('c$i', 50 + i);
+        }
+      });
+    });
+
+    testWidgets('sem orçamento nem transação explica', (tester) async {
+      await abrirTela(tester, inicio);
+      expect(find.text('Nenhum gasto'), findsOneWidget);
+      expect(find.byTooltip('Validar'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await fechar(tester);
+    });
+
+    testWidgets('período: semana, 3 meses e ano somam o que devem',
+        (tester) async {
+      // Longe de hoje, para valer em qualquer dia do ano: maio de 2025.
+      await tester.runAsync(() => gravar([
+            t('sem', -10, em: DateTime(2025, 5, 28, 12)),
+            t('sem-antes', -30, em: DateTime(2025, 5, 20, 12)),
+            t('mes', -100, em: DateTime(2025, 5, 2, 12)),
+            t('mes-antes', -400, em: DateTime(2025, 4, 30, 12)),
+            t('tres', -1000, em: DateTime(2025, 3, 1, 12)),
+            t('fora', -5000, em: DateTime(2025, 2, 28, 12)),
+          ]));
+      mesDoPainel.value = DateTime(2025, 5);
+      await abrirTela(tester, inicio);
+      expect(destaque('140'), findsOneWidget);
+
+      var titulo = 'May 2025';
+      for (final (aba, total, novo) in [
+        ('Semana', '10', 'Semana, May 2025'),
+        ('3 meses', '1,540', '3 meses, May 2025'),
+        ('Ano', '6,540', '2025'),
+      ]) {
+        await tester.tap(find.text(titulo));
+        await esperar(tester);
+        await tester.tap(find.text(aba));
+        await esperar(tester);
+        expect(destaque(total), findsOneWidget, reason: aba);
+        expect(find.text(novo), findsOneWidget);
+        titulo = novo;
+      }
+      await fechar(tester);
+    });
+
+    testWidgets(
+        'tocar na categoria abre ali quanto resta do limite e as compras',
+        (tester) async {
+      await tester.runAsync(() async {
+        await gravar([
+          t('a', -200),
+          t('c', -50),
+          t('b', -30, cat: 'almoco'),
+        ]);
+        await database.createOrUpdateBudget(
+            orcamento('1', valor: 400, categorias: ['mercado']),
+            updateSharedEntry: false);
+      });
+      await abrirTela(tester, inicio);
+      expect(find.text('250 BRL'), findsOneWidget);
+      expect(find.text('30 BRL'), findsOneWidget);
+
+      await tester.tap(find.text('250 BRL'));
+      await esperar(tester);
+      expect(find.text('Resta do limite'), findsOneWidget);
+      expect(find.text('150 BRL'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsOneWidget);
+      expect(find.text('Exemplo c'), findsOneWidget);
+
+      // Abrir outra fecha a primeira.
+      await tester.tap(find.text('30 BRL'));
+      await esperar(tester);
+      expect(find.text('Exemplo b'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('bloco extra ligado aparece abaixo da lista', (tester) async {
+      appStateSettings['showNetWorth'] = true;
+      addTearDown(() => appStateSettings['showNetWorth'] = false);
+      await tester.runAsync(() => gravar([t('a', -300)]));
+      await abrirTela(tester, const HomePage(), tamanho: const Size(412, 2400));
+      expect(tester.getTopLeft(find.byType(HomePageNetWorth)).dy,
+          greaterThan(tester.getBottomLeft(find.byType(PainelInicio)).dy - 1));
+      await fechar(tester);
+    });
+  });
+
+  testWidgets('Transações: Entrou e Saiu filtram a lista do mês',
+      (tester) async {
+    final dia = DateTime(mesPassado.year, mesPassado.month, 10, 12);
+    await tester.runAsync(() => gravar([
+          t('dez', -11, em: dia),
+          t('doze', -22, em: dia.add(const Duration(days: 2))),
+        ]));
+    mesDoPainel.value = mesPassado;
+    await abrirTela(tester, const TransactionsListPage());
+    expect(find.text('Exemplo dez'), findsOneWidget);
+    expect(find.text('Exemplo doze'), findsOneWidget);
+
+    await tester.tap(find.text('Entrou'));
+    await esperar(tester);
+    expect(find.text('Exemplo dez'), findsNothing);
+    expect(find.text('Exemplo doze'), findsNothing);
+    await tester.tap(find.text('Todas'));
+    await esperar(tester);
+    expect(find.text('Exemplo dez'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await fechar(tester);
+    // O PageFramework do Cashew descarta o ScrollController que recebeu, e a
+    // página descarta de novo. Só acontece ao fechar o app.
+    expect('${tester.takeException()}', contains('ScrollController'));
+  });
+
+  testWidgets('Transações: depois do atalho Saiu, a folha de filtros funciona',
+      (tester) async {
+    final filtros = SearchFilters();
+    await abrirTela(
+      tester,
+      Scaffold(
+        body: PaginaDias(
+          controller: ScrollController(),
+          physics: null,
+          listID: 'teste',
+          searchFilters: filtros,
+          selectFilters: () {},
+          clearSearchFilters: () {},
+          aoFiltrar: () {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Saiu'));
+    // É o que a folha do Cashew faz ao tocar em despesa e em renda.
+    filtros.expenseIncome
+      ..remove(ExpenseIncome.expense)
+      ..add(ExpenseIncome.income);
+    expect(filtros.expenseIncome, [ExpenseIncome.income]);
+    await fechar(tester);
+  });
+
+  group('Orçamentos', () {
+    testWidgets('resta, usado e estouro', (tester) async {
+      await tester.runAsync(() => gravar([t('a', -300)]));
+      await abrirTela(
+        tester,
+        Scaffold(
+          body: ListView(children: [
+            CartaoOrcamento(orcamento('1')),
+            CartaoOrcamento(
+                orcamento('2', valor: 200, categorias: ['mercado'])),
+          ]),
+        ),
+      );
+      expect(find.textContaining('restam de'), findsOneWidget);
+      expect(find.text('30% usado'), findsOneWidget);
+      expect(find.textContaining('acima de'), findsOneWidget);
+      expect(find.text('150% usado'), findsOneWidget);
+      await fechar(tester);
+    });
+  });
+
+  testWidgets('Orçamento de renda fala em recebido, não em usado',
+      (tester) async {
+    await tester.runAsync(() => gravar([t('sal', 300, cat: 'salario')]));
+    await abrirTela(tester,
+        Scaffold(body: CartaoOrcamento(orcamento('renda', renda: true))));
+    expect(find.text('30% recebido'), findsOneWidget);
+    expect(find.textContaining('usado'), findsNothing);
+    await fechar(tester);
+  });
+
+  group('Editar', () {
+    Future<Transaction> gravada(WidgetTester tester, String pk) async =>
+        (await tester.runAsync(() => database.getTransactionFromPk(pk)))!;
+
+    testWidgets('trocar a categoria e salvar só muda a categoria',
+        (tester) async {
+      final antes = t('a', -84.9);
+      await tester.runAsync(() => gravar([antes]));
+      await abrirTela(
+          tester,
+          AddTransactionPage(
+              transaction: antes,
+              routesToPopAfterDelete: RoutesToPopAfterDelete.One));
+      expect(find.byType(FitaCategorias), findsOneWidget);
+      expect(
+          find.text('Excluir').evaluate().length +
+              find.text('delete').evaluate().length,
+          1);
+
+      await tester.tap(find.text('Almoço'));
+      await esperar(tester);
+      await tester.tap(find.text('Salvar'));
+      await esperar(tester);
+
+      final depois = await gravada(tester, 'a');
+      expect(depois.categoryFk, 'almoco');
+      expect(depois.amount, antes.amount);
+      expect(depois.name, antes.name);
+      expect(depois.note, antes.note);
+      expect(depois.dateCreated, antes.dateCreated);
+      expect(depois.walletFk, antes.walletFk);
+      expect(depois.paid, isTrue);
+      expect(depois.income, isFalse);
+      await fechar(tester);
+    });
+
+    testWidgets('passar para renda inverte o valor e mostra as de renda',
+        (tester) async {
+      await tester.runAsync(() => gravar([t('a', -84.9)]));
+      await abrirTela(
+          tester,
+          AddTransactionPage(
+              transaction: t('a', -84.9),
+              routesToPopAfterDelete: RoutesToPopAfterDelete.One));
+      expect(find.text('Salário'), findsNothing);
+      await tester.tap(find.text('income'));
+      await esperar(tester);
+      expect(find.text('Salário'), findsOneWidget);
+      await tester.tap(find.text('Salvar'));
+      await esperar(tester);
+      final depois = await gravada(tester, 'a');
+      expect(depois.income, isTrue);
+      expect(depois.amount, 84.9);
+      await fechar(tester);
+    });
+
+    testWidgets('passar para renda mantém à vista a categoria tocada',
+        (tester) async {
+      await tester.runAsync(() => gravar([t('a', -84.9)]));
+      await abrirTela(
+          tester,
+          AddTransactionPage(
+              transaction: t('a', -84.9),
+              routesToPopAfterDelete: RoutesToPopAfterDelete.One));
+      await tester.tap(find.widgetWithText(Pilula, 'Almoço'));
+      await esperar(tester);
+      await tester.tap(find.text('income'));
+      await esperar(tester);
+      expect(find.widgetWithText(Pilula, 'Almoço'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('nova sem categoria pede a categoria', (tester) async {
+      await abrirTela(
+          tester,
+          AddTransactionPage(
+              startInitialAddTransactionSequence: false,
+              routesToPopAfterDelete: RoutesToPopAfterDelete.None));
+      expect(find.text('select-category'), findsOneWidget);
+      expect(find.text('Salvar'), findsNothing);
+      expect(find.text('delete'), findsNothing);
+      await fechar(tester);
+    });
+  });
+
+  testWidgets('Mais: todo item do menu do Cashew continua lá', (tester) async {
+    await abrirTela(tester,
+        const Scaffold(body: SingleChildScrollView(child: PainelMais())));
+    for (final item in [
+      'accounts',
+      'goals',
+      'subscriptions',
+      'loans',
+      'Banco',
+      'scheduled',
+      'all-spending-summary',
+      'budgets',
+      'categories',
+      'titles',
+      'notifications',
+      'settings',
+      'about-app',
+      'feedback',
+      'Cashew Pro',
+    ]) {
+      expect(find.text(item), findsOneWidget, reason: item);
+    }
+    await fechar(tester);
+  });
+
+  testWidgets('barra: tocar avisa qual aba, e não há botão de lançar',
+      (tester) async {
+    final tocadas = <int>[];
+    await abrirTela(
+        tester,
+        Scaffold(
+            bottomNavigationBar: BarraPainel(
+                indice: 0,
+                aoTocar: (i, {bool allowReApply = true}) => tocadas.add(i))));
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await esperar(tester);
+    expect(tocadas, [3]);
+    expect(find.byIcon(Icons.add_rounded), findsNothing);
+    await fechar(tester);
+  });
+
+  testWidgets('barra: Validar aparece com a fila e some junto com ela',
+      (tester) async {
+    final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    addTearDown(() => servico.pendentes.value = const []);
+    await abrirTela(
+        tester,
+        Scaffold(
+            bottomNavigationBar: BarraPainel(
+                indice: 2, aoTocar: (_, {allowReApply = false}) {})));
+    final vidro = find.byType(BackdropFilter);
+    final comBotao = tester.getSize(vidro).width;
+    expect(find.text('1'), findsOneWidget);
+    servico.pendentes.value = const [];
+    await esperar(tester);
+    expect(find.byTooltip('Validar'), findsNothing);
+    expect(tester.getSize(vidro).width, comBotao + alturaBarra + 10);
+
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    await esperar(tester);
+    await tester.tap(find.byTooltip('Validar'));
+    await esperar(tester);
+    expect(find.byType(TelaValidar), findsOneWidget);
+    await fechar(tester);
+  });
+
+  testWidgets('barra: leitor de tela consegue trocar de aba', (tester) async {
+    final leitor = tester.ensureSemantics();
+    await abrirTela(
+        tester,
+        Scaffold(
+            bottomNavigationBar: BarraPainel(
+                indice: 0, aoTocar: (i, {bool allowReApply = true}) {})));
+    expect(
+        tester
+            .getSemantics(find.byIcon(Icons.more_horiz_rounded))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue);
+    leitor.dispose();
+    await fechar(tester);
+  });
+
+  testWidgets('leitor de tela: Validar abre e o + de Transações tem nome',
+      (tester) async {
+    final leitor = tester.ensureSemantics();
+    final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    addTearDown(() => servico.pendentes.value = const []);
+    final filtros = SearchFilters();
+    await abrirTela(
+        tester,
+        Scaffold(
+            body: PaginaDias(
+                controller: ScrollController(),
+                physics: null,
+                listID: 'teste',
+                searchFilters: filtros,
+                selectFilters: () {},
+                clearSearchFilters: () {},
+                aoFiltrar: () {}),
+            bottomNavigationBar: BarraPainel(
+                indice: 1, aoTocar: (_, {allowReApply = false}) {})));
+    final mais =
+        tester.getSemantics(find.byIcon(Icons.add_rounded)).getSemanticsData();
+    expect(mais.label, 'add-transaction');
+    expect(mais.hasAction(SemanticsAction.tap), isTrue);
+    expect(
+        tester
+            .getSemantics(find.byIcon(Icons.inbox_rounded))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue);
+    leitor.dispose();
+    await fechar(tester);
+  });
+
+  testWidgets('com a barra lateral, Validar fica no topo do Início',
+      (tester) async {
+    final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    addTearDown(() => servico.pendentes.value = const []);
+    const topo = Scaffold(body: TopoInicio());
+    await abrirTela(tester, topo);
+    expect(find.byTooltip('Validar'), findsNothing);
+    await fechar(tester);
+    await abrirTela(tester, topo, tamanho: const Size(800, 1200));
+    await tester.tap(find.byTooltip('Validar'));
+    await esperar(tester);
+    expect(find.byType(TelaValidar), findsOneWidget);
+    await fechar(tester);
+  });
+
+  testWidgets('barra: não cobre o fim das páginas que montam o próprio corpo',
+      (tester) async {
+    await abrirTela(
+      tester,
+      Scaffold(
+        extendBody: true,
+        body: PageFramework(
+          title: 'Página',
+          bodyBuilder: (rolagem, _, __) => CustomScrollView(
+            controller: rolagem,
+            slivers: const [
+              SliverToBoxAdapter(child: SizedBox(height: 2000)),
+              SliverToBoxAdapter(child: Text('última linha')),
+            ],
+          ),
+        ),
+        bottomNavigationBar:
+            BarraPainel(indice: 0, aoTocar: (_, {allowReApply = false}) {}),
+      ),
+      tamanho: const Size(412, 915),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+    await esperar(tester);
+    expect(
+        tester.getBottomLeft(find.text('última linha')).dy,
+        lessThanOrEqualTo(tester
+            .getTopLeft(find.descendant(
+                of: find.byType(BarraPainel),
+                matching: find.byType(BackdropFilter)))
+            .dy));
+    await fechar(tester);
+  });
+
+  testWidgets('barra: não cobre o botão próprio da página', (tester) async {
+    var toques = 0;
+    await abrirTela(
+      tester,
+      Scaffold(
+        extendBody: true,
+        body: PageFramework(
+          title: 'Página',
+          floatingActionButton: TextButton(
+              onPressed: () => toques++, child: const Text('lançar')),
+        ),
+        bottomNavigationBar:
+            BarraPainel(indice: 3, aoTocar: (_, {allowReApply = false}) {}),
+      ),
+      tamanho: const Size(412, 915),
+    );
+    await tester.tap(find.text('lançar'));
+    expect(toques, 1);
+    await fechar(tester);
+  });
+
+  testWidgets('Mais: com a barra lateral, não repete o botão da conta',
+      (tester) async {
+    await abrirTela(tester,
+        const Scaffold(body: SingleChildScrollView(child: PainelMais())),
+        tamanho: const Size(800, 1600));
+    expect(find.byType(GoogleAccountLoginButton), findsNothing);
+    await fechar(tester);
+  });
+
+  test('chave desligada continua visível nos dois temas', () {
+    for (final brilho in Brightness.values) {
+      final c = vestirEsquema(
+          ColorScheme.fromSeed(seedColor: Colors.grey, brightness: brilho),
+          Colors.grey);
+      // O Switch do Material pinta a bolinha desligada com outline.
+      final trilho = c.surfaceContainerHighest;
+      final bolinha = Color.alphaBlend(c.outline, trilho);
+      final (a, b) = (bolinha.computeLuminance(), trilho.computeLuminance());
+      final contraste = ((a > b ? a : b) + 0.05) / ((a > b ? b : a) + 0.05);
+      expect(contraste, greaterThan(3), reason: '$brilho');
+    }
+  });
+
+  testWidgets('menos movimento zera as animações', (tester) async {
+    late Duration normal, reduzida;
+    await tester.pumpWidget(Builder(builder: (context) {
+      normal = tempo(context, 220);
+      return MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Builder(builder: (context) {
+          reduzida = tempo(context, 220);
+          return const SizedBox();
+        }),
+      );
+    }));
+    expect(normal, const Duration(milliseconds: 220));
+    expect(reduzida, Duration.zero);
+  });
+}

@@ -89,17 +89,29 @@ class ServicoFalso implements ServicoBanco {
   @override
   final ValueNotifier<List<Pendente>> pendentes = ValueNotifier(const []);
 
+  String? erroDeValidar;
+  String? erroDeLer;
+
+  /// Segura a leitura da fila, para ver a tela enquanto espera.
+  Future<void>? leitura;
+
+  /// Segura a gravação, como quando o banco ainda está lendo.
+  Future<void>? gravacao;
+
   void _tirar(Pendente p) => pendentes.value = [...pendentes.value]..remove(p);
 
   @override
   Future<String?> atualizarPendentes() async {
     chamadas.add('atualizarPendentes');
-    return null;
+    await leitura;
+    return erroDeLer;
   }
 
   @override
   Future<String?> validar(Pendente p, {required bool comDivida}) async {
     chamadas.add('validar ${p.chave} ${comDivida ? 'com' : 'sem'} dívida');
+    await gravacao;
+    if (erroDeValidar != null) return erroDeValidar;
     _tirar(p);
     return null;
   }
@@ -118,14 +130,16 @@ class ServicoFalso implements ServicoBanco {
   }
 }
 
-TransactionCategory categoria(String pk, String nome, {String? principal}) =>
+TransactionCategory categoria(String pk, String nome,
+        {String? principal, String icone = 'groceries.png', String? cor}) =>
     TransactionCategory(
       categoryPk: pk,
       name: nome,
       dateCreated: DateTime(2026),
       order: 0,
       income: false,
-      iconName: 'groceries.png',
+      iconName: icone,
+      colour: cor,
       mainCategoryPk: principal,
     );
 

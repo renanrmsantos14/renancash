@@ -32,6 +32,7 @@ import 'package:budget/pages/subscriptionsPage.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/importDB.dart';
 import 'package:budget/widgets/navigationFramework.dart';
+import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/notificationsSettings.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
@@ -58,6 +59,8 @@ import 'package:budget/functions.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:app_settings/app_settings.dart';
+import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/mais.dart';
 import 'package:budget/banco/tela.dart';
 import 'package:budget/widgets/outlinedButtonStacked.dart';
 
@@ -90,6 +93,19 @@ class MoreActionsPageState extends State<MoreActionsPage> {
   @override
   Widget build(BuildContext context) {
     return OrientationBuilder(builder: (context, _) {
+      if (enableDoubleColumn(context) == false)
+        return PageFramework(
+          key: pageState,
+          title: "",
+          enableHeader: false,
+          listWidgets: [
+            SafeArea(
+              bottom: false,
+              child: Topo(titulo: TituloTopo(navBarIconsData["more"]!.label.tr())),
+            ),
+            PainelMais(),
+          ],
+        );
       return PageFramework(
         key: pageState,
         title: "more-actions".tr(),
@@ -1116,6 +1132,7 @@ void openFontPicker(BuildContext context) {
         itemsAreFonts: true,
         items: [
           // These values match that of pubspec font family
+          "Inter",
           "Avenir",
           "DMSans",
           "Metropolis",
@@ -1138,7 +1155,7 @@ void openFontPicker(BuildContext context) {
 }
 
 String fontNameDisplayFilter(String value) {
-  if (value == "Avenir") {
+  if (value == "Inter") {
     return "default".tr().capitalizeFirst;
   } else if (value == "(Platform)") {
     return "platform".tr().capitalizeFirst;

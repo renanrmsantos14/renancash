@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/generatePreviewData.dart';
@@ -56,7 +57,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
     setState(() {});
   }
 
-  void scrollToTop({int duration = 1200}) {
+  void scrollToTop({int duration = 300}) {
     // if (_scrollController.offset <= 0) {
     //   pushRoute(context, EditHomePage());
     // } else {
@@ -64,12 +65,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
     // }
     _scrollController.animateTo(0,
         duration: Duration(
-            milliseconds:
-                (getPlatform() == PlatformOS.isIOS ? duration * 0.2 : duration)
-                    .round()),
-        curve: getPlatform() == PlatformOS.isIOS
-            ? Curves.easeInOut
-            : Curves.elasticOut);
+            milliseconds: duration),
+        curve: Curves.easeOutCubic);
   }
 
   bool showElevation = false;
@@ -103,20 +100,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _animationControllerHeader2.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  bool areAllDisabledAfterTransactionsList(
-      Map<String, Widget?> homePageSections) {
-    int countAfter = -1;
-    for (String sectionKey in appStateSettings["homePageOrder"]) {
-      if (sectionKey == "transactionsList" &&
-          homePageSections[sectionKey] != null) {
-        countAfter = 0;
-      } else if (countAfter == 0 && homePageSections[sectionKey] != null) {
-        countAfter++;
-      }
-    }
-    return countAfter == 0;
   }
 
   @override
@@ -259,8 +242,30 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   controller: _scrollController,
                   children: [
                     PreviewDemoWarning(),
-                    if (useSmallBanner) SizedBox(height: 13),
-                    Row(
+                    if (enableDoubleColumn(context) != true) ...[
+                      TopoInicio(),
+                      if (showWelcomeBanner)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: 7),
+                          child: HomePageWelcomeBannerSmall(
+                            showUsername: showUsername,
+                            showGreeting: showGreeting,
+                            username: appStateSettings["username"] ?? "",
+                          ),
+                        ),
+                      KeepAliveClientMixin(child: HomePageRatingBox()),
+                      // Sem const: a virada do dia anda o período pelo refreshState
+                      KeepAliveClientMixin(child: PainelInicio()),
+                      for (String sectionKey
+                          in appStateSettings["homePageOrder"])
+                        homePageSections[sectionKey] ?? SizedBox.shrink(),
+                      const EditarInicio(),
+                    ],
+                    // Tela larga: a disposição do Cashew
+                    if (enableDoubleColumn(context) && useSmallBanner)
+                      SizedBox(height: 13),
+                    if (enableDoubleColumn(context)) Row(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -293,7 +298,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         height: 1,
                         color: Theme.of(context).colorScheme.background),
 
-                    showWelcomeBanner
+                    if (enableDoubleColumn(context)) showWelcomeBanner
                         ? ConstrainedBox(
                             constraints: BoxConstraints(
                                 minHeight: getExpandedHeaderHeight(
@@ -328,14 +333,6 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                             ),
                           )
                         : SizedBox(height: 5),
-                    // Not full screen
-                    if (enableDoubleColumn(context) != true) ...[
-                      KeepAliveClientMixin(child: HomePageRatingBox()),
-                      const EntradaValidar(),
-                      for (String sectionKey
-                          in appStateSettings["homePageOrder"])
-                        homePageSections[sectionKey] ?? SizedBox.shrink(),
-                    ],
                     // Full screen top section
                     if (enableDoubleColumn(context) == true) ...[
                       const EntradaValidar(),
@@ -395,12 +392,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         );
                       }),
                     SizedBox(
-                      height: enableDoubleColumn(context) == true
-                          ? 40
-                          : areAllDisabledAfterTransactionsList(
-                                  homePageSections)
-                              ? 25
-                              : 73,
+                      height: enableDoubleColumn(context) == true ? 40 : 10,
                     ),
                     // Wipe all remaining pixels off - sometimes graphics artifacts are left behind
                     Container(

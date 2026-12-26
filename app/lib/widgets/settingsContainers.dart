@@ -393,12 +393,10 @@ class SettingsContainerOutlined extends StatelessWidget {
       content = Container(
         decoration: BoxDecoration(
           border: Border.all(
-            color: (appStateSettings["materialYou"]
-                ? Theme.of(context).colorScheme.secondary.withOpacity(0.5)
-                : getColor(context, "lightDarkAccentHeavy")),
-            width: 2,
+            color: getColor(context, "dividerColor"),
           ),
-          borderRadius: BorderRadiusDirectional.circular(10),
+          color: getColor(context, "lightDarkAccentHeavyLight"),
+          borderRadius: BorderRadiusDirectional.circular(14),
         ),
         padding: EdgeInsetsDirectional.only(
           start: horizontalPadding ?? 3,
@@ -467,12 +465,10 @@ class SettingsContainerOutlined extends StatelessWidget {
       content = Container(
         decoration: BoxDecoration(
           border: Border.all(
-            color: (appStateSettings["materialYou"]
-                ? Theme.of(context).colorScheme.secondary.withOpacity(0.5)
-                : getColor(context, "lightDarkAccentHeavy")),
-            width: 2,
+            color: getColor(context, "dividerColor"),
           ),
-          borderRadius: BorderRadiusDirectional.circular(10),
+          color: getColor(context, "lightDarkAccentHeavyLight"),
+          borderRadius: BorderRadiusDirectional.circular(14),
         ),
         padding: EdgeInsetsDirectional.only(
           start: horizontalPadding ?? 13,

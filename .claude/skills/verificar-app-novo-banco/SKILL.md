@@ -50,11 +50,20 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Fila = chaves em `aValidar` no `banco.json`. Entra o que o plano insere, menos `categoriaAjuste`; sai com `validar` ou `naoSei`; `categorizar` não tira. `aValidar` nulo (app atualizado) monta a fila só com "A classificar".
 - Arquivo sem `contrapartes` zera o cursor: a leitura completa traz os nomes sem duplicar nada.
 - Sugestão de dívida (`sugerirDividas`, pura): só de quem o usuário já ligou a um empréstimo aberto; a ligação mais recente vale; categoria só do exemplo no mesmo sentido e no mesmo empréstimo, nunca "A classificar" nem "Não sei".
-- Tela: uma pendente por vez; "Pular" não grava e dá a volta; atalhos = as 8 categorias mais usadas (`Pendente.atalhos`), em grade de 3 com ícone, mais "Outra"; "A seguir" lista as 3 próximas e tocar numa traz para a vez.
+- Tela: uma pendente por vez; "Pular" não grava e dá a volta; arrastar para a direita confirma, para a esquerda pula; atalhos = as 7 categorias mais usadas (`Pendente.atalhos`) mais "Outra", em duas linhas de quatro.
 - "Não sei" não ensina título (`normalizarTitulos` no núcleo ignora a categoria).
 - O que o usuário validou não pode ser mexido pela leitura seguinte: os testes comparam a transação inteira antes e depois.
 - Testes: `banco_test.dart` (grupo "fila de validação"), `sugestao_divida_test.dart`, `tela_validar_test.dart`; prints `validar-*` no `tela_prints_test.dart`.
 - Dois arquivos originais mudam por causa dela (`homePage.dart`, `initializeNotifications.dart`), registrados na trava.
+
+## Painel (`app/lib/banco/painel/`, a cara e as telas principais)
+- `pele.dart` tem as cores (`Tons`, claro e escuro), a letra e o tempo das animações; as cores do Cashew saem dele. Sombra fica desligada pela preferência `disableShadows`.
+- Início: quanto saiu por categoria, na moeda principal, sem transferência nem não pago. "+N" = acima da média dos 3 meses anteriores (mais de 20% dela e 5% ou mais do que saiu); some se algum dos 3 não teve gasto.
+- Trocar mês ou período volta o gráfico à rosca. Categoria pequena acende "Outros".
+- Barra (`barra.dart`): quatro abas em vidro e, com pendentes, o botão de Validar com o número. O + de lançar só existe em tela larga; na estreita fica no topo de Transações. Com a barra lateral e uma coluna só (700 a ~1000 px), o Validar fica no topo do Início.
+- Tela larga (barra lateral) continua com a disposição do Cashew.
+- Testes: `painel_test.dart`. Nunca grave no banco com a tela aberta (`runAsync(gravar)` depois de `abrirTela` trava o teste).
+- Prints: `PRINTS_PELE=<pasta> SO="1-inicial escuro" flutter test --plain-name "1-inicial escuro" test/banco/pele_prints_test.dart`; variáveis `TELA`, `FONTE`, `VAZIO`, `QUADROS`, `JANELA`, `GRAFICO`, `ABERTA`.
 
 ## Importar do backup (`importar_backup.dart`)
 - Abre uma cópia do arquivo como outro `FinanceDatabase`; cria só o que falta (categoria por chave ou por nome no mesmo lugar, título por categoria + texto, orçamento por nome); tudo numa transação.

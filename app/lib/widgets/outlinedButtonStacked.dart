@@ -1,6 +1,5 @@
 import 'package:budget/colors.dart';
 import 'package:budget/functions.dart';
-import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/settingsContainers.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/textWidgets.dart';
@@ -167,15 +166,12 @@ class OutlinedContainer extends StatelessWidget {
       duration: Duration(milliseconds: 250),
       decoration: BoxDecoration(
         border: Border.all(
-          color: borderColor ??
-              (appStateSettings["materialYou"]
-                  ? Theme.of(context).colorScheme.secondary.withOpacity(0.5)
-                  : getColor(context, "lightDarkAccentHeavy")),
-          width: 2,
+          color: borderColor ?? getColor(context, "dividerColor"),
+          width: 1,
         ),
         color: filled == true
             ? Theme.of(context).colorScheme.secondary.withOpacity(0.2)
-            : Colors.transparent,
+            : getColor(context, "lightDarkAccentHeavyLight"),
         borderRadius: BorderRadiusDirectional.circular(borderRadiusValue),
       ),
       child: clip

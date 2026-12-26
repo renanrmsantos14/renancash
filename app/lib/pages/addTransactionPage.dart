@@ -1,3 +1,5 @@
+import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/editar.dart';
 import 'package:budget/database/generatePreviewData.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -67,6 +69,8 @@ import 'package:budget/struct/linkHighlighter.dart';
 import 'package:budget/widgets/listItem.dart';
 import 'package:budget/widgets/outlinedButtonStacked.dart';
 import 'package:budget/widgets/tappableTextEntry.dart';
+
+part 'package:budget/banco/painel/editar_estado.dart';
 
 //TODO
 //only show the tags that correspond to selected category
@@ -1062,14 +1066,9 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       amount: 0.35,
     );
 
-    Widget transactionTextInput = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: [
-        enableDoubleColumn(context)
-            ? Container(height: 20)
-            : Container(height: 10),
-        TitleInput(
+    Widget titleField = TitleInput(
+          padding: EdgeInsetsDirectional.symmetric(
+              horizontal: enableDoubleColumn(context) ? 22 : 16),
           clearWhenUnfocused: true,
           tryToCompleteSearch: true,
           setSelectedTitle: (title) {
@@ -1078,11 +1077,9 @@ class _AddTransactionPageState extends State<AddTransactionPage>
           titleInputController: _titleInputController,
           setSelectedCategory: setSelectedCategory,
           setSelectedSubCategory: setSelectedSubCategory,
-        ),
-        Container(height: 14),
-        Padding(
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: 22),
-          child: TransactionNotesTextInput(
+        );
+
+    Widget notesField = TransactionNotesTextInput(
             noteInputController: _noteInputController,
             setNotesInputFocused: (isFocused) {
               setState(() {
@@ -1090,7 +1087,18 @@ class _AddTransactionPageState extends State<AddTransactionPage>
               });
             },
             setSelectedNoteController: setSelectedNoteController,
-          ),
+          );
+
+    Widget transactionTextInput = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: [
+        Container(height: 20),
+        titleField,
+        Container(height: 14),
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 22),
+          child: notesField,
         ),
       ],
     );
@@ -1102,6 +1110,9 @@ class _AddTransactionPageState extends State<AddTransactionPage>
           widthFactor: enableDoubleColumn(context) == false ? 1 : 0.95,
           child: Column(
             children: [
+              if (enableDoubleColumn(context) == false)
+                camposDoPainel()
+              else ...[
               Container(height: 10),
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
@@ -1124,9 +1135,6 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                   ),
                 ),
               ),
-              enableDoubleColumn(context) == false
-                  ? SizedBox(height: 5)
-                  : SizedBox.shrink(),
               HorizontalBreakAbove(
                 enabled: enableDoubleColumn(context),
                 child: Padding(
@@ -1199,6 +1207,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                   ),
                 ),
               ),
+              ],
               AnimatedExpanded(
                 expand: selectedType == TransactionSpecialType.repetitive ||
                     selectedType == TransactionSpecialType.subscription,
@@ -1393,7 +1402,8 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                 ),
               ),
               // Wallet picker is in Select Amount... consider removing?
-              Provider.of<AllWallets>(context).list.length <= 1
+              Provider.of<AllWallets>(context).list.length <= 1 ||
+                      enableDoubleColumn(context) == false
                   ? SizedBox.shrink()
                   : HorizontalBreakAbove(
                       enabled: enableDoubleColumn(context),
@@ -1421,33 +1431,6 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                           onSelected: (TransactionWallet wallet) {
                             setSelectedWalletPk(wallet.walletPk);
                           },
-                          extraWidgetBefore: Provider.of<AllWallets>(context,
-                                              listen: false)
-                                          .indexedByPk
-                                          .length >
-                                      3 &&
-                                  enableDoubleColumn(context) == false
-                              ? SelectChipsAddButtonExtraWidget(
-                                  openPage: null,
-                                  onTap: () async {
-                                    dynamic result = await selectWalletPopup(
-                                      context,
-                                      selectedWallet: Provider.of<AllWallets>(
-                                              context,
-                                              listen: false)
-                                          .indexedByPk[selectedWalletPk],
-                                      allowEditWallet: true,
-                                      allowDeleteWallet: false,
-                                    );
-                                    if (result is TransactionWallet) {
-                                      setSelectedWalletPk(result.walletPk);
-                                    }
-                                  },
-                                  iconData: appStateSettings["outlinedIcons"]
-                                      ? Icons.expand_more_outlined
-                                      : Icons.expand_more_rounded,
-                                )
-                              : null,
                           getCustomBorderColor: (TransactionWallet item) {
                             return dynamicPastel(
                               context,
@@ -1521,9 +1504,12 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                   ),
                 ),
               ),
-              enableDoubleColumn(context)
-                  ? SizedBox.shrink()
-                  : transactionTextInput,
+              if (enableDoubleColumn(context) == false)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                      start: 16, end: 16, top: 10),
+                  child: notesField,
+                ),
               SizedBox(height: 10),
               AnimatedExpanded(
                 expand: showMoreOptions == false &&
@@ -2034,6 +2020,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         return false;
       },
       child: PageFramework(
+        enableHeader: enableDoubleColumn(context),
         belowAppBarPaddingWhenCenteredTitleSmall: 0,
         resizeToAvoidBottomInset: true,
         title: widget.transaction == null
@@ -2044,30 +2031,8 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                 ? "edit-record".tr()
                 : "edit-transaction".tr(),
         dragDownToDismiss: true,
-        onBackButton: () async {
-          if (widget.transaction != null) {
-            discardChangesPopup(
-              context,
-              previousObject:
-                  await addDefaultMissingValues(widget.transaction!),
-              currentObject: await createTransaction(),
-            );
-          } else {
-            showDiscardChangesPopupIfNotEditing();
-          }
-        },
-        onDragDownToDismiss: () async {
-          if (widget.transaction != null) {
-            discardChangesPopup(
-              context,
-              previousObject:
-                  await addDefaultMissingValues(widget.transaction!),
-              currentObject: await createTransaction(),
-            );
-          } else {
-            showDiscardChangesPopupIfNotEditing();
-          }
-        },
+        onBackButton: voltar,
+        onDragDownToDismiss: voltar,
         actions: [
           widget.transaction != null
               ? IconButton(
@@ -2091,7 +2056,9 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         staticOverlay: Align(
           alignment: AlignmentDirectional.bottomCenter,
           child: AddGradientOnTop(
-            child: Row(
+            child: enableDoubleColumn(context) == false
+                ? rodapeDoPainel()
+                : Row(
               children: [
                 Expanded(
                   child: selectedCategory == null
@@ -2179,7 +2146,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         ),
         listWidgets: [
           enableDoubleColumn(context) == false
-              ? transactionAmountAndCategoryHeader
+              ? cabecalhoDoPainel(titleField)
               : SizedBox.shrink(),
           enableDoubleColumn(context)
               ? SizedBox(height: 50)

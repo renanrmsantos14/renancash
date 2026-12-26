@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/dias.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/struct/defaultPreferences.dart';
@@ -45,19 +46,14 @@ class TransactionsListPageState extends State<TransactionsListPage>
     setState(() {});
   }
 
-  void scrollToTop({int duration = 1200}) {
+  void scrollToTop({int duration = 300}) {
     if (_scrollController.offset <= 0) {
       pushRoute(context, TransactionsSearchPage());
     } else {
       _scrollController.animateTo(0,
           duration: Duration(
-              milliseconds: (getPlatform() == PlatformOS.isIOS
-                      ? duration * 0.2
-                      : duration)
-                  .round()),
-          curve: getPlatform() == PlatformOS.isIOS
-              ? Curves.easeInOut
-              : Curves.elasticOut);
+              milliseconds: duration),
+          curve: Curves.easeOutCubic);
     }
   }
 
@@ -157,6 +153,21 @@ class TransactionsListPageState extends State<TransactionsListPage>
         ),
       ],
       customScrollViewBuilder: (_, scrollPhysics, sliverAppBar) {
+        if (enableDoubleColumn(context) == false)
+          return PaginaDias(
+            controller: _scrollController,
+            physics: scrollPhysics,
+            listID: pageId,
+            searchFilters: searchFilters,
+            selectFilters: () => selectFilters(context),
+            clearSearchFilters: clearSearchFilters,
+            aoFiltrar: () {
+              updateSettings("transactionsListPageSetFiltersString",
+                  searchFilters.getFilterString(),
+                  updateGlobalState: false);
+              setState(() {});
+            },
+          );
         return ValueListenableBuilder(
           valueListenable: cancelParentScroll,
           builder: (context, value, widget) {

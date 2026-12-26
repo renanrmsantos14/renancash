@@ -3,3 +3,4 @@ app/lib/banco/
 app/packages/banco_nucleo/
 app/test/banco/
 app/pubspec.lock
+app/assets/fonts/Inter-SemiBold.ttf

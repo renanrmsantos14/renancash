@@ -1,3 +1,4 @@
+import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:flutter/foundation.dart';
@@ -43,7 +44,7 @@ AppColors getAppColors(
           : appStateSettings["materialYou"]
               ? darkenPastel(accentColor, amount: 0.8)
               : Color(0xFF242424);
-  return brightness == Brightness.light
+  final AppColors cores = brightness == Brightness.light
       ? AppColors(
           colors: {
             "white": Colors.white,
@@ -118,6 +119,7 @@ AppColors getAppColors(
                     : lightDarkAccentHeavyLight,
           },
         );
+  return vestirCores(cores, brightness, accentColor);
 }
 
 // Ensure you specify a shade, otherwise type will be of MaterialColor which can't be compared
@@ -382,7 +384,11 @@ bool isGrayScale(Color color, {int threshold = 10}) {
       (green - blue).abs() <= threshold;
 }
 
-ColorScheme getColorScheme(Brightness brightness) {
+ColorScheme getColorScheme(Brightness brightness) => vestirEsquema(
+    _esquemaDoCashew(brightness),
+    getSettingConstants(appStateSettings)["accentColor"]);
+
+ColorScheme _esquemaDoCashew(Brightness brightness) {
   if (isGrayScale(
     getSettingConstants(appStateSettings)["accentColor"],
     threshold: 15,
@@ -526,27 +532,8 @@ Color getBottomNavbarBackgroundColor({
   required Brightness brightness,
   required Color lightDarkAccent,
 }) {
-  if (getPlatform() == PlatformOS.isIOS) {
-    return brightness == Brightness.light
-        ? lightenPastel(colorScheme.secondaryContainer,
-            amount: appStateSettings["materialYou"] ? 0.4 : 0.55)
-        : darkenPastel(colorScheme.secondaryContainer,
-            amount: appStateSettings["materialYou"] ? 0.4 : 0.55);
-  } else if (appStateSettings["materialYou"] == true) {
-    if (brightness == Brightness.light) {
-      return lightenPastel(
-        colorScheme.secondaryContainer,
-        amount: 0.4,
-      );
-    } else {
-      return darkenPastel(
-        colorScheme.secondaryContainer,
-        amount: 0.45,
-      );
-    }
-  } else {
-    return lightDarkAccent;
-  }
+  // A barra é flutuante: atrás dela aparece o fundo da tela.
+  return colorScheme.background;
 }
 
 // For Android widget hex color code conversion
@@ -583,7 +570,7 @@ class CustomColorTheme extends StatelessWidget {
         accentColor: accentColor!,
         brightness: Theme.of(context).brightness,
         themeData: Theme.of(context).copyWith(
-          colorScheme: colorScheme,
+          colorScheme: vestirEsquema(colorScheme, accentColor!),
         ),
       ),
       child: child,
