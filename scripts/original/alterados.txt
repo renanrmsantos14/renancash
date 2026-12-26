@@ -34,7 +34,7 @@ c58a7be85fe622126a8811beb69fc0db0beb5fc8734c83a0b42870af014dee41  app/android/ap
 a1a967b61665ee255afb0ec0bc249b9f504b5534da0915e20a7d4075f73cb1fb  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 0b388842827ea09a51164991446f171b52f4a5ddf79e5698ab0f7d6d63959256  app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png
 56a223d31d0f57ea6f4c77cc37b1e5b7fdd9ca96f562805461937658617ed3ea  app/lib/pages/aboutPage.dart  # gancho do banco em "Apagar todos os dados": o token e o registro do banco saem junto
-81ce61e2b24efee28e46c3a71c66cd362efbd7c3078e35ea5c879ba7df111d8d  app/lib/pages/homePage/homePage.dart  # Painel: Início em blocos na tela estreita
+e71728615f6da97489c69ebc0700dbb135e8c16614a341a05bc49c5c5e0672aa  app/lib/pages/homePage/homePage.dart  # Painel: Início em blocos na tela estreita
 efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct/initializeNotifications.dart  # toque na notificação do banco abre a tela Validar
 
 # Painel: a cara nova do app (docs/features/painel); as telas ficam em app/lib/banco/painel/
@@ -49,7 +49,7 @@ c84f3a4c51034478661ecf1795540ab1f5d240cb3d85efcb7fa595b41b7e30f3  app/lib/pages/
 1c230d70876034d55917afe6e7c9fbe58abc1d333ffd15899e48ad59b801e767  app/lib/widgets/fab.dart  # Painel: + redondo, sem sombra
 277a21a9722264c3222ccede847737a0ad1006c686fcd047c94df516c4ee4195  app/lib/widgets/framework/pageFramework.dart  # Painel: cabeçalho mais baixo; volta ao topo em 300 ms; botão da página acima da barra
 c594ad45d3272ad910e6e38889c2e57d4b8afd779c0bb898421cc78a981913e9  app/lib/widgets/openContainerNavigation.dart  # Painel: abertura em até 300 ms
-9868d3f677f817a92ede7ce41319dcdd99b89bcd189f70d50382862702180656  app/lib/widgets/outlinedButtonStacked.dart  # Painel: fio de 1 px
+a988038f3f0c1062b811d82c46753e1524b052551986148c63f9945cb27b98b7  app/lib/widgets/outlinedButtonStacked.dart  # Painel: fio de 1 px
 c83abb5dcd75bc61122d1856b3ce4e968cfefe317bebfe0d37bad9968fcbfcea  app/lib/widgets/settingsContainers.dart  # Painel: fio de 1 px
 a15fcb4517402101b009ebe1b5d1e8be5d3de3a34ceadb6706e2c5319c5515c3  app/lib/widgets/textWidgets.dart  # Painel: números tabulares e espaço entre letras
 900d0f346f2aadd9e1f1b6f5404d3fd49aba32488455c83a85491624c64ecaaf  app/lib/widgets/animatedExpanded.dart  # Painel: abrir e fechar em 280 ms

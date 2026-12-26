@@ -255,7 +255,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                           ),
                         ),
                       KeepAliveClientMixin(child: HomePageRatingBox()),
-                      // Sem const: a virada do dia refaz o "Hoje" pelo refreshState
+                      // Sem const: a virada do dia anda o período pelo refreshState
                       KeepAliveClientMixin(child: PainelInicio()),
                       for (String sectionKey
                           in appStateSettings["homePageOrder"])

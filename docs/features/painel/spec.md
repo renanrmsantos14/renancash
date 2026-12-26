@@ -1,31 +1,31 @@
 # Spec · Painel (interface nova do RenanCash 2)
 
 - Projeto: feature avulsa
-- Objetivo: abrir o app e ver o mês inteiro em blocos, achar um gasto pelo dia e validar com o polegar
+- Objetivo: abrir o app e ver para quais categorias o dinheiro foi, achar um gasto e validar com o polegar
 - Fora do escopo: redesenhar Configurações, metas, dívidas, contas e telas internas (só ganham a cara nova); app atual (`budget/`); servidor; medir fluidez no aparelho
 
-Desenhos: [Início, Dias e Validar](prints/desenho-inicio-dias-validar.png) · [Orçamentos, lançar/editar e Mais](prints/desenho-orcamentos-editar-mais.png)
+Desenhos do começo (a estrutura do Início e o calendário mudaram depois, ver `estado.md`): [Início, Dias e Validar](prints/desenho-inicio-dias-validar.png) · [Orçamentos, lançar/editar e Mais](prints/desenho-orcamentos-editar-mais.png)
 
 ## Cenários de aceite
 
 | ID | Cenário (ação → resultado) | Estado | Prova |
 |---|---|---|---|
-| C1 | Abrir o app → blocos com livre no mês, para validar, hoje, entrou, saiu e onde foi, com os números iguais aos do Cashew | pendente | — |
-| C2 | Abrir sem orçamento, ou sem transação no mês → o bloco grande mostra entrou menos saiu; nada quebra nem mostra zero enganoso | pendente | — |
-| C3 | Trocar o mês no Início ou em Dias → os números mudam para aquele mês | pendente | — |
-| C4 | Abrir Dias → calendário com o gasto de cada dia; sem dia escolhido, a lista do mês aparece embaixo | pendente | — |
-| C5 | Tocar num dia → só as transações dele; tocar na transação → abre a edição; busca e filtros seguem acessíveis | pendente | — |
-| C6 | Validar: arrastar para a direita ou Confirmar → confirma com a categoria marcada; para a esquerda ou Pular → próxima, sem gravar; Não sei → grava como hoje | pendente | — |
-| C7 | Validar sem pendência, carregando e com erro → cada estado com texto próprio | pendente | — |
-| C8 | Orçamentos → cartões com quanto resta, barra e marca de hoje; tocar abre o orçamento; histórico e editar seguem acessíveis | pendente | — |
-| C9 | Lançar e editar → valor no topo, categorias em linha e os demais campos em lista; salvar grava os mesmos dados de hoje | pendente | — |
-| C10 | Mais → todo item do menu de hoje continua acessível | pendente | — |
-| C11 | Barra flutuante e botão + → trocam de aba e lançam; voltar do Android funciona; nada fica coberto no fim da rolagem | pendente | — |
-| C12 | Blocos extras ligados em "Editar página inicial" → aparecem abaixo dos blocos do Painel | pendente | — |
-| C13 | Tema claro e escuro, fonte grande do sistema e tela de 320 px → legível, sem texto cortado | pendente | — |
-| C14 | `materialYou`, cor de destaque e fonte escolhidas → continuam valendo; sem escolha, valem as da pele | pendente | — |
-| C15 | Demais telas (Configurações, Banco, metas, dívidas) → mesma estrutura, cara nova | pendente | — |
-| C16 | Animações comuns → até 300 ms, desligadas quando o sistema pede menos movimento | pendente | — |
+| C1 | Abrir o app → quanto saiu no mês e a lista de categorias, da maior para a menor; em cima, três gráficos que deslizam: rosca, caminho do dinheiro, o que passou do normal | passou (local) | `painel_test`, prints/inicio.png |
+| C2 | Abrir sem gasto → "Nenhum gasto", sem gráfico nem zero enganoso | passou (local) | `painel_test`, prints/vazio.png |
+| C3 | Trocar mês ou período (semana, 3 meses, ano) no Início, ou o mês em Transações → os números mudam e o gráfico volta à rosca | passou (local) | `painel_test` |
+| C4 | Tocar numa categoria ou fatia → as compras abrem ali, com o que resta do limite; compra acima da média de 3 meses ganha o selo "+N" | passou (local) | `painel_test`, prints/inicio.png |
+| C5 | Transações → lista por dia; Saiu e Entrou filtram; tocar abre a edição; busca e filtros acessíveis | passou (local) | `painel_test` |
+| C6 | Validar: arrastar para a direita ou Confirmar → confirma com a categoria marcada; para a esquerda ou Pular → próxima, sem gravar; Não sei → grava como hoje | passou (local) | `tela_validar_test`, prints/quadros-validar.png |
+| C7 | Validar sem pendência, carregando e com erro → cada estado com texto próprio | passou (local) | `tela_validar_test`, prints/vazio.png |
+| C8 | Orçamentos → quanto resta, barra e marca de hoje; tocar abre; histórico e editar acessíveis | passou (local) | `painel_test` |
+| C9 | Lançar e editar → valor no topo, categorias em linha, demais campos em lista; salvar grava os mesmos dados | passou (local) | `painel_test` |
+| C10 | Mais → todo item do menu do Cashew continua acessível | passou (local) | `painel_test` |
+| C11 | Barra flutuante e botão + → trocam de aba e lançam; nada fica coberto no fim da rolagem nem o botão próprio da página | passou (local) | `painel_test` |
+| C12 | Blocos extras ligados em "Editar página inicial" → aparecem abaixo da lista | passou (local) | `painel_test` |
+| C13 | Claro e escuro, letra 1,4 e tela de 320 px → legível; nome comprido corta com reticências | passou (local) | prints/depois-*.png, letra-grande-320.png |
+| C14 | `materialYou`, cor de destaque e fonte escolhidas → continuam valendo | passou (local) | `painel_test` |
+| C15 | Demais telas → mesma estrutura, cara nova | passou (local) | prints/depois-outras-telas.png |
+| C16 | Animações comuns → até 300 ms, desligadas quando o sistema pede menos movimento | passou (local) | `painel_test`, prints/quadros-inicio.png |
 
 ## Dados e schema
 Nenhuma mudança. As telas leem as consultas que o Cashew já tem e gravam pelas funções atuais (`app/lib/banco/validar.dart`, `addTransactionPage.dart`).

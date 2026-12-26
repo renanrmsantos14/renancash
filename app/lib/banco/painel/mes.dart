@@ -73,9 +73,6 @@ DateTimeRange periodoDoMes(DateTime mes) => DateTimeRange(
     start: DateTime(mes.year, mes.month),
     end: DateTime(mes.year, mes.month + 1, 0));
 
-DateTime diaMais(DateTime dia, int quantos) =>
-    DateTime(dia.year, dia.month, dia.day + quantos);
-
 Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo) =>
     database.getTransactionCategoryWithDay(
       periodo.start,

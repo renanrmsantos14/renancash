@@ -239,7 +239,8 @@ class Caminho extends StatelessWidget {
         if (sobrou < 0) ...[
           const SizedBox(width: 12),
           Flexible(
-              child: _total(context, -sobrou, 'faltou', cor: Tons.estouro)),
+              child: _total(context, -sobrou, 'faltou',
+                  cor: Tons.of(context).estouro)),
         ],
       ]),
       const SizedBox(height: 10),
@@ -281,6 +282,7 @@ class Caminho extends StatelessWidget {
                   entrou: entrou / base,
                   fim: fim,
                   tronco: t.acento,
+                  falta: t.estouro,
                 ),
               ),
             ),
@@ -346,6 +348,7 @@ class _PintaCaminho extends CustomPainter {
     required this.entrou,
     required this.fim,
     required this.tronco,
+    required this.falta,
   });
 
   final List<double> partes, alturas;
@@ -354,7 +357,7 @@ class _PintaCaminho extends CustomPainter {
 
   /// Quanto do tronco foi coberto pelo que entrou.
   final double entrou, fim;
-  final Color tronco;
+  final Color tronco, falta;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -383,7 +386,7 @@ class _PintaCaminho extends CustomPainter {
     canvas.clipRRect(
         RRect.fromLTRBR(0, 0, x, size.height, const Radius.circular(9)));
     canvas.drawRect(
-        Rect.fromLTWH(0, 0, x, size.height), Paint()..color = Tons.estouro);
+        Rect.fromLTWH(0, 0, x, size.height), Paint()..color = falta);
     canvas.drawRect(
         Rect.fromLTWH(0, 0, x, size.height * entrou), Paint()..color = tronco);
   }

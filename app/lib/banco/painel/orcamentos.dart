@@ -115,15 +115,18 @@ class _CartaoOrcamentoState extends State<CartaoOrcamento> {
         else
           NumeroRolante(dinheiro(context, valor, simbolo: true),
               tamanho: tamanho,
-              cor: passou && !o.income && !mostrarGasto ? Tons.estouro : null),
+              cor: passou && !o.income && !mostrarGasto
+                  ? Tons.of(context).estouro
+                  : null),
         Letra(legenda, fraca: true),
         const SizedBox(height: 10),
         Trilho(
           limite == 0 ? 0 : gasto / limite,
-          passou: passou && !o.income,
-          cor: o.income || gasto < limite * 0.8
-              ? Tons.of(context).receita
-              : Tons.of(context).marca,
+          cor: passou && !o.income
+              ? Tons.of(context).estouro
+              : o.income || gasto < limite * 0.8
+                  ? Tons.of(context).receita
+                  : Tons.of(context).marca,
           hoje: dentro && total > 1 ? (total - dias + 0.5) / total : null,
         ),
         const SizedBox(height: 4),

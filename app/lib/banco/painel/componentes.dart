@@ -256,14 +256,12 @@ class TituloDia extends StatelessWidget {
 
 /// Barra de progresso com a marca de hoje opcional.
 class Trilho extends StatelessWidget {
-  const Trilho(this.parte,
-      {super.key, this.hoje, this.passou = false, this.cor});
+  const Trilho(this.parte, {super.key, this.hoje, required this.cor});
 
   /// De 0 a 1.
   final double parte;
   final double? hoje;
-  final bool passou;
-  final Color? cor;
+  final Color cor;
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +286,7 @@ class Trilho extends StatelessWidget {
                 height: 6,
                 width: limites.maxWidth * v,
                 decoration: BoxDecoration(
-                  color: passou ? Tons.estouro : cor ?? t.acento,
+                  color: cor,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),

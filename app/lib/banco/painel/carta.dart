@@ -1,4 +1,5 @@
-/// Carta que se arrasta para o lado: direita confirma, esquerda pula.
+/// Carta que se arrasta para o lado: direita confirma, esquerda pula. "Não sei"
+/// sai por baixo.
 library;
 
 import 'dart:math' show max;

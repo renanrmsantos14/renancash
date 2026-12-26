@@ -13,6 +13,8 @@ import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
+import 'package:budget/pages/homePage/homePage.dart';
+import 'package:budget/pages/homePage/homePageNetWorth.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsListPage.dart';
@@ -287,6 +289,28 @@ void main() {
     });
   });
 
+  test('cor escolhida pinta o destaque; Material You tinge o fundo', () {
+    final antes = (
+      appStateSettings['materialYou'],
+      appStateSettings['forceFullDarkBackground'],
+    );
+    addTearDown(() {
+      appStateSettings['materialYou'] = antes.$1;
+      appStateSettings['forceFullDarkBackground'] = antes.$2;
+    });
+    appStateSettings['forceFullDarkBackground'] = false;
+    const azul = Color(0xFF1E66F5);
+    Tons tons(Color cor, bool tinge) {
+      appStateSettings['materialYou'] = tinge;
+      return Tons.para(Brightness.light, cor);
+    }
+
+    expect(tons(Colors.grey, true).acento, Tons.claro.acento);
+    expect(tons(azul, false).acento, isNot(Tons.claro.acento));
+    expect(tons(azul, false).sup2, Tons.claro.sup2);
+    expect(tons(azul, true).sup2, isNot(Tons.claro.sup2));
+  });
+
   test('virada do mês: só acompanha quem estava no mês atual', () {
     final ultimoDia = DateTime(hoje.year, hoje.month, 0);
     mesDoPainel.value = mesPassado;
@@ -384,6 +408,39 @@ void main() {
       await fechar(tester);
     });
 
+    testWidgets('"Outros" aceso pela lista apaga no primeiro toque',
+        (tester) async {
+      final base =
+          (await tester.runAsync(() => database.getCategory('mercado').$2))!;
+      await tester.runAsync(() async {
+        for (var i = 0; i < 7; i++) {
+          await database.createOrUpdateCategory(
+              base.copyWith(
+                  categoryPk: 'c$i', name: 'Categoria $i', order: 50 + i),
+              updateSharedEntry: false);
+        }
+        await gravar([
+          for (var i = 0; i < 7; i++) t('$i', i < 5 ? -100 : -50, cat: 'c$i'),
+        ]);
+      });
+      await abrirTela(tester, inicio);
+      Rosca rosca() => tester.widget<Rosca>(find.byType(Rosca));
+      await tester.tap(find.text('Categoria 6').last);
+      await esperar(tester);
+      expect(rosca().marcada, Fatia.outros);
+      expect(find.text('Exemplo 6'), findsOneWidget);
+      rosca().aoTocar(Fatia.outros);
+      await esperar(tester);
+      expect(rosca().marcada, isNull);
+      expect(find.text('Exemplo 6'), findsNothing);
+      await fechar(tester);
+      await tester.runAsync(() async {
+        for (var i = 0; i < 7; i++) {
+          await database.deleteCategory('c$i', 50 + i);
+        }
+      });
+    });
+
     testWidgets('sem orçamento nem transação explica', (tester) async {
       await abrirTela(tester, inicio);
       expect(find.text('Nenhum gasto'), findsOneWidget);
@@ -453,6 +510,16 @@ void main() {
       await esperar(tester);
       expect(find.text('Exemplo b'), findsOneWidget);
       expect(find.text('Exemplo a'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('bloco extra ligado aparece abaixo da lista', (tester) async {
+      appStateSettings['showNetWorth'] = true;
+      addTearDown(() => appStateSettings['showNetWorth'] = false);
+      await tester.runAsync(() => gravar([t('a', -300)]));
+      await abrirTela(tester, const HomePage(), tamanho: const Size(412, 2400));
+      expect(tester.getTopLeft(find.byType(HomePageNetWorth)).dy,
+          greaterThan(tester.getBottomLeft(find.byType(PainelInicio)).dy - 1));
       await fechar(tester);
     });
 

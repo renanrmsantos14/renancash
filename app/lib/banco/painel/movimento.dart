@@ -1,8 +1,6 @@
 /// Movimento curto do Painel: toque que encolhe e número que rola.
 library;
 
-import 'dart:math';
-
 import 'package:budget/banco/painel/pele.dart';
 import 'package:flutter/material.dart';
 
@@ -116,7 +114,7 @@ class _Algarismo extends StatelessWidget {
               ),
               Transform.translate(
                 offset: Offset(0, (1 - parte) * altura),
-                child: Text('${min(9, baixo + 1)}', style: estilo),
+                child: Text('${baixo + 1}', style: estilo),
               ),
             ]),
           );

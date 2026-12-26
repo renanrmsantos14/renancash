@@ -89,7 +89,8 @@ enum Janela {
     final fim = periodoDoMes(mes).end;
     final ultimo = ehMesAtual(mes) ? DateTime.now().justDay() : fim;
     return switch (this) {
-      semana => DateTimeRange(start: diaMais(ultimo, -6), end: ultimo),
+      semana =>
+        DateTimeRange(start: ultimo.justDay(dayOffset: -6), end: ultimo),
       Janela.mes => periodoDoMes(mes),
       tresMeses =>
         DateTimeRange(start: DateTime(mes.year, mes.month - 2), end: fim),
@@ -170,7 +171,7 @@ class _PainelInicioState extends State<PainelInicio> {
             ];
         final mes = periodo.start;
         final resumo =
-            ResumoMes(doDia(mes, diaMais(periodo.end, 1)), carteiras);
+            ResumoMes(doDia(mes, periodo.end.justDay(dayOffset: 1)), carteiras);
         final doMes = lido.janela == Janela.mes;
         final antes = [
           if (doMes)
@@ -304,6 +305,9 @@ class _CategoriasState extends State<_Categorias> {
         : categorias.any((c) => c.$1.categoryPk == _marcada)
             ? Fatia.outros
             : null;
+    // "Outros" aceso por uma categoria pequena também apaga no toque.
+    void noGrafico(String chave) =>
+        setState(() => _marcada = marcada == chave ? null : chave);
     (TransactionCategory, double)? maisFora;
     for (final (c, _) in categorias) {
       final valor = aMais?[c.categoryPk] ?? 0;
@@ -314,13 +318,13 @@ class _CategoriasState extends State<_Categorias> {
           fatias: fatias,
           total: resumo.saiu,
           marcada: marcada,
-          aoTocar: _marcar),
+          aoTocar: noGrafico),
       Caminho(
           fatias: fatias,
           entrou: resumo.entrou,
           saiu: resumo.saiu,
           marcada: marcada,
-          aoTocar: _marcar),
+          aoTocar: noGrafico),
       if (aMais != null) ForaDoNormal(maisFora),
     ];
     return Column(children: [
@@ -430,7 +434,9 @@ class _CategoriasState extends State<_Categorias> {
                     fraca: true)),
             Letra(semCentavos(context, resta.abs()),
                 forte: true,
-                cor: resta < 0 ? Tons.estouro : Tons.of(context).receita),
+                cor: resta < 0
+                    ? Tons.of(context).estouro
+                    : Tons.of(context).receita),
           ]),
         for (final (t, valor) in compras.take(_maxCompras))
           _linha(

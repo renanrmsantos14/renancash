@@ -31,6 +31,7 @@ class Tons {
     required this.sobreAcento,
     required this.receita,
     required this.marca,
+    required this.estouro,
   });
 
   final Color fundo, sup, sup2, trilho, fio, texto, fraco;
@@ -39,7 +40,7 @@ class Tons {
   /// Atenção: acima do normal ou perto do limite.
   final Color marca;
 
-  static const estouro = Color(0xFFF2555A);
+  final Color estouro;
 
   static const escuro = Tons(
     fundo: Color(0xFF000000),
@@ -53,6 +54,7 @@ class Tons {
     sobreAcento: Color(0xFF000000),
     receita: Color(0xFF34C77B),
     marca: Color(0xFFF5A524),
+    estouro: Color(0xFFF2555A),
   );
   static const claro = Tons(
     fundo: Color(0xFFFFFFFF),
@@ -66,6 +68,7 @@ class Tons {
     sobreAcento: Color(0xFFFFFFFF),
     receita: Color(0xFF0A7F49),
     marca: Color(0xFFA85F00),
+    estouro: Color(0xFFD32F2F),
   );
 
   /// Neutros fixos; a cor escolhida pelo usuário pinta só o destaque e, com
@@ -74,9 +77,7 @@ class Tons {
     final base = brilho == Brightness.dark ? escuro : claro;
     final preto = brilho == Brightness.dark &&
         appStateSettings['forceFullDarkBackground'] == true;
-    if (isGrayScale(cor, threshold: 15)) {
-      return base._com(fundo: preto ? Colors.black : null);
-    }
+    if (isGrayScale(cor, threshold: 15)) return base;
     final esquema = ColorScheme.fromSeed(seedColor: cor, brightness: brilho);
     final tinge = appStateSettings['materialYou'] == true;
     Color tingida(Color c, double forca) =>
@@ -110,6 +111,7 @@ class Tons {
         sobreAcento: sobreAcento ?? this.sobreAcento,
         receita: receita,
         marca: marca,
+        estouro: estouro,
       );
 
   static Tons of(BuildContext context) {
@@ -131,6 +133,7 @@ class Tons {
 ColorScheme vestirEsquema(ColorScheme c, Color cor) {
   final t = Tons.para(c.brightness, cor);
   return c.copyWith(
+    error: t.estouro,
     background: t.fundo,
     onBackground: t.texto,
     surface: t.fundo,

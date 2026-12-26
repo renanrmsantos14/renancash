@@ -10,7 +10,7 @@ description: "Verifica a base do app novo (app/, RenanCash 2): cópia fiel do Ca
 - `.github/workflows/checks-app.yml` ("Checks do app"): trava, `pub get` com o lock travado, analyze, testes e APK release assinado no artefato `renancash2-apk`; o job `publicar` põe o APK numa pré-release (`app-teste` para um PR, trocada a cada push; `app-v<versão>` na `main`). O APK de PR é compilado com `--dart-define=CANAL_TESTE=true` (o atualizador dele enxerga a `app-teste`); o da `main`, sem.
 
 ## Regras que precisam valer
-- Nenhuma tela, cor, texto ou navegação do Cashew muda. Arquivo do original só muda com o hash novo e o motivo em `alterados.txt`; arquivo novo só nas pastas de `novos.txt`.
+- Funções, dados e telas internas do Cashew continuam. A cara e as telas principais são as do Painel (`app/lib/banco/painel/`, ver `verificar-app-novo-banco`). Arquivo do original só muda com o hash novo e o motivo em `alterados.txt`; arquivo novo só nas pastas de `novos.txt`.
 - O app novo é `br.renan.renancash2` ("RenanCash 2") e convive com o atual (`budget/`, `br.renan.meucashew`). Nada em `app/` dispara `release-android.yml` nem `deploy.yml`.
 - `app/pubspec.lock` é versionado à força (o `.gitignore` do original o ignora): mudou dependência, rode `flutter pub get` e `git add -f app/pubspec.lock`.
 - Sem Firebase: `main.dart` não inicializa e não existe `google-services.json`. Login Google e backup no Drive não funcionam.
@@ -24,7 +24,7 @@ description: "Verifica a base do app novo (app/, RenanCash 2): cópia fiel do Ca
 3. Na VM cloud, com o Flutter 3.24.5 (`export PATH=/home/user/sdk/flutter/bin:$PATH`; baixar de `storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.24.5-stable.tar.xz`): em `app/`, `flutter pub get --enforce-lockfile` sai 0 e `flutter analyze --no-fatal-warnings --no-fatal-infos` não mostra nenhum `error` (cerca de 300 avisos herdados do Cashew são esperados).
 4. No PR: "Checks do app" verde (jobs `app` e `publicar`) e o artefato `renancash2-apk` presente. A VM não tem Android SDK: o APK só é provado no CI.
 4b. Publicação: `gh api repos/renanrmsantos14/renancash/releases/tags/app-teste` → `prerelease: true` e dois assets (`.apk` e `.apk.sha256`); `gh api repos/renanrmsantos14/renancash/releases/latest` → continua a release `v*` do app atual, com o `.apk` dele.
-5. No aparelho (com o Renan): instalar o APK → abre como "RenanCash 2", com as telas do Cashew original, ao lado do RenanCash atual; criar um segundo orçamento não abre a página Premium.
+5. No aparelho (com o Renan): instalar o APK → abre como "RenanCash 2", com as telas do Painel, ao lado do RenanCash atual; criar um segundo orçamento não abre a página Premium.
 
 ## Casos de borda
 - Arquivo listado em `alterados.txt` alterado de novo sem atualizar o hash → reprova.
