@@ -320,6 +320,17 @@ void main() {
       expect(find.text('Mercado, acima do seu normal'), findsOneWidget);
       expect(destaque('+150'), findsOneWidget);
 
+      // Outro período recomeça pela rosca, com o ponto dela aceso.
+      janelaDoInicio.value = Janela.ano;
+      await esperar(tester);
+      expect(find.byType(Rosca), findsOneWidget);
+      final pontos = tester
+          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+          .map((p) => p.constraints?.maxWidth)
+          .where((l) => l == 7 || l == 22);
+      expect(pontos, [22, 7]);
+      janelaDoInicio.value = Janela.mes;
+
       // Mês passado: faltam meses de antes para comparar.
       escolherMes(mesPassado);
       await esperar(tester);

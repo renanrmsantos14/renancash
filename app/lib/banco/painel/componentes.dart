@@ -192,22 +192,20 @@ class LinhaBlocos extends StatelessWidget {
   final List<Widget> blocos;
 
   @override
-  Widget build(BuildContext context) => blocos.isEmpty
-      ? const SizedBox.shrink()
-      : Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, b) in blocos.indexed) ...[
-                  if (i > 0) const SizedBox(width: 10),
-                  Expanded(child: b),
-                ],
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, b) in blocos.indexed) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: b),
               ],
-            ),
+            ],
           ),
-        );
+        ),
+      );
 }
 
 /// Linhas soltas, separadas por um fio.
@@ -224,32 +222,6 @@ class BlocoLista extends StatelessWidget {
           linha,
         ],
       ]);
-}
-
-/// Título de seção, com um atalho opcional à direita.
-class Secao extends StatelessWidget {
-  const Secao(this.titulo, {super.key, this.atalho, this.aoTocar});
-
-  final String titulo;
-  final String? atalho;
-  final VoidCallback? aoTocar;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: aoTocar != null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: aoTocar,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(children: [
-              Expanded(child: Letra(titulo, tamanho: 20, forte: true)),
-              if (atalho case final atalho?)
-                Letra(atalho, tamanho: 14, fraca: true),
-            ]),
-          ),
-        ),
-      );
 }
 
 /// Cabeçalho de um dia na lista: data e total.
@@ -382,52 +354,6 @@ class IconeCategoria extends StatelessWidget {
       child: desenho,
     );
   }
-}
-
-/// Ícone, nome com um detalhe embaixo e valor à direita.
-class LinhaValor extends StatelessWidget {
-  const LinhaValor({
-    super.key,
-    required this.categoria,
-    required this.nome,
-    required this.detalhe,
-    required this.valor,
-    required this.aoTocar,
-    this.cor,
-  });
-
-  final TransactionCategory? categoria;
-  final String nome, detalhe, valor;
-  final Color? cor;
-  final VoidCallback aoTocar;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: aoTocar,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 62),
-            child: Row(children: [
-              IconeCategoria(categoria, circulo: true),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Letra(nome),
-                    Letra(detalhe, tamanho: 13, fraca: true),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Letra(valor, tamanho: 16, forte: true, cor: cor),
-            ]),
-          ),
-        ),
-      );
 }
 
 /// Linha do topo das abas: título (ou mês) à esquerda, ações à direita.

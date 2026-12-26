@@ -136,7 +136,8 @@ class BudgetsListPageState extends State<BudgetsListPage> {
               return SliverPadding(
                 padding: EdgeInsetsDirectional.symmetric(
                     vertical: 7, horizontal: 13),
-                sliver: SliverGrid(
+                sliver: enableDoubleColumn(context)
+                    ? SliverGrid(
                         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 600.0,
                           mainAxisExtent: 190,
@@ -163,6 +164,33 @@ class BudgetsListPageState extends State<BudgetsListPage> {
                           childCount: (snapshot.data?.length ?? 0) + 1,
                         ),
                       )
+                    : SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (BuildContext context, int index) {
+                            if (index == snapshot.data?.length) {
+                              return AddButton(
+                                onTap: () {},
+                                openPage: AddBudgetPage(
+                                  routesToPopAfterDelete:
+                                      RoutesToPopAfterDelete.PreventDelete,
+                                ),
+                                height: 180,
+                              );
+                            } else {
+                              return Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                    bottom: 16.0),
+                                child: BudgetContainer(
+                                  budget: snapshot.data![index],
+                                  squishInactiveBudgetContainerHeight: true,
+                                ),
+                              );
+                            }
+                          },
+                          childCount: (snapshot.data?.length ?? 0) +
+                              1, //snapshot.data?.length
+                        ),
+                      ),
               );
             } else {
               return SliverToBoxAdapter();

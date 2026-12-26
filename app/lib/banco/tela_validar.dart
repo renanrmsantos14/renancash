@@ -173,10 +173,7 @@ class _TelaValidarState extends State<TelaValidar> {
                 SafeArea(
                     bottom: false,
                     child: _topo(
-                        pendentes.length,
-                        pendentes
-                            .where((p) => _puladas.contains(p.chave))
-                            .length)),
+                        pendentes.length, pendentes.length - naFila.length)),
                 if (atual == null)
                   Expanded(child: _semCarta())
                 else ...[

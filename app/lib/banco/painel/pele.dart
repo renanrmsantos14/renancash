@@ -36,7 +36,7 @@ class Tons {
   final Color fundo, sup, sup2, trilho, fio, texto, fraco;
   final Color acento, sobreAcento, receita;
 
-  /// Atenção: acima do ritmo e marca de hoje.
+  /// Atenção: acima do normal ou perto do limite.
   final Color marca;
 
   static const estouro = Color(0xFFF2555A);
@@ -199,6 +199,7 @@ void vestirPreferencias(Map<String, dynamic> prefs) {
   prefs['pelePainel'] = true;
   // Linha de duas alturas: nome e, embaixo, a categoria.
   prefs['nonCompactTransactions'] = true;
+  prefs['disableShadows'] = true;
   if (prefs['font'] == 'Avenir') prefs['font'] = 'Inter';
   final corDeFabrica = prefs['accentSystemColor'] == true ||
       prefs['accentColor'] == null ||
@@ -216,23 +217,20 @@ void vestirPreferencias(Map<String, dynamic> prefs) {
   }
 }
 
-/// A cor da categoria com luz ajustada ao tema: a mesma no ícone, na barra e no
-/// cartão do Validar. Cor sem saturação fica cinza.
-Color corDaCategoria(BuildContext context, String? cor, {Brightness? tema}) {
-  final brilho = tema ?? Theme.of(context).brightness;
-  final base = HSLColor.fromColor(HexColor(cor,
-      defaultColor: brilho == Brightness.dark
-          ? const Color(0xFFB8B8B8)
-          : const Color(0xFF5C5C5C)));
-  return base
-      .withSaturation(base.saturation.clamp(0.0, 0.72).toDouble())
-      .withLightness(brilho == Brightness.dark ? 0.7 : 0.38)
-      .toColor();
-}
-
 /// Círculo atrás do ícone de categoria: um tom da própria cor.
-Color fundoDoIcone(BuildContext context, String? cor) => Color.alphaBlend(
-    corDaCategoria(context, cor).withOpacity(0.16), Tons.of(context).sup);
+Color fundoDoIcone(BuildContext context, String? cor) {
+  final escuro = Theme.of(context).brightness == Brightness.dark;
+  final base = HSLColor.fromColor(HexColor(cor,
+      defaultColor:
+          escuro ? const Color(0xFFB8B8B8) : const Color(0xFF5C5C5C)));
+  return Color.alphaBlend(
+      base
+          .withSaturation(base.saturation.clamp(0.0, 0.72).toDouble())
+          .withLightness(escuro ? 0.7 : 0.38)
+          .toColor()
+          .withOpacity(0.16),
+      Tons.of(context).sup);
+}
 
 /// Tempo de animação, zerado quando o sistema ou o app pede menos movimento.
 Duration tempo(BuildContext context, int ms) =>
@@ -242,16 +240,13 @@ Duration tempo(BuildContext context, int ms) =>
         : Duration(milliseconds: ms);
 
 TextStyle letra(BuildContext context,
-        {double tamanho = 15,
-        bool forte = false,
-        Color? cor,
-        double? altura}) =>
+        {double tamanho = 15, bool forte = false, Color? cor}) =>
     TextStyle(
       fontFamily: appStateSettings['font'],
       fontFamilyFallback: const ['Inter'],
       fontFeatures: const [FontFeature.tabularFigures()],
       fontSize: tamanho,
-      height: altura ?? (tamanho >= 28 ? 1.12 : 1.33),
+      height: tamanho >= 28 ? 1.12 : 1.33,
       letterSpacing: tamanho >= 28
           ? -tamanho * 0.035
           : tamanho >= 20

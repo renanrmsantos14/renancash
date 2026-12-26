@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/editar.dart' show Pilula;
 import 'package:budget/banco/painel/graficos.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/pele.dart';
@@ -129,6 +130,14 @@ class _PainelInicioState extends State<PainelInicio> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(PainelInicio antes) {
+    super.didUpdateWidget(antes);
+    // Virada do dia: a semana anda junto.
+    if (_lido case (:final janela, :final periodo, lista: _)?
+        when janela.periodo(mesDoPainel.value) != periodo) _ler();
+  }
+
   void _ler() {
     final janela = janelaDoInicio.value;
     final periodo = janela.periodo(mesDoPainel.value);
@@ -191,45 +200,11 @@ class _Abas extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
-        child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.1,
-            child: Row(children: [
-              for (final j in Janela.values)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: j == aberta,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => aoTrocar(j),
-                      child: SizedBox(
-                        height: 44,
-                        child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 13, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: j == aberta
-                                  ? Tons.of(context).receita
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Letra(j.nome,
-                                  tamanho: 14,
-                                  forte: true,
-                                  cor: j == aberta
-                                      ? Tons.of(context).fundo
-                                      : Tons.of(context).fraco),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ])),
+        child: Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
+          for (final j in Janela.values)
+            Pilula(j.nome,
+                baixa: true, marcada: j == aberta, aoTocar: () => aoTrocar(j)),
+        ]),
       );
 }
 
@@ -277,7 +252,8 @@ class _Validar extends StatelessWidget {
 }
 
 /// Os gráficos, que deslizam, e a lista das categorias, que fica. Tocar numa
-/// categoria acende ela no gráfico e abre as compras na lista.
+/// categoria acende ela no gráfico (as menores, em "Outros") e abre as compras
+/// na lista.
 class _Categorias extends StatefulWidget {
   const _Categorias(this.resumo, this.periodo,
       {required this.orcamentos, required this.aMais});
@@ -296,9 +272,17 @@ class _Categorias extends StatefulWidget {
 class _CategoriasState extends State<_Categorias> {
   /// O que passa disto fica num atalho para a lista inteira.
   static const _maxCompras = 8;
+  static const _alturaGrafico = 326.0;
 
   String? _marcada;
   int _grafico = 0;
+
+  @override
+  void didUpdateWidget(_Categorias antes) {
+    super.didUpdateWidget(antes);
+    // Outro período recomeça pela rosca.
+    if (antes.periodo != widget.periodo) _grafico = 0;
+  }
 
   void _marcar(String chave) =>
       setState(() => _marcada = _marcada == chave ? null : chave);
@@ -309,18 +293,22 @@ class _CategoriasState extends State<_Categorias> {
     final categorias = resumo.ondeFoi;
     if (categorias.isEmpty) {
       return const SizedBox(
-        height: 326,
+        height: _alturaGrafico,
         child: Center(child: Letra('Nenhum gasto', fraca: true)),
       );
     }
     final fatias = fatiar(categorias);
     final aMais = widget.aMais;
-    // Quem sumiu com a troca de período não fica marcado.
-    final marcada = fatias.any((f) => f.chave == _marcada) ? _marcada : null;
-    final maisFora = [
-      for (final (c, _) in categorias)
-        if (aMais?[c.categoryPk] case final valor?) (c, valor),
-    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final marcada = fatias.any((f) => f.chave == _marcada)
+        ? _marcada
+        : categorias.any((c) => c.$1.categoryPk == _marcada)
+            ? Fatia.outros
+            : null;
+    (TransactionCategory, double)? maisFora;
+    for (final (c, _) in categorias) {
+      final valor = aMais?[c.categoryPk] ?? 0;
+      if (valor > (maisFora?.$2 ?? 0)) maisFora = (c, valor);
+    }
     final graficos = [
       Rosca(
           fatias: fatias,
@@ -333,18 +321,17 @@ class _CategoriasState extends State<_Categorias> {
           saiu: resumo.saiu,
           marcada: marcada,
           aoTocar: _marcar),
-      if (aMais != null)
-        ForaDoNormal(maisFora.firstOrNull?.$1, maisFora.firstOrNull?.$2 ?? 0),
+      if (aMais != null) ForaDoNormal(maisFora),
     ];
     return Column(children: [
       SizedBox(
-        height: 326,
+        height: _alturaGrafico,
         // A lista logo abaixo diz tudo em texto ao leitor de tela.
         child: ExcludeSemantics(
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.15,
             child: PageView(
-              key: ValueKey(graficos.length),
+              key: ValueKey(widget.periodo),
               onPageChanged: (i) => setState(() => _grafico = i),
               children: [
                 for (final g in graficos)

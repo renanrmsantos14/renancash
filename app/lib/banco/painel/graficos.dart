@@ -39,8 +39,8 @@ class Fatia {
 }
 
 /// As maiores separadas e o resto junto: fatia fina demais não se lê.
-List<Fatia> fatiar(List<(TransactionCategory, double)> ondeFoi,
-    {int separadas = 5}) {
+List<Fatia> fatiar(List<(TransactionCategory, double)> ondeFoi) {
+  const separadas = 5;
   // Uma categoria só não vira "Outros".
   final n = ondeFoi.length <= separadas + 1 ? ondeFoi.length : separadas;
   final maiores = ondeFoi.take(n).toList();
@@ -100,15 +100,13 @@ class Rosca extends StatelessWidget {
   /// Começo e tamanho de cada fatia, em radianos, a partir do topo.
   List<(double, double)> get _arcos {
     var inicio = 0.0;
-    return [
-      for (final f in fatias)
-        () {
-          final tamanho = 2 * pi * f.valor / total;
-          final arco = (inicio, tamanho);
-          inicio += tamanho;
-          return arco;
-        }(),
-    ];
+    final arcos = <(double, double)>[];
+    for (final f in fatias) {
+      final tamanho = 2 * pi * f.valor / total;
+      arcos.add((inicio, tamanho));
+      inicio += tamanho;
+    }
+    return arcos;
   }
 
   @override
@@ -210,11 +208,7 @@ class _PintaRosca extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PintaRosca antes) =>
-      antes.parte != parte ||
-      antes.marcada != marcada ||
-      antes.raio != raio ||
-      antes.arcos != arcos;
+  bool shouldRepaint(_PintaRosca antes) => true;
 }
 
 /// Do que entrou até cada categoria, com o que sobrou no fim.
@@ -270,7 +264,12 @@ class Caminho extends StatelessWidget {
             for (final v in valores) _minimo + livre * v / base,
           ];
           final fim = c.maxWidth * 0.64;
+          final topos = <double>[];
           var y = 0.0;
+          for (final h in alturas) {
+            topos.add(y);
+            y += h + _vao;
+          }
           return Stack(children: [
             Positioned.fill(
               child: CustomPaint(
@@ -286,48 +285,46 @@ class Caminho extends StatelessWidget {
               ),
             ),
             for (final (i, h) in alturas.indexed)
-              () {
-                final topo = y;
-                y += h + _vao;
-                final f = i < fatias.length ? fatias[i] : null;
-                return Positioned(
-                  left: 0,
-                  right: 0,
-                  top: topo,
-                  height: h,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: f == null ? null : () => aoTocar(f.chave),
-                    child: Padding(
-                      padding: EdgeInsets.only(left: fim + 12),
-                      child: Opacity(
-                        opacity:
-                            marcada == null || f?.chave == marcada ? 1 : 0.35,
-                        child: Row(children: [
-                          if (f != null)
-                            f.icone(26)
-                          else
-                            Letra('sobrou',
-                                tamanho: 14, forte: true, cor: t.receita),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: Numero(semCentavos(context, valores[i]),
-                                  tamanho: 17),
-                            ),
-                          ),
-                        ]),
-                      ),
-                    ),
-                  ),
-                );
-              }(),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: topos[i],
+                height: h,
+                child: _destino(context, i < fatias.length ? fatias[i] : null,
+                    valores[i], fim + 12),
+              ),
           ]);
         }),
       ),
     ]);
   }
+
+  /// Ícone e valor na ponta do fio; sem fatia, é o que sobrou.
+  Widget _destino(BuildContext context, Fatia? f, double valor, double recuo) =>
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: f == null ? null : () => aoTocar(f.chave),
+        child: Padding(
+          padding: EdgeInsets.only(left: recuo),
+          child: Opacity(
+            opacity: marcada == null || f?.chave == marcada ? 1 : 0.35,
+            child: Row(children: [
+              if (f != null)
+                f.icone(26)
+              else
+                Letra('sobrou',
+                    tamanho: 14, forte: true, cor: Tons.of(context).receita),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Numero(semCentavos(context, valor), tamanho: 17),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
 
   Widget _total(BuildContext context, double valor, String palavra,
           {Color? cor}) =>
@@ -392,33 +389,30 @@ class _PintaCaminho extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PintaCaminho antes) =>
-      antes.marcada != marcada ||
-      antes.partes != partes ||
-      antes.fim != fim ||
-      antes.tronco != tronco;
+  bool shouldRepaint(_PintaCaminho antes) => true;
 }
 
 /// A categoria que mais passou da média dela.
 class ForaDoNormal extends StatelessWidget {
-  const ForaDoNormal(this.categoria, this.aMais, {super.key});
+  const ForaDoNormal(this.maior, {super.key});
 
   /// Nula quando nenhuma passou.
-  final TransactionCategory? categoria;
-  final double aMais;
+  final (TransactionCategory, double)? maior;
 
   @override
-  Widget build(BuildContext context) => categoria == null
-      ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.check_circle_rounded,
-              size: 88, color: Tons.of(context).receita),
-          const SizedBox(height: 18),
-          const Letra('Tudo no seu normal', tamanho: 20, forte: true),
-        ])
-      : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconeCategoria(categoria, tamanho: 112),
-          const SizedBox(height: 10),
-          NumeroRolante('+${semCentavos(context, aMais)}', tamanho: 80),
-          Letra('${categoria!.name}, acima do seu normal', fraca: true),
-        ]);
+  Widget build(BuildContext context) => switch (maior) {
+        null => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.check_circle_rounded,
+                size: 88, color: Tons.of(context).receita),
+            const SizedBox(height: 18),
+            const Letra('Tudo no seu normal', tamanho: 20, forte: true),
+          ]),
+        (final categoria, final aMais) =>
+          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconeCategoria(categoria, tamanho: 112),
+            const SizedBox(height: 10),
+            NumeroRolante('+${semCentavos(context, aMais)}', tamanho: 80),
+            Letra('${categoria.name}, acima do seu normal', fraca: true),
+          ]),
+      };
 }

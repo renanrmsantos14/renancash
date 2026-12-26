@@ -7,7 +7,6 @@ import 'dart:math';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/budgetPage.dart' show determineBudgetPolarity;
-import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:flutter/material.dart';
@@ -77,14 +76,12 @@ DateTimeRange periodoDoMes(DateTime mes) => DateTimeRange(
 DateTime diaMais(DateTime dia, int quantos) =>
     DateTime(dia.year, dia.month, dia.day + quantos);
 
-Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo,
-        {SearchFilters? filtros}) =>
+Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo) =>
     database.getTransactionCategoryWithDay(
       periodo.start,
       periodo.end,
       budgetTransactionFilters: null,
       memberTransactionFilters: null,
-      searchFilters: filtros,
       limit: 100000,
     );
 

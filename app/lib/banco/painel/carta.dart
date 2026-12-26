@@ -70,10 +70,12 @@ class CartaArrastavelState extends State<CartaArrastavel>
     if (mounted && chegou) setState(() => _onde = destino);
   }
 
+  Future<void> _voltar() => _levar(Offset.zero, 200, Curves.easeOutCubic);
+
   Future<void> sair(Saida saida) async {
     if (_saindo) return;
     if (!widget.podeSair(saida)) {
-      return _levar(Offset.zero, 200, Curves.easeOutCubic);
+      return _voltar();
     }
     _saindo = true;
     final tela = MediaQuery.sizeOf(context);
@@ -90,7 +92,7 @@ class CartaArrastavelState extends State<CartaArrastavel>
     final foi = await widget.aoSair(saida);
     _saindo = false;
     if (mounted) setState(() => _gravando = false);
-    if (!foi && mounted) await _levar(Offset.zero, 200, Curves.easeOutCubic);
+    if (!foi && mounted) await _voltar();
   }
 
   void _soltar(DragEndDetails d) {
@@ -102,7 +104,7 @@ class CartaArrastavelState extends State<CartaArrastavel>
       HapticFeedback.selectionClick();
       sair(_onde.dx > 0 ? Saida.direita : Saida.esquerda);
     } else {
-      _levar(Offset.zero, 200, Curves.easeOutCubic);
+      _voltar();
     }
   }
 
@@ -118,8 +120,7 @@ class CartaArrastavelState extends State<CartaArrastavel>
           ? null
           : (d) => setState(() => _onde += Offset(d.delta.dx, 0)),
       onHorizontalDragEnd: _saindo ? null : _soltar,
-      onHorizontalDragCancel:
-          _saindo ? null : () => _levar(Offset.zero, 200, Curves.easeOutCubic),
+      onHorizontalDragCancel: _saindo ? null : _voltar,
       child: Opacity(
         opacity:
             _onde.dy > 0 ? (1 - _onde.dy / 200).clamp(0.0, 1.0).toDouble() : 1,

@@ -39,10 +39,9 @@ efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct
 
 # Painel: a cara nova do app (docs/features/painel); as telas ficam em app/lib/banco/painel/
 1f8a7eadc52ff147087357a21af286b7a33a255ad67ade03ee730eafa6567e11  app/lib/colors.dart  # Painel: cores do esquema e do getColor
-2a4a8d72e6a5675ecd87980f84a2c2689299d56994a911bea5cf48626cb59747  app/lib/functions.dart  # Painel: sem sombra nos cartões
 327cdcf534319a38a4e5bf78475255e75b775272aa50959a3166c3e893e90412  app/lib/struct/settings.dart  # Painel: fonte, cor e blocos de fábrica, uma vez (vestirPreferencias)
 8d0176604a55e2acfe74e8c05227f15a322db76d2b5ebaf2dbc65a80067fd173  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta
-1ec2cc80ca81bb08cc3745ba3fe5ae515ea2d2e6f0db510e6ef28e16d9bbf67e  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
+b5e417387be5e60f6c1749c268324584a50d4ddaa77f51cda47addb383843a73  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
 c84f3a4c51034478661ecf1795540ab1f5d240cb3d85efcb7fa595b41b7e30f3  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita; volta ao topo em 300 ms
 0adb7665db231500532efcd6f63b40f96833f6c522361b11b18cfc453f875a71  app/lib/widgets/bottomNavBar.dart  # Painel: barra flutuante no lugar das barras do Cashew
 47afb1f316df13dca07a74559c41abf6c9a6804c216ce052f3fe7cb7664a3add  app/lib/widgets/button.dart  # Painel: botão na cor de destaque, sem pastel
