@@ -1,7 +1,8 @@
 /// PNGs das telas do app inteiro, com dados de exemplo, para comparar a pele.
 /// Só roda com PRINTS_PELE=<pasta>; no CI é pulado.
 /// SO=<parte do nome> gera só algumas cenas; TELA=320 e FONTE=1.5 mudam largura e letra;
-/// LIMITE=1200 muda o orçamento do mês; JANELA=Ano troca o período do Início;
+/// ENTROU=900 muda o salário; GRAFICO=1 desliza até o segundo gráfico; JANELA=Ano troca o período do Início;
+/// ABERTA=497 toca na categoria com esse valor;
 /// VAZIO=1 abre sem dados; QUADROS=1 grava a animação da cena, quadro a quadro.
 library;
 
@@ -115,7 +116,8 @@ Future<void> _dados() async {
     _t('t2', 'Padaria', -18.50, '1', 0),
     _t('t3', 'Corrida de app', -27.40, '4', 1, carteira: '10'),
     _t('t4', 'Farmácia', -63.20, '8', 1, carteira: '10'),
-    _t('t5', 'Salário', 5200, '11', 3),
+    _t('t5', 'Salário', double.parse(Platform.environment['ENTROU'] ?? '5200'),
+        '11', 3),
     _t('t6', 'Conta de luz', -212.75, '6', 4),
     _t('t7', 'Cinema', -58, '5', 5, carteira: '10'),
     _t('t8', 'Restaurante', -96.30, '1', 6, carteira: '10'),
@@ -128,14 +130,20 @@ Future<void> _dados() async {
     _t('a3', 'Conta de luz', -198.40, '6', 36),
     _t('a4', 'Farmácia', -87.60, '8', 40),
     _t('a5', 'Mercado Exemplo', -389.90, '2', 45),
-    _t('a6', 'Loja de móveis', -560, '3', 50),
+    _t('a6', 'Loja de roupas', -96, '3', 50),
+    _t('a7', 'Mercado Exemplo', -540, '2', 66),
+    _t('a8', 'Conta de luz', -290, '6', 70),
+    _t('a9', 'Restaurante', -190, '1', 72),
+    _t('a10', 'Loja de roupas', -80, '3', 75),
+    _t('a11', 'Mercado Exemplo', -480, '2', 96),
+    _t('a12', 'Conta de luz', -305, '6', 100),
+    _t('a13', 'Farmácia', -70, '8', 102),
   ];
   for (final t in lista) {
     await database.createOrUpdateTransaction(t, updateSharedEntry: false);
   }
   await database.createOrUpdateBudget(
-      _orcamento('1', 'Mês',
-          double.parse(Platform.environment['LIMITE'] ?? '2500'), '0xff42a5f5'),
+      _orcamento('1', 'Mês', 2500, '0xff42a5f5'),
       updateSharedEntry: false);
   await database.createOrUpdateBudget(
       _orcamento('2', 'Mercado', 800, '0xff66bb6a',
@@ -346,17 +354,53 @@ void main() {
           }
 
           if (Platform.environment['JANELA'] case final janela?) {
-            await tester.tap(find.text(janela));
+            janelaDoInicio.value =
+                Janela.values.firstWhere((j) => j.nome == janela);
             for (var i = 0; i < 10; i++) {
               await Future<void>.delayed(const Duration(milliseconds: 20));
               await tester.pump(const Duration(milliseconds: 100));
             }
           }
+          if (Platform.environment['GRAFICO'] case final qual?) {
+            for (var n = 0; n < int.parse(qual); n++) {
+              await tester.fling(
+                  find.byType(PageView).last, const Offset(-300, 0), 1200);
+              for (var i = 0; i < 12; i++) {
+                await tester.pump(const Duration(milliseconds: 100));
+              }
+            }
+            for (final e in find.byType(Image).evaluate()) {
+              await precacheImage((e.widget as Image).image, e);
+            }
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          if (Platform.environment['ABERTA'] case final valor?) {
+            await tester.tap(find.text(valor));
+            for (var i = 0; i < 10; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+          }
           if (quadros) {
+            // No Início, antes do toque, a passagem entre os gráficos.
+            if (nome == '1-inicial') {
+              final dedo = await tester
+                  .startGesture(tester.getCenter(find.byType(PageView).last));
+              for (var i = 0; i < 24; i++) {
+                if (i < 10) await dedo.moveBy(const Offset(-32, 0));
+                if (i == 10) await dedo.up();
+                await tester.pump(const Duration(milliseconds: 33));
+                await foto('$nome-$tema-p${'$i'.padLeft(2, '0')}');
+              }
+              await tester.fling(
+                  find.byType(PageView).last, const Offset(300, 0), 1200);
+              for (var i = 0; i < 12; i++) {
+                await tester.pump(const Duration(milliseconds: 100));
+              }
+            }
             await tester.tap(nome == '3-validar'
                 ? find.text('Confirmar Mercado')
                 : nome == '1-inicial'
-                    ? find.text('Semana')
+                    ? find.text('240').last
                     : find.byIcon(Icons.more_horiz_rounded));
             for (var i = 0; i < 14; i++) {
               await tester.pump(Duration(milliseconds: i == 0 ? 0 : 33));

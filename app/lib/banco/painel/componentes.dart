@@ -465,9 +465,12 @@ class TituloTopo extends StatelessWidget {
       );
 }
 
-/// Mês com seta: abre a escolha de mês.
+/// Mês com seta: abre a escolha de mês, com [acima] no topo dela.
 class TituloMes extends StatelessWidget {
-  const TituloMes({super.key});
+  const TituloMes({super.key, this.texto = nomeDoMes, this.acima});
+
+  final String Function(DateTime mes) texto;
+  final Widget? acima;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<DateTime>(
@@ -479,13 +482,18 @@ class TituloMes extends StatelessWidget {
             borderRadius: raioBotao,
             onTap: () => openBottomSheet(
               context,
-              PopupFramework(title: 'Mês', child: EscolhaMes(inicial: mes)),
+              PopupFramework(
+                title: acima == null ? 'Mês' : 'Período',
+                child: Column(children: [
+                  if (acima != null) acima!,
+                  EscolhaMes(inicial: mes),
+                ]),
+              ),
             ),
             child: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 8, 10),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(
-                    child: Letra(nomeDoMes(mes), tamanho: 22, forte: true)),
+                Flexible(child: Letra(texto(mes), tamanho: 22, forte: true)),
                 const SizedBox(width: 2),
                 Icon(
                     icone(

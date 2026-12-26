@@ -1,4 +1,4 @@
-/// Início: quanto está livre e em quais categorias o dinheiro foi.
+/// Início: em quais categorias o dinheiro foi, em três gráficos e uma lista.
 library;
 
 import 'dart:async';
@@ -6,42 +6,51 @@ import 'dart:async';
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/painel/componentes.dart';
+import 'package:budget/banco/painel/graficos.dart';
 import 'package:budget/banco/painel/mes.dart';
-import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/banco/validar.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
-import 'package:budget/main.dart' show pageNavigationFrameworkKey;
 import 'package:budget/pages/addTransactionPage.dart';
-import 'package:budget/pages/budgetPage.dart';
 import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsSearchPage.dart';
-import 'package:budget/pages/walletDetailsPage.dart';
-import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+/// Período à esquerda; à direita, o que falta validar.
 class TopoInicio extends StatelessWidget {
   const TopoInicio({super.key});
 
   @override
-  Widget build(BuildContext context) => Topo(
-        titulo: const TituloMes(),
+  Widget build(BuildContext context) {
+    final servico = PainelInicio.servicoDeTeste ?? servico_global.banco;
+    return ValueListenableBuilder<Janela>(
+      valueListenable: janelaDoInicio,
+      builder: (context, janela, _) => Topo(
+        titulo: TituloMes(
+          texto: janela.titulo,
+          acima: _Abas(janela, (nova) {
+            janelaDoInicio.value = nova;
+            popRoute(context);
+          }),
+        ),
         acoes: [
-          IconButton(
-            tooltip: 'search-transactions'.tr(),
-            padding: const EdgeInsets.all(12),
-            onPressed: () => pushRoute(context, TransactionsSearchPage()),
-            icon: Icon(icone(Icons.search_outlined, Icons.search_rounded)),
+          ValueListenableBuilder<List<Pendente>>(
+            valueListenable: servico.pendentes,
+            builder: (context, pendentes, _) => pendentes.isEmpty
+                ? const SizedBox.shrink()
+                : _Validar(pendentes.length, servico),
           ),
         ],
-      );
+      ),
+    );
+  }
 }
 
 class PainelInicio extends StatefulWidget {
@@ -55,16 +64,24 @@ class PainelInicio extends StatefulWidget {
   State<PainelInicio> createState() => _PainelInicioState();
 }
 
-/// De quanto tempo é a soma; o mês vem de [mesDoPainel].
+/// De quanto tempo é a soma do Início; o mês vem de [mesDoPainel].
+final janelaDoInicio = ValueNotifier(Janela.mes);
+
 enum Janela {
-  semana('Semana', 'na semana'),
-  mes('Mês', 'no mês'),
-  tresMeses('3 meses', 'em 3 meses'),
-  ano('Ano', 'no ano');
+  semana('Semana'),
+  mes('Mês'),
+  tresMeses('3 meses'),
+  ano('Ano');
 
-  const Janela(this.nome, this.quando);
+  const Janela(this.nome);
 
-  final String nome, quando;
+  final String nome;
+
+  String titulo(DateTime mes) => switch (this) {
+        Janela.mes => nomeDoMes(mes),
+        ano => '${mes.year}',
+        _ => ehMesAtual(mes) ? nome : '$nome, ${nomeDoMes(mes)}',
+      };
 
   /// [mes] é o dia 1. A semana são os 7 dias até hoje, ou até o fim do mês.
   DateTimeRange periodo(DateTime mes) {
@@ -82,11 +99,13 @@ enum Janela {
 }
 
 class _PainelInicioState extends State<PainelInicio> {
+  /// Com quantos meses de antes o mês é comparado.
+  static const _mesesDoNormal = 3;
+
   final _orcamentos = database.watchAllBudgets(hideArchived: true);
-  Janela _janela = Janela.mes;
 
   /// O que está na tela. Só muda quando o período novo já foi lido: nunca
-  /// mostra o número de um com o nome do outro.
+  /// mostra o número de um com o nome do outro. No mês, com os três de antes.
   ({
     Janela janela,
     DateTimeRange periodo,
@@ -99,21 +118,27 @@ class _PainelInicioState extends State<PainelInicio> {
     super.initState();
     _ler();
     mesDoPainel.addListener(_ler);
+    janelaDoInicio.addListener(_ler);
   }
 
   @override
   void dispose() {
     mesDoPainel.removeListener(_ler);
+    janelaDoInicio.removeListener(_ler);
     _leitura?.cancel();
     super.dispose();
   }
 
   void _ler() {
-    final janela = _janela;
+    final janela = janelaDoInicio.value;
     final periodo = janela.periodo(mesDoPainel.value);
     _leitura?.cancel();
-    _leitura = transacoesDe(periodo).listen((lista) => setState(
-        () => _lido = (janela: janela, periodo: periodo, lista: lista)));
+    final desde = janela == Janela.mes
+        ? DateTime(periodo.start.year, periodo.start.month - _mesesDoNormal)
+        : periodo.start;
+    _leitura = transacoesDe(DateTimeRange(start: desde, end: periodo.end))
+        .listen((lista) => setState(
+            () => _lido = (janela: janela, periodo: periodo, lista: lista)));
   }
 
   @override
@@ -128,183 +153,33 @@ class _PainelInicioState extends State<PainelInicio> {
           return const SizedBox(height: 420);
         }
         final periodo = lido.periodo;
-        final resumo = ResumoMes(lido.lista, carteiras);
-        final doMes =
-            lido.janela == Janela.mes ? orcamentos.data! : const <Budget>[];
-        final servico = PainelInicio.servicoDeTeste ?? servico_global.banco;
-        return Column(children: [
-          _Destaque(
-            janela: lido.janela,
-            aba: _janela,
-            periodo: periodo,
-            resumo: resumo,
-            orcamento: orcamentoDoMes(doMes),
-            aoTrocar: (nova) {
-              setState(() => _janela = nova);
-              _ler();
-            },
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: margem),
-            child: Column(children: [
-              ValueListenableBuilder<List<Pendente>>(
-                valueListenable: servico.pendentes,
-                builder: (context, pendentes, _) => pendentes.isEmpty
-                    ? const SizedBox.shrink()
-                    : _ParaValidar(pendentes, servico),
-              ),
-              if (resumo.ondeFoi.isNotEmpty) _OndeFoi(resumo, periodo, doMes),
-              if (resumo.entrou > 0 || resumo.saiu > 0)
-                _movimento(resumo, periodo),
-              if (lido.lista.isNotEmpty) _Ultimas(lido.lista),
-            ]),
-          ),
-        ]);
+        List<TransactionWithCategory> doDia(DateTime de, DateTime ate) => [
+              for (final i in lido.lista)
+                if (!i.transaction.dateCreated.isBefore(de) &&
+                    i.transaction.dateCreated.isBefore(ate))
+                  i,
+            ];
+        final mes = periodo.start;
+        final resumo =
+            ResumoMes(doDia(mes, diaMais(periodo.end, 1)), carteiras);
+        final doMes = lido.janela == Janela.mes;
+        final antes = [
+          if (doMes)
+            for (var m = 1; m <= _mesesDoNormal; m++)
+              ResumoMes(
+                  doDia(DateTime(mes.year, mes.month - m),
+                      DateTime(mes.year, mes.month - m + 1)),
+                  carteiras),
+        ];
+        return _Categorias(
+          resumo,
+          periodo,
+          orcamentos: doMes ? orcamentos.data! : const [],
+          aMais: doMes ? resumo.acimaDoNormal(antes) : null,
+        );
       },
     );
   }
-
-  Widget _movimento(ResumoMes resumo, DateTimeRange periodo) => Padding(
-        padding: const EdgeInsets.only(top: 18),
-        child: BlocoLista([
-          _total('Entrou', resumo.entrou, ExpenseIncome.income, periodo,
-              cor: resumo.entrou > 0 ? Tons.of(context).receita : null),
-          _total('Saiu', resumo.saiu, ExpenseIncome.expense, periodo),
-        ]),
-      );
-
-  Widget _total(
-          String nome, double valor, ExpenseIncome tipo, DateTimeRange periodo,
-          {Color? cor}) =>
-      Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => pushRoute(
-            context,
-            TransactionsSearchPage(
-              initialFilters: SearchFilters()
-                  .copyWith(dateTimeRange: periodo, expenseIncome: [tipo]),
-            ),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Row(children: [
-              Expanded(child: Letra(nome)),
-              Letra(dinheiro(context, valor),
-                  tamanho: 16, forte: true, cor: cor),
-            ]),
-          ),
-        ),
-      );
-}
-
-/// Número do período, uma frase e as abas.
-class _Destaque extends StatelessWidget {
-  const _Destaque({
-    required this.janela,
-    required this.aba,
-    required this.periodo,
-    required this.resumo,
-    required this.orcamento,
-    required this.aoTrocar,
-  });
-
-  final Janela janela;
-
-  /// A tocada agora; a leitura dela pode ainda estar chegando.
-  final Janela aba;
-  final DateTimeRange periodo;
-  final ResumoMes resumo;
-  final Budget? orcamento;
-  final ValueChanged<Janela> aoTrocar;
-
-  @override
-  Widget build(BuildContext context) => Column(children: [
-        orcamento == null ? _semLimite(context) : _livre(context, orcamento!),
-        const SizedBox(height: 14),
-        _Abas(aba, aoTrocar),
-        const SizedBox(height: 14),
-      ]);
-
-  Widget _semLimite(BuildContext context) => _numero(
-        context,
-        rotulo: 'Saiu ${janela.quando}',
-        valor: resumo.saiu,
-        frase: resumo.entrou > 0
-            ? 'entrou ${semCentavos(context, resumo.entrou)}'
-            : resumo.saiu > 0
-                ? ' '
-                : 'Nenhuma transação ${janela.quando}',
-      );
-
-  Widget _livre(BuildContext context, Budget o) {
-    final hoje = DateTime.now().justDay();
-    final emCurso = !hoje.isBefore(periodo.start) && !hoje.isAfter(periodo.end);
-    // Mês fechado: o período do orçamento que começa dentro dele.
-    final data = emCurso ? DateTime.now() : periodo.end;
-    final doOrcamento = getBudgetDate(o, data);
-    return GastoDoOrcamento(o, doOrcamento, builder: (context, gasto, limite) {
-      final livre = gasto == null ? null : limite - gasto;
-      final estourou = livre != null && livre < 0;
-      final dias = diasEntre(hoje, doOrcamento.end);
-      return _numero(
-        context,
-        rotulo: estourou
-            ? 'Passou do orçamento'
-            : doOrcamento.end.justDay().isBefore(hoje)
-                ? 'Sobrou no mês'
-                : 'Livre no mês',
-        valor: livre?.abs(),
-        cor: estourou ? Tons.estouro : null,
-        frase: gasto == null
-            ? ' '
-            : [
-                'saiu ${semCentavos(context, gasto)} de ${semCentavos(context, limite)}',
-                if (emCurso && livre! > 0)
-                  '${semCentavos(context, livre / dias)} por dia',
-              ].join('  ·  '),
-        abrir: () => pushRoute(
-            context, BudgetPage(budgetPk: o.budgetPk, dateForRange: data)),
-      );
-    });
-  }
-
-  Widget _numero(
-    BuildContext context, {
-    required String rotulo,
-    required double? valor,
-    required String frase,
-    Color? cor,
-    VoidCallback? abrir,
-  }) =>
-      Semantics(
-        button: abrir != null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: abrir,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(margem, 10, margem, 0),
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Letra(rotulo, fraca: true),
-                  const SizedBox(height: 2),
-                  if (valor == null)
-                    const Numero(' ', tamanho: 48)
-                  else
-                    NumeroRolante(dinheiro(context, valor, simbolo: true),
-                        tamanho: 48, cor: cor),
-                  const SizedBox(height: 4),
-                  Letra(frase, fraca: true, linhas: 2),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
 }
 
 class _Abas extends StatelessWidget {
@@ -315,7 +190,7 @@ class _Abas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.only(bottom: 14),
         child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.1,
             child: Row(children: [
@@ -358,244 +233,295 @@ class _Abas extends StatelessWidget {
       );
 }
 
-class _ParaValidar extends StatelessWidget {
-  const _ParaValidar(this.pendentes, this.servico);
+class _Validar extends StatelessWidget {
+  const _Validar(this.quantas, this.servico);
 
-  final List<Pendente> pendentes;
+  final int quantas;
   final ServicoBanco servico;
 
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
-    final n = pendentes.length;
-    final compras = pendentes.every((p) => p.transacao.amount < 0);
-    final carteiras = Provider.of<AllWallets>(context);
-    final contas = {for (final p in pendentes) p.carteira};
-    final soma = pendentes.fold<double>(
-        0,
-        (s, p) =>
-            s -
-            p.transacao.amount *
-                amountRatioToPrimaryCurrencyGivenPk(
-                    carteiras, p.transacao.walletFk));
-    return Semantics(
-      button: true,
-      child: Bloco(
-        dentro: const EdgeInsetsDirectional.fromSTEB(12, 12, 14, 12),
-        aoTocar: () => pushRoute(context, TelaValidar(servico: servico)),
-        child: Row(children: [
-          // Tela estreita ou letra grande: o texto vem antes do desenho.
-          if (MediaQuery.sizeOf(context).width >=
-              MediaQuery.textScalerOf(context).scale(330)) ...[
-            SizedBox(
-              width: n > 1 ? 68 : 40,
-              height: 40,
-              child: Stack(children: [
-                for (final (i, p) in pendentes.take(2).indexed)
-                  PositionedDirectional(
-                    start: i * 27,
-                    child: Container(
-                      decoration: ShapeDecoration(
-                        color: t.sup,
-                        shape: CircleBorder(
-                            side: BorderSide(
-                                color: t.sup,
-                                width: 3,
-                                strokeAlign: BorderSide.strokeAlignOutside)),
-                      ),
-                      child: IconeCategoria(p.subcategoria ?? p.categoria,
-                          tamanho: 23, circulo: true),
-                    ),
-                  ),
-              ]),
-            ),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Letra(
-                    '$n ${compras ? 'compra' : 'transaç'}${switch ((
-                      compras,
-                      n
-                    )) {
-                      (true, 1) => ' nova',
-                      (true, _) => 's novas',
-                      (false, 1) => 'ão nova',
-                      (false, _) => 'ões novas',
-                    }}',
-                    forte: true,
-                    linhas: 2),
-                Letra(
-                  [
-                    if (compras) dinheiro(context, soma),
-                    contas.length == 1
-                        ? contas.single
-                        : '${contas.length} contas',
-                  ].join(' · '),
-                  tamanho: 13,
-                  fraca: true,
-                ),
-              ],
+    final cor = t.sobreAcento;
+    return Tooltip(
+      message: 'Validar',
+      child: Semantics(
+        button: true,
+        label: 'Validar, $quantas',
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => pushRoute(context, TelaValidar(servico: servico)),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 6, margem - 8, 6),
+            child: Container(
+              height: 36,
+              padding: const EdgeInsetsDirectional.only(start: 9, end: 13),
+              decoration: BoxDecoration(
+                  color: t.acento, borderRadius: BorderRadius.circular(18)),
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: Row(children: [
+                  Icon(icone(Icons.inbox_outlined, Icons.inbox_rounded),
+                      size: 20, color: cor),
+                  const SizedBox(width: 5),
+                  Letra('$quantas', forte: true, cor: cor),
+                ]),
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: t.acento, borderRadius: BorderRadius.circular(18)),
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Letra('Validar',
-                  tamanho: 14, forte: true, cor: t.sobreAcento),
-            ),
-          ),
-        ]),
+        ),
       ),
     );
   }
 }
 
-/// Todas as categorias do período, da maior para a menor; no mês, com quanto
-/// resta do limite de cada uma.
-class _OndeFoi extends StatelessWidget {
-  const _OndeFoi(this.resumo, this.periodo, this.orcamentos);
+/// Os gráficos, que deslizam, e a lista das categorias, que fica. Tocar numa
+/// categoria acende ela no gráfico e abre as compras na lista.
+class _Categorias extends StatefulWidget {
+  const _Categorias(this.resumo, this.periodo,
+      {required this.orcamentos, required this.aMais});
 
   final ResumoMes resumo;
   final DateTimeRange periodo;
   final List<Budget> orcamentos;
 
+  /// Quanto cada categoria passou da média; nulo sem o que comparar.
+  final Map<String, double>? aMais;
+
+  @override
+  State<_Categorias> createState() => _CategoriasState();
+}
+
+class _CategoriasState extends State<_Categorias> {
+  /// O que passa disto fica num atalho para a lista inteira.
+  static const _maxCompras = 8;
+
+  String? _marcada;
+  int _grafico = 0;
+
+  void _marcar(String chave) =>
+      setState(() => _marcada = _marcada == chave ? null : chave);
+
   @override
   Widget build(BuildContext context) {
-    final categorias = [
-      for (final (c, valor) in resumo.ondeFoi)
-        (c, valor, orcamentoDaCategoria(orcamentos, c.categoryPk, periodo)),
+    final resumo = widget.resumo;
+    final categorias = resumo.ondeFoi;
+    if (categorias.isEmpty) {
+      return const SizedBox(
+        height: 326,
+        child: Center(child: Letra('Nenhum gasto', fraca: true)),
+      );
+    }
+    final fatias = fatiar(categorias);
+    final aMais = widget.aMais;
+    // Quem sumiu com a troca de período não fica marcado.
+    final marcada = fatias.any((f) => f.chave == _marcada) ? _marcada : null;
+    final maisFora = [
+      for (final (c, _) in categorias)
+        if (aMais?[c.categoryPk] case final valor?) (c, valor),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final graficos = [
+      Rosca(
+          fatias: fatias,
+          total: resumo.saiu,
+          marcada: marcada,
+          aoTocar: _marcar),
+      Caminho(
+          fatias: fatias,
+          entrou: resumo.entrou,
+          saiu: resumo.saiu,
+          marcada: marcada,
+          aoTocar: _marcar),
+      if (aMais != null)
+        ForaDoNormal(maisFora.firstOrNull?.$1, maisFora.firstOrNull?.$2 ?? 0),
     ];
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(children: [
-        Secao(
-          'Para onde foi',
-          atalho: 'Ver tudo',
-          aoTocar: () =>
-              pushRoute(context, const WalletDetailsPage(wallet: null)),
+    return Column(children: [
+      SizedBox(
+        height: 326,
+        // A lista logo abaixo diz tudo em texto ao leitor de tela.
+        child: ExcludeSemantics(
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.15,
+            child: PageView(
+              key: ValueKey(graficos.length),
+              onPageChanged: (i) => setState(() => _grafico = i),
+              children: [
+                for (final g in graficos)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: margem, vertical: 12),
+                    child: g,
+                  ),
+              ],
+            ),
+          ),
         ),
-        BlocoLista([
-          for (final (c, valor, limite) in categorias)
-            if (limite == null)
-              _linha(context, c, valor)
-            else
-              GastoDoOrcamento(
-                limite,
-                periodo,
-                builder: (context, gasto, total) =>
-                    _linha(context, c, gasto ?? valor, total),
-              ),
+      ),
+      _Pontos(graficos.length, _grafico),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: margem),
+        child: Column(children: [
+          for (final (c, valor) in categorias)
+            KeyedSubtree(
+              key: ValueKey(c.categoryPk),
+              child: switch (orcamentoDaCategoria(
+                  widget.orcamentos, c.categoryPk, widget.periodo)) {
+                null => _categoria(c, valor),
+                final limite => GastoDoOrcamento(
+                    limite,
+                    widget.periodo,
+                    builder: (context, gasto, total) =>
+                        _categoria(c, valor, resta: total - (gasto ?? valor)),
+                  ),
+              },
+            ),
         ]),
+      ),
+    ]);
+  }
+
+  Widget _categoria(TransactionCategory c, double valor, {double? resta}) {
+    final t = Tons.of(context);
+    final aberta = _marcada == c.categoryPk;
+    final fora = widget.aMais?[c.categoryPk];
+    return AnimatedSize(
+      duration: tempo(context, 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: Column(children: [
+        Semantics(
+          expanded: aberta,
+          child: _linha(
+            [
+              SizedBox(
+                  width: 34,
+                  child: Center(child: IconeCategoria(c, tamanho: 34))),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Row(children: [
+                  Flexible(child: Letra(c.name, tamanho: 17, forte: true)),
+                  if (fora != null) ...[
+                    const SizedBox(width: 10),
+                    Semantics(
+                      label: '${semCentavos(context, fora)} acima do normal',
+                      excludeSemantics: true,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7),
+                        decoration: BoxDecoration(
+                            color: t.marca,
+                            borderRadius: BorderRadius.circular(9)),
+                        child: Letra('+${semCentavos(context, fora)}',
+                            tamanho: 14, forte: true, cor: t.fundo),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
+              const SizedBox(width: 12),
+              Letra(semCentavos(context, valor), tamanho: 19, forte: true),
+            ],
+            altura: 52,
+            aoTocar: () => _marcar(c.categoryPk),
+          ),
+        ),
+        if (aberta) _compras(c, resta),
       ]),
     );
   }
 
-  Widget _linha(BuildContext context, TransactionCategory c, double valor,
-      [double? limite]) {
-    final t = Tons.of(context);
-    final resta = limite == null ? null : limite - valor;
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => pushRoute(
-          context,
-          TransactionsSearchPage(
-            initialFilters: SearchFilters().copyWith(
-              dateTimeRange: periodo,
-              categoryPks: [c.categoryPk],
-              expenseIncome: [ExpenseIncome.expense],
-            ),
-          ),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 66),
-          child: Row(children: [
-            IconeCategoria(c, circulo: true),
-            const SizedBox(width: 12),
+  Widget _compras(TransactionCategory c, double? resta) {
+    final compras = widget.resumo.comprasDe(c.categoryPk);
+    final resto = compras.length - _maxCompras;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 48, bottom: 10),
+      child: Column(children: [
+        if (resta != null)
+          _linha([
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Letra(c.name, tamanho: 16, forte: true),
-                  Letra('${(valor / resumo.saiu * 100).round()}%',
-                      tamanho: 13, fraca: true),
-                ],
+                child: Letra(resta < 0 ? 'Passou do limite' : 'Resta do limite',
+                    fraca: true)),
+            Letra(semCentavos(context, resta.abs()),
+                forte: true,
+                cor: resta < 0 ? Tons.estouro : Tons.of(context).receita),
+          ]),
+        for (final (t, valor) in compras.take(_maxCompras))
+          _linha(
+            [
+              Expanded(
+                  child: Letra(t.name.isEmpty
+                      ? getWordedDateShort(t.dateCreated)
+                      : t.name)),
+              if (t.name.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Letra(getWordedDateShort(t.dateCreated),
+                    tamanho: 13, fraca: true),
+              ],
+              const SizedBox(width: 12),
+              Letra(dinheiro(context, valor), forte: true),
+            ],
+            aoTocar: () => pushRoute(
+              context,
+              AddTransactionPage(
+                transaction: t,
+                routesToPopAfterDelete: RoutesToPopAfterDelete.One,
               ),
             ),
-            const SizedBox(width: 12),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Letra(dinheiro(context, valor), tamanho: 17, forte: true),
-                if (resta != null)
-                  Letra(
-                    '${resta < 0 ? 'passou' : 'resta'} ${semCentavos(context, resta.abs())}',
-                    tamanho: 13,
-                    cor: resta < 0
-                        ? Tons.estouro
-                        : valor >= limite! * 0.8
-                            ? t.marca
-                            : t.receita,
-                  ),
-              ],
+          ),
+        if (resto > 0)
+          _linha(
+            [Letra('Mais $resto', forte: true)],
+            aoTocar: () => pushRoute(
+              context,
+              TransactionsSearchPage(
+                initialFilters: SearchFilters().copyWith(
+                  dateTimeRange: widget.periodo,
+                  categoryPks: [c.categoryPk],
+                  expenseIncome: [ExpenseIncome.expense],
+                ),
+              ),
             ),
-          ]),
-        ),
-      ),
+          ),
+      ]),
     );
   }
+
+  Widget _linha(List<Widget> filhos,
+          {double altura = 46, VoidCallback? aoTocar}) =>
+      Semantics(
+        button: aoTocar != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: aoTocar,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: altura),
+            child: Row(children: filhos),
+          ),
+        ),
+      );
 }
 
-/// As últimas transações do mês; o título leva a Dias.
-class _Ultimas extends StatelessWidget {
-  const _Ultimas(this.lista);
+class _Pontos extends StatelessWidget {
+  const _Pontos(this.quantos, this.atual);
 
-  final List<TransactionWithCategory> lista;
+  final int quantos, atual;
 
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
-    final agora = DateTime.now();
-    final ultimas = [
-      for (final i in lista)
-        if (i.transaction.paid && !i.transaction.dateCreated.isAfter(agora)) i,
-    ]..sort((a, b) =>
-        b.transaction.dateCreated.compareTo(a.transaction.dateCreated));
-    if (ultimas.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(children: [
-        Secao('Últimas', atalho: 'Ver todas', aoTocar: () {
-          pageNavigationFrameworkKey.currentState?.changePage(1);
-        }),
-        for (final TransactionWithCategory(:transaction, :category)
-            in ultimas.take(4))
-          LinhaValor(
-            categoria: category,
-            nome: transaction.name.isEmpty ? category.name : transaction.name,
-            detalhe: getWordedDateShort(transaction.dateCreated),
-            valor: (transaction.income ? '+' : '') +
-                dinheiro(context, transaction.amount.abs()),
-            cor: transaction.income ? t.receita : null,
-            aoTocar: () => pushRoute(
-              context,
-              AddTransactionPage(
-                transaction: transaction,
-                routesToPopAfterDelete: RoutesToPopAfterDelete.One,
-              ),
-            ),
+      padding: const EdgeInsets.only(top: 2, bottom: 12),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var i = 0; i < quantos; i++)
+          AnimatedContainer(
+            duration: tempo(context, 220),
+            curve: Curves.easeOutCubic,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == atual ? 22 : 7,
+            height: 7,
+            decoration: BoxDecoration(
+                color: i == atual ? t.acento : t.trilho,
+                borderRadius: BorderRadius.circular(4)),
           ),
       ]),
     );

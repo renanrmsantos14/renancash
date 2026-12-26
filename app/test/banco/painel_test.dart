@@ -4,6 +4,7 @@ library;
 import 'package:budget/banco/painel/barra.dart';
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/editar.dart';
+import 'package:budget/banco/painel/graficos.dart';
 import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/painel/mais.dart';
 import 'package:budget/banco/painel/mes.dart';
@@ -148,6 +149,7 @@ void main() {
       await database.createOrUpdateCategory(c.copyWith(order: i));
     }
     mesDoPainel.value = esteMes;
+    janelaDoInicio.value = Janela.mes;
     PainelInicio.servicoDeTeste = ServicoFalso(estado());
   });
 
@@ -191,18 +193,54 @@ void main() {
       expect(diasEntre(DateTime(2026, 12), fim), 31);
     });
 
-    test('orçamento do mês: só o mensal de gasto sem recorte', () {
-      final certo = orcamento('certo');
-      expect(
-          orcamentoDoMes([
-            orcamento('categoria', categorias: ['mercado']),
-            orcamento('menos', menos: ['almoco']),
-            orcamento('renda', renda: true),
-            orcamento('semanal', repete: BudgetReoccurence.weekly),
-            certo,
-          ]),
-          certo);
-      expect(orcamentoDoMes([orcamento('zero', valor: 0)]), isNull);
+    test('acima do normal: média dos meses, sem ninharia nem mês vazio', () {
+      ResumoMes mes(Map<String, double> gastos) => ResumoMes([
+            for (final MapEntry(key: cat, value: v) in gastos.entries)
+              TransactionWithCategory(
+                  category: categoria(cat, cat),
+                  transaction: t('$cat$v', -v, cat: cat),
+                  objectiveLoan: null),
+          ], carteiras);
+      final agora = mes({'mercado': 500, 'almoco': 240, 'luz': 115, 'bala': 9});
+      final antes = [
+        mes({'mercado': 480, 'almoco': 90, 'luz': 100}),
+        mes({'mercado': 520, 'luz': 100}),
+        mes({'mercado': 500, 'almoco': 150, 'luz': 100}),
+      ];
+      // Média do almoço: (90 + 0 + 150) / 3. A luz subiu só 15%; a bala é
+      // gasto novo, mas pesa 1%.
+      expect(agora.acimaDoNormal(antes), {'almoco': 160.0});
+      expect(agora.acimaDoNormal([antes.first, mes({}), antes.last]), isNull);
+    });
+
+    test('fatias: as maiores e o resto junto', () {
+      List<(TransactionCategory, double)> n(int quantas) => [
+            for (var i = quantas; i > 0; i--) (categoria('$i', 'C$i'), i * 10.0)
+          ];
+      expect(fatiar(n(6)).map((f) => f.nome), hasLength(6));
+      expect(fatiar(n(6)).last.nome, 'C1');
+      final oito = fatiar(n(8));
+      expect(oito, hasLength(6));
+      expect((oito.last.nome, oito.last.valor), ('Outros', 60.0));
+    });
+
+    testWidgets('fatias da mesma cor se distinguem', (tester) async {
+      late List<Color> cores;
+      await tester.pumpWidget(Builder(builder: (context) {
+        cores = [
+          for (final f in fatiar([
+            (categoria('a', 'A', cor: '0xff66bb6a'), 3),
+            (categoria('b', 'B', cor: '0xff66bb6a').copyWith(order: 1), 2),
+            (categoria('c', 'C', cor: '0xff4caf50').copyWith(order: 2), 1),
+          ]))
+            f.cor(context),
+        ];
+        return const SizedBox();
+      }));
+      final matizes = [for (final c in cores) HSLColor.fromColor(c).hue]
+        ..sort();
+      expect(matizes[1] - matizes[0], greaterThan(25));
+      expect(matizes[2] - matizes[1], greaterThan(25));
     });
   });
 
@@ -263,40 +301,79 @@ void main() {
         body: SingleChildScrollView(
             child: Column(children: [TopoInicio(), PainelInicio()])));
 
-    testWidgets('com orçamento mostra o que sobra; trocar o mês troca tudo',
+    testWidgets('trocar o mês troca tudo; o que passou da média é avisado',
         (tester) async {
-      await tester.runAsync(() async {
-        await gravar([
-          t('a', -250),
-          t('b', -400, em: DateTime(mesPassado.year, mesPassado.month, 10)),
-        ]);
-        await database.createOrUpdateBudget(orcamento('1'),
-            updateSharedEntry: false);
-      });
+      await tester.runAsync(() => gravar([
+            t('a', -250),
+            t('b', -30, cat: 'almoco'),
+            for (var m = 1; m <= 3; m++)
+              t('m$m', -100, em: DateTime(hoje.year, hoje.month - m, 10)),
+          ]));
       await abrirTela(tester, inicio);
-      expect(find.text('Livre no mês'), findsOneWidget);
-      expect(destaque('750'), findsOneWidget);
-      expect(find.textContaining('por dia'), findsOneWidget);
+      expect(destaque('280'), findsOneWidget);
+      expect(find.text('+150 BRL'), findsOneWidget);
+      expect(find.byType(ForaDoNormal), findsNothing);
+      for (var i = 0; i < 2; i++) {
+        await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+        await esperar(tester);
+      }
+      expect(find.text('Mercado, acima do seu normal'), findsOneWidget);
+      expect(destaque('+150'), findsOneWidget);
 
+      // Mês passado: faltam meses de antes para comparar.
       escolherMes(mesPassado);
       await esperar(tester);
-      expect(find.text('Sobrou no mês'), findsOneWidget);
-      expect(destaque('600'), findsOneWidget);
-
-      // Mês que ainda não acabou não "sobrou".
-      escolherMes(DateTime(hoje.year, hoje.month + 1));
-      await esperar(tester);
-      expect(find.text('Livre no mês'), findsOneWidget);
-      expect(find.textContaining('por dia'), findsNothing);
+      expect(destaque('100'), findsOneWidget);
+      expect(find.textContaining('+'), findsNothing);
       await fechar(tester);
     });
 
-    testWidgets('sem orçamento nem transação explica em vez de zerar',
+    for (final (gasto, palavra, valor) in [
+      (-250.0, 'sobrou', '750 BRL'),
+      (-1200.0, 'faltou', '200 BRL'),
+    ]) {
+      testWidgets('caminho: diz o que $palavra', (tester) async {
+        await tester.runAsync(() => gravar([
+              t('a', gasto),
+              t('s', 1000, cat: 'salario'),
+            ]));
+        await abrirTela(tester, inicio);
+        await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+        await esperar(tester);
+        expect(find.text(palavra), findsOneWidget);
+        expect(find.text(valor), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await fechar(tester);
+      });
+    }
+
+    testWidgets('tocar na fatia marca a categoria e abre as compras',
         (tester) async {
+      await tester.runAsync(() => gravar([
+            t('a', -300),
+            t('b', -100, cat: 'almoco'),
+          ]));
       await abrirTela(tester, inicio);
-      expect(find.text('Saiu no mês'), findsOneWidget);
-      expect(find.text('Nenhuma transação no mês'), findsOneWidget);
-      expect(find.text('Validar'), findsNothing);
+      // Três horas do relógio: dentro dos 75% do mercado.
+      final rosca = tester.getRect(find.byType(Rosca));
+      final raio = rosca.shortestSide / 2 - 29;
+      await tester.tapAt(rosca.center + Offset(raio, 0));
+      await esperar(tester);
+      expect(destaque('300'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsOneWidget);
+      // Dez e meia: o almoço.
+      await tester.tapAt(rosca.center + Offset(-raio * .7, -raio * .7));
+      await esperar(tester);
+      expect(destaque('100'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsNothing);
+      expect(find.text('Exemplo b'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('sem orçamento nem transação explica', (tester) async {
+      await abrirTela(tester, inicio);
+      expect(find.text('Nenhum gasto'), findsOneWidget);
+      expect(find.byTooltip('Validar'), findsNothing);
       expect(tester.takeException(), isNull);
       await fechar(tester);
     });
@@ -314,36 +391,54 @@ void main() {
           ]));
       mesDoPainel.value = DateTime(2025, 5);
       await abrirTela(tester, inicio);
-      expect(find.text('Saiu no mês'), findsOneWidget);
       expect(destaque('140'), findsOneWidget);
 
-      for (final (aba, total) in [
-        ('Semana', '10'),
-        ('3 meses', '1,540'),
-        ('Ano', '6,540'),
+      var titulo = 'May 2025';
+      for (final (aba, total, novo) in [
+        ('Semana', '10', 'Semana, May 2025'),
+        ('3 meses', '1,540', '3 meses, May 2025'),
+        ('Ano', '6,540', '2025'),
       ]) {
+        await tester.tap(find.text(titulo));
+        await esperar(tester);
         await tester.tap(find.text(aba));
         await esperar(tester);
         expect(destaque(total), findsOneWidget, reason: aba);
+        expect(find.text(novo), findsOneWidget);
+        titulo = novo;
       }
       await fechar(tester);
     });
 
-    testWidgets('todas as categorias, com quanto resta onde há limite',
+    testWidgets(
+        'tocar na categoria abre ali quanto resta do limite e as compras',
         (tester) async {
       await tester.runAsync(() async {
-        await gravar([t('a', -250), t('b', -30, cat: 'almoco')]);
+        await gravar([
+          t('a', -200),
+          t('c', -50),
+          t('b', -30, cat: 'almoco'),
+        ]);
         await database.createOrUpdateBudget(
             orcamento('1', valor: 400, categorias: ['mercado']),
             updateSharedEntry: false);
       });
       await abrirTela(tester, inicio);
-      // Na categoria e em Últimas.
-      expect(find.text('250 BRL'), findsNWidgets(2));
-      expect(find.text('resta 150 BRL'), findsOneWidget);
-      expect(find.text('89%'), findsOneWidget);
-      expect(find.text('Almoço'), findsWidgets);
-      expect(find.text('11%'), findsOneWidget);
+      expect(find.text('250 BRL'), findsOneWidget);
+      expect(find.text('30 BRL'), findsOneWidget);
+
+      await tester.tap(find.text('250 BRL'));
+      await esperar(tester);
+      expect(find.text('Resta do limite'), findsOneWidget);
+      expect(find.text('150 BRL'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsOneWidget);
+      expect(find.text('Exemplo c'), findsOneWidget);
+
+      // Abrir outra fecha a primeira.
+      await tester.tap(find.text('30 BRL'));
+      await esperar(tester);
+      expect(find.text('Exemplo b'), findsOneWidget);
+      expect(find.text('Exemplo a'), findsNothing);
       await fechar(tester);
     });
 
@@ -352,10 +447,10 @@ void main() {
       final servico = PainelInicio.servicoDeTeste! as ServicoFalso;
       servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
       await abrirTela(tester, inicio);
-      expect(find.text('Validar'), findsOneWidget);
+      expect(find.byTooltip('Validar'), findsOneWidget);
       servico.pendentes.value = const [];
       await esperar(tester);
-      expect(find.text('Validar'), findsNothing);
+      expect(find.byTooltip('Validar'), findsNothing);
       await fechar(tester);
     });
   });
