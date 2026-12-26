@@ -19,6 +19,7 @@ TransacaoParaDivida _t(
   String categoria = categoriaAClassificar,
   String? subcategoria,
   String? emprestimo,
+  String carteira = 'mb:corrente',
 }) =>
     (
       chave: 'mb:$id',
@@ -27,6 +28,7 @@ TransacaoParaDivida _t(
       categoria: categoria,
       subcategoria: subcategoria,
       emprestimo: emprestimo,
+      carteira: carteira,
     );
 
 void main() {
@@ -39,7 +41,7 @@ void main() {
   };
   Map<String, SugestaoDeDivida> sugerir(
     List<TransacaoParaDivida> locais, {
-    Set<String> emprestimos = const {'pai', 'mae'},
+    Map<String, String> emprestimos = const {'pai': 'Pai', 'mae': 'Mãe'},
     Set<String>? pendentes,
     Map<String, String> contrapartes = nomes,
   }) =>
@@ -94,7 +96,7 @@ void main() {
     expect(
         sugerir(
           [_t('a', 5000, emprestimo: 'pai'), _t('b', 3000)],
-          emprestimos: const {'mae'},
+          emprestimos: const {'mae': 'Mãe'},
         ),
         isEmpty);
   });
@@ -141,5 +143,87 @@ void main() {
       pendentes: {'mb:a', 'mb:d', 'mb:e'},
     );
     expect(s.keys, ['mb:e']);
+  });
+
+  group('a conta que é de outra pessoa', () {
+    // 'x', 'y', 'z' e 'w' não têm nome de pessoa: só a carteira diz de quem são.
+    test('quase tudo validado nela é do mesmo empréstimo: sugere', () {
+      final s = sugerir(
+        [
+          _t('x', -5000,
+              carteira: 'mb:pai', categoria: 'paguei', emprestimo: 'pai'),
+          _t('y', 9000, carteira: 'mb:pai', emprestimo: 'pai'),
+          _t('v', 1200, carteira: 'mb:pai', emprestimo: 'pai'),
+          _t('z', -700, carteira: 'mb:pai'),
+          _t('w', -300),
+        ],
+        pendentes: {'mb:z', 'mb:w'},
+      );
+      expect(s.keys, ['mb:z']);
+      expect(s['mb:z'],
+          (emprestimo: 'pai', categoria: 'paguei', subcategoria: null));
+    });
+
+    test('uma só validada não basta', () {
+      expect(
+          sugerir(
+            [
+              _t('x', -5000, carteira: 'mb:pai', emprestimo: 'pai'),
+              _t('z', -700, carteira: 'mb:pai'),
+            ],
+            pendentes: {'mb:z'},
+          ),
+          isEmpty);
+    });
+
+    test('na conta do dia a dia, onde a maioria não é empréstimo, não sugere',
+        () {
+      expect(
+          sugerir(
+            [
+              _t('x', -5000, emprestimo: 'pai'),
+              _t('y', -5000, emprestimo: 'pai'),
+              _t('w', -100),
+              _t('v', -100),
+              _t('z', -700),
+            ],
+            pendentes: {'mb:z'},
+          ),
+          isEmpty);
+    });
+
+    test('a pessoa vale mais que a conta', () {
+      final s = sugerir(
+        [
+          _t('x', -5000, carteira: 'mb:pai', emprestimo: 'pai'),
+          _t('y', 9000, carteira: 'mb:pai', emprestimo: 'pai'),
+          _t('a', 100, emprestimo: 'mae'),
+          _t('b', 3000, carteira: 'mb:pai'),
+        ],
+        pendentes: {'mb:b'},
+      );
+      expect(s['mb:b']!.emprestimo, 'mae');
+    });
+  });
+
+  group('o nome do empréstimo no nome da pessoa', () {
+    test('bate inteiro, sem acento nem caixa: sugere', () {
+      final s = sugerir([_t('c', 3000)],
+          emprestimos: const {'m': 'maria', 'pai': 'Pai'});
+      expect(s['mb:c']!.emprestimo, 'm');
+    });
+
+    test('dois empréstimos batem: não escolhe', () {
+      expect(
+          sugerir([_t('c', 3000)],
+              emprestimos: const {'m': 'Maria', 'e': 'Exemplo'}),
+          isEmpty);
+    });
+
+    test('nome curto demais ou só um pedaço de palavra não conta', () {
+      expect(
+          sugerir([_t('c', 3000)], emprestimos: const {'m': 'Ma', 'e': 'Exem'}),
+          isEmpty);
+    });
   });
 }

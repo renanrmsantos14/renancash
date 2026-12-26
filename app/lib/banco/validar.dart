@@ -10,7 +10,7 @@ import 'package:budget/pages/addTransactionPage.dart' show addAssociatedTitles;
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:drift/drift.dart';
 
-/// Com "Outra", duas linhas de quatro.
+/// Quantas categorias a fila guarda como atalho; a tela mostra as que cabem na grade.
 const quantosAtalhos = 7;
 
 class Pendente {
@@ -24,6 +24,7 @@ class Pendente {
     this.categoriaDaDivida,
     this.subcategoriaDaDivida,
     this.atalhos = const [],
+    this.emprestimos = const [],
   });
 
   final Transaction transacao;
@@ -38,7 +39,7 @@ class Pendente {
   final TransactionCategory? categoria;
   final TransactionCategory? subcategoria;
 
-  /// Empréstimo sugerido: aquele a que o usuário ligou, por último, outra transação da mesma pessoa.
+  /// Empréstimo sugerido (ver [sugerirDividas]): pela pessoa, pelo nome ou pela conta. Só vale se ele confirmar.
   final Objective? divida;
 
   /// A categoria que ele usou nesse empréstimo, no mesmo sentido. Só vale se a dívida for aceita.
@@ -48,12 +49,13 @@ class Pendente {
   /// As categorias que ele mais usa, para escolher com um toque.
   final List<TransactionCategory> atalhos;
 
+  /// Os empréstimos abertos, para escolher a pessoa com um toque.
+  final List<Objective> emprestimos;
+
   String get chave => transacao.transactionPk;
 
   /// Dá para confirmar sem escolher categoria?
-  bool pronta({required bool comDivida}) =>
-      categoria != null ||
-      comDivida && divida != null && categoriaDaDivida != null;
+  bool get pronta => categoria != null;
 }
 
 /// Quem pagou ou recebeu, por transação do app, quando o banco informa.
@@ -96,9 +98,10 @@ Future<(Set<String>, List<Pendente>)> lerPendentes(DadosBanco dados) async {
           categoria: t.categoryFk,
           subcategoria: t.subCategoryFk,
           emprestimo: t.objectiveLoanFk,
+          carteira: t.walletFk,
         ),
     ],
-    emprestimos: emprestimos.keys.toSet(),
+    emprestimos: {for (final o in emprestimos.values) o.objectivePk: o.name},
     pendentes: fila,
   );
   final categorias = {
@@ -124,6 +127,7 @@ Future<(Set<String>, List<Pendente>)> lerPendentes(DadosBanco dados) async {
   final carteiras = {
     for (final w in await database.getAllWallets()) w.walletPk: w.name,
   };
+  final abertos = emprestimos.values.toList();
   final pendentes = [
     for (final t in linhas)
       if (fila.contains(t.transactionPk))
@@ -132,6 +136,7 @@ Future<(Set<String>, List<Pendente>)> lerPendentes(DadosBanco dados) async {
           carteira: carteiras[t.walletFk] ?? '',
           pessoa: pessoas[t.transactionPk],
           atalhos: atalhos,
+          emprestimos: abertos,
           categoria: t.categoryFk == categoriaAClassificar
               ? null
               : categorias[t.categoryFk],
@@ -150,19 +155,72 @@ Future<void> _gravar(Transaction t) async {
       insert: false, updateSharedEntry: false);
 }
 
-/// Confirma como está. Com a dívida aceita, liga ao empréstimo e, se a transação ainda não tem categoria, usa a do
-/// exemplo.
-Future<void> gravarValidacao(Pendente p, {required bool comDivida}) async {
-  final divida = comDivida ? p.divida : null;
-  if (divida == null) return;
-  final semCategoria = p.categoria == null && p.categoriaDaDivida != null;
+/// Liga a um empréstimo: o escolhido ou, com [nome], o de uma pessoa nova. A transação sai dos gastos e dos ganhos
+/// (o app não conta o que está em empréstimo). Sem categoria, fica com a do exemplo ou, sem exemplo, em "Não sei":
+/// "A classificar" é só de quem espera na fila.
+Future<void> gravarEmprestimo(Pendente p,
+    {Objective? emprestimo, String? nome}) async {
+  final chave = emprestimo?.objectivePk ??
+      await _emprestimoDe(nome!, emprestei: !p.transacao.income);
+  if (p.categoria != null) {
+    await _gravar(p.transacao.copyWith(objectiveLoanFk: Value(chave)));
+    return;
+  }
+  final sugerida = chave == p.divida?.objectivePk ? p.categoriaDaDivida : null;
+  if (sugerida == null) await garantirCategorias();
   await _gravar(p.transacao.copyWith(
-    objectiveLoanFk: Value(divida.objectivePk),
-    categoryFk: semCategoria ? p.categoriaDaDivida!.categoryPk : null,
-    subCategoryFk: semCategoria
-        ? Value(p.subcategoriaDaDivida?.categoryPk)
-        : const Value.absent(),
+    objectiveLoanFk: Value(chave),
+    categoryFk: sugerida?.categoryPk ?? categoriaNaoSei,
+    subCategoryFk:
+        Value(sugerida == null ? null : p.subcategoriaDaDivida?.categoryPk),
   ));
+}
+
+/// O empréstimo aberto com esse nome, ou um novo, igual aos que o Cashew cria sem valor combinado.
+Future<String> _emprestimoDe(String nome, {required bool emprestei}) async {
+  final abertos = await database.getAllObjectives(
+      objectiveType: ObjectiveType.loan, isArchived: false);
+  final igual =
+      abertos.where((o) => normalizar(o.name) == normalizar(nome)).firstOrNull;
+  if (igual != null) return igual.objectivePk;
+  final linha = await database.createOrUpdateObjective(
+    insert: true,
+    Objective(
+      objectivePk: '-1',
+      type: ObjectiveType.loan,
+      name: nome.trim(),
+      amount: 0,
+      order: (await database.getTotalCountOfObjectives(
+                  objectiveType: ObjectiveType.loan))
+              .first ??
+          0,
+      dateCreated: DateTime.now(),
+      // Como o Cashew: dinheiro que saiu abre "emprestei"; o que entrou, "peguei emprestado".
+      income: emprestei,
+      pinned: true,
+      archived: false,
+      walletFk: carteiraPrincipal,
+      iconName: 'image.png',
+    ),
+  );
+  return (await database.getObjectiveFromRowId(linha)).objectivePk;
+}
+
+/// Desfaz o que a tela gravou: [p] (e [par], em "os dois não contam") volta inteira ao que era na fila. O empréstimo
+/// criado nessa gravação some se ficou vazio, para um nome digitado errado não sobrar na lista.
+Future<void> gravarComoEra(Pendente p, [Transaction? par]) async {
+  final ligada = (await database.getTransactionFromPk(p.chave)).objectiveLoanFk;
+  await _gravar(p.transacao);
+  if (par != null) await _gravar(par);
+  if (ligada == null ||
+      ligada == p.transacao.objectiveLoanFk ||
+      p.emprestimos.any((o) => o.objectivePk == ligada)) {
+    return;
+  }
+  if ((await database.getAllTransactionsBelongingToObjective(ligada)).isEmpty) {
+    await database.deleteObjective(
+        null, await database.getObjectiveInstance(ligada));
+  }
 }
 
 Future<void> gravarNaoSei(Pendente p) async {
@@ -170,6 +228,7 @@ Future<void> gravarNaoSei(Pendente p) async {
   await _gravar(p.transacao.copyWith(
     categoryFk: categoriaNaoSei,
     subCategoryFk: const Value(null),
+    objectiveLoanFk: const Value(null),
   ));
 }
 
@@ -180,6 +239,8 @@ Future<void> gravarCategoria(Pendente p, TransactionCategory escolhida) async {
   await _gravar(p.transacao.copyWith(
     categoryFk: principal ?? escolhida.categoryPk,
     subCategoryFk: Value(principal == null ? null : escolhida.categoryPk),
+    // Escolheu gasto: se estava num empréstimo, sai dele, senão não contaria.
+    objectiveLoanFk: const Value(null),
   ));
   if (p.pessoa == null && p.transacao.name.trim().isNotEmpty) {
     await addAssociatedTitles(p.transacao.name, escolhida);

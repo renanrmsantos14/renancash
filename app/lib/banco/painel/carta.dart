@@ -1,5 +1,4 @@
-/// Carta que se arrasta para o lado: direita confirma, esquerda pula. "Não sei"
-/// sai por baixo.
+/// Carta que se arrasta para o lado: direita confirma, esquerda deixa para depois.
 library;
 
 import 'dart:math' show max;
@@ -9,7 +8,7 @@ import 'package:budget/banco/painel/pele.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-enum Saida { esquerda, direita, baixo }
+enum Saida { esquerda, direita }
 
 class CartaArrastavel extends StatefulWidget {
   const CartaArrastavel({
@@ -84,7 +83,6 @@ class CartaArrastavelState extends State<CartaArrastavel>
       switch (saida) {
         Saida.esquerda => Offset(-tela.width * 1.08, _onde.dy),
         Saida.direita => Offset(tela.width * 1.08, _onde.dy),
-        Saida.baixo => Offset(0, tela.height * 0.6),
       },
       180,
       Curves.easeInQuad,
@@ -147,7 +145,7 @@ class CartaArrastavelState extends State<CartaArrastavel>
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Letra(
-                          direita ? 'Confirmar' : 'Pular',
+                          direita ? 'Confirmar' : 'Depois',
                           forte: true,
                           cor: direita ? t.sobreAcento : t.texto,
                         ),

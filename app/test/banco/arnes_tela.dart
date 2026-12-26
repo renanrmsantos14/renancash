@@ -108,11 +108,31 @@ class ServicoFalso implements ServicoBanco {
   }
 
   @override
-  Future<String?> validar(Pendente p, {required bool comDivida}) async {
-    chamadas.add('validar ${p.chave} ${comDivida ? 'com' : 'sem'} dívida');
+  Future<String?> validar(Pendente p, {TransactionCategory? categoria}) async {
+    chamadas.add(
+        'validar ${p.chave}${categoria == null ? '' : ' em ${categoria.categoryPk}'}');
     await gravacao;
     if (erroDeValidar != null) return erroDeValidar;
     _tirar(p);
+    return null;
+  }
+
+  @override
+  Future<String?> emprestar(Pendente p,
+      {Objective? emprestimo, String? nome}) async {
+    chamadas.add(
+        'emprestar ${p.chave} ${emprestimo?.objectivePk ?? 'novo: $nome'}');
+    await gravacao;
+    if (erroDeValidar != null) return erroDeValidar;
+    _tirar(p);
+    return null;
+  }
+
+  @override
+  Future<String?> desfazer(Pendente p,
+      {Transaction? par, bool parNaFila = false}) async {
+    chamadas.add('desfazer ${p.chave}');
+    pendentes.value = [p, ...pendentes.value];
     return null;
   }
 
@@ -185,6 +205,7 @@ Pendente pendente(
   TransactionCategory? categoriaDaDivida,
   String? pessoa,
   List<TransactionCategory> atalhos = const [],
+  List<String> emprestimos = const [],
 }) =>
     Pendente(
       transacao: Transaction(
@@ -203,21 +224,26 @@ Pendente pendente(
       pessoa: pessoa,
       atalhos: atalhos,
       categoria: em,
-      divida: divida == null
-          ? null
-          : Objective(
-              objectivePk: divida,
-              type: ObjectiveType.loan,
-              name: divida,
-              amount: 0,
-              order: 0,
-              dateCreated: DateTime(2026),
-              income: false,
-              pinned: true,
-              archived: false,
-              walletFk: '0',
-            ),
+      divida: divida == null ? null : emprestimo(divida),
+      emprestimos: [
+        if (divida != null) emprestimo(divida),
+        for (final nome in emprestimos) emprestimo(nome),
+      ],
       categoriaDaDivida: categoriaDaDivida,
+    );
+
+/// Empréstimo aberto com a pessoa; a chave é o próprio nome.
+Objective emprestimo(String nome) => Objective(
+      objectivePk: nome,
+      type: ObjectiveType.loan,
+      name: nome,
+      amount: 0,
+      order: 0,
+      dateCreated: DateTime(2026),
+      income: false,
+      pinned: true,
+      archived: false,
+      walletFk: '0',
     );
 
 Map<String, dynamic> contaJson(

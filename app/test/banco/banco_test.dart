@@ -2260,11 +2260,11 @@ void main() {
       expect((await uma('velha')).categoryFk, 'comida');
       expect(pendente('b').categoria!.categoryPk, 'comida');
       expect(pendente('b').carteira, 'Cartão');
-      expect(pendente('b').pronta(comDivida: false), isTrue);
+      expect(pendente('b').pronta, isTrue);
       // Atalhos: as categorias de verdade mais usadas; "A classificar" e ajuste de saldo ficam de fora.
       expect(pendente('a').atalhos.map((c) => c.categoryPk), ['comida']);
       expect(pendente('a').categoria, isNull);
-      expect(pendente('a').pronta(comDivida: true), isFalse);
+      expect(pendente('a').pronta, isFalse);
       expect(arquivo()['aValidar'],
           unorderedEquals(['mb:a', 'mb:b', 'mb:velha-sem']));
     });
@@ -2341,7 +2341,7 @@ void main() {
       await sincronizar();
       final antes = await uma('a');
 
-      expect(await banco.validar(pendente('a'), comDivida: true), isNull);
+      expect(await banco.validar(pendente('a')), isNull);
 
       expect(fila(), ['mb:b']);
       expect(await uma('a'), antes);
@@ -2393,7 +2393,7 @@ void main() {
       expect(fila(), ['mb:a']);
       expect(pendente('a').categoria!.categoryPk, 'comida');
       expect(pendente('a').subcategoria!.categoryPk, 'padoca');
-      expect(pendente('a').pronta(comDivida: false), isTrue);
+      expect(pendente('a').pronta, isTrue);
 
       servidor.transacoes = [compra('a'), compra('b')];
       await sincronizar();
@@ -2425,7 +2425,7 @@ void main() {
       // O usuário liga pelo Cashew: empréstimo e categoria.
       await salvar((await uma('a'))
           .copyWith(categoryFk: 'recebi', objectiveLoanFk: const Value('pai')));
-      expect(await banco.validar(pendente('a'), comDivida: true), isNull);
+      expect(await banco.validar(pendente('a')), isNull);
 
       servidor.transacoes = [
         pix('a', 50, 'João Exemplo'),
@@ -2437,16 +2437,16 @@ void main() {
 
       expect(pendente('b').divida!.objectivePk, 'pai');
       expect(pendente('b').categoriaDaDivida!.categoryPk, 'recebi');
-      expect(pendente('b').pronta(comDivida: true), isTrue);
-      expect(pendente('b').pronta(comDivida: false), isFalse);
       expect(pendente('c').divida, isNull);
       // Emprestou de novo: a pessoa é a mesma, mas não há exemplo de saída para copiar a categoria.
       expect(pendente('d').divida!.objectivePk, 'pai');
       expect(pendente('d').categoriaDaDivida, isNull);
-      expect(pendente('d').pronta(comDivida: true), isFalse);
       expect((await uma('b')).objectiveLoanFk, isNull);
 
-      expect(await banco.validar(pendente('b'), comDivida: true), isNull);
+      expect(
+          await banco.emprestar(pendente('b'),
+              emprestimo: pendente('b').divida),
+          isNull);
 
       final b = await uma('b');
       expect(
@@ -2475,10 +2475,139 @@ void main() {
       await banco.atualizarPendentes();
       expect(pendente('b').divida, isNotNull);
 
-      expect(await banco.validar(pendente('b'), comDivida: false), isNull);
+      expect(await banco.validar(pendente('b')), isNull);
 
       final b = await uma('b');
       expect((b.objectiveLoanFk, b.categoryFk), (null, 'outra'));
+    });
+
+    test('empréstimo escolhido na hora: liga, sai da fila e dá para desfazer',
+        () async {
+      await criarEmprestimo('pai');
+      servidor.transacoes = [pix('a', 50, 'João Exemplo')];
+      await configurar();
+      await sincronizar();
+      final p = pendente('a');
+      expect(p.divida, isNull);
+      expect(p.emprestimos.map((o) => o.objectivePk), ['pai']);
+
+      expect(
+          await banco.emprestar(p, emprestimo: p.emprestimos.single), isNull);
+
+      // Sem categoria e sem exemplo: sai de "A classificar", que é só de quem espera na fila.
+      var a = await uma('a');
+      expect((a.objectiveLoanFk, a.categoryFk), ('pai', categoriaNaoSei));
+      expect(fila(), isEmpty);
+
+      expect(await banco.desfazer(p), isNull);
+
+      a = await uma('a');
+      expect((a.objectiveLoanFk, a.categoryFk), (null, categoriaAClassificar));
+      expect(fila(), ['mb:a']);
+    });
+
+    test(
+        'pessoa nova: o sentido do empréstimo segue o do dinheiro, e desfazer apaga o que ficou vazio',
+        () async {
+      servidor.transacoes = [
+        pix('veio', 50, 'João Exemplo'),
+        pix('foi', -30, 'Bia Exemplo'),
+      ];
+      await configurar();
+      await sincronizar();
+      final veio = pendente('veio');
+
+      expect(await banco.emprestar(veio, nome: 'João'), isNull);
+      expect(await banco.emprestar(pendente('foi'), nome: 'Bia'), isNull);
+      Future<List<Objective>> abertos() => database.getAllObjectives(
+          objectiveType: ObjectiveType.loan, isArchived: false);
+      // Recebi: peguei emprestado. Mandei: emprestei.
+      expect({for (final o in await abertos()) o.name: o.income},
+          {'João': false, 'Bia': true});
+
+      expect(await banco.desfazer(veio), isNull);
+      expect((await abertos()).map((o) => o.name), ['Bia']);
+      expect((await uma('veio')).objectiveLoanFk, isNull);
+      expect(fila(), ['mb:veio']);
+    });
+
+    test('desfazer "os dois não contam" devolve os dois, como estavam',
+        () async {
+      servidor.transacoes = [
+        pix('veio', 55, 'Ana Exemplo', data: ha(2)),
+        pix('foi', -55, 'Ana Exemplo', data: ha(1)),
+      ];
+      await configurar();
+      await sincronizar();
+      final p = pendente('foi');
+      final par = await banco.devolucaoProvavel(p.transacao);
+      final antes = [await uma('foi'), await uma('veio')];
+
+      expect(await banco.naoConta('mb:foi', par: 'mb:veio'), isNull);
+      expect(fila(), isEmpty);
+      expect(await banco.desfazer(p, par: par, parNaFila: true), isNull);
+
+      expect([await uma('foi'), await uma('veio')], antes);
+      expect(fila().toSet(), {'mb:foi', 'mb:veio'});
+    });
+
+    test('escolher o gasto tira do empréstimo em que estava', () async {
+      await criarEmprestimo('pai');
+      await criarCategoria('comida');
+      servidor.transacoes = [pix('a', -50, 'João Exemplo')];
+      await configurar();
+      await sincronizar();
+      final p = pendente('a');
+      // Ligada pela tela de edição do Cashew, ainda na fila.
+      await database.createOrUpdateTransaction(
+          p.transacao.copyWith(objectiveLoanFk: const Value('pai')),
+          insert: false,
+          updateSharedEntry: false);
+
+      expect(
+          await banco.validar(p,
+              categoria: await database.getCategoryInstance('comida')),
+          isNull);
+      final a = await uma('a');
+      expect((a.objectiveLoanFk, a.categoryFk), (null, 'comida'));
+    });
+
+    test('pessoa nova: cria o empréstimo uma vez só, com o nome dela',
+        () async {
+      servidor.transacoes = [
+        pix('a', 50, 'João Exemplo'),
+        pix('b', 30, 'João Exemplo'),
+      ];
+      await configurar();
+      await sincronizar();
+
+      expect(
+          await banco.emprestar(pendente('a'), nome: 'João Exemplo'), isNull);
+      // A segunda já vem sugerida, pela pessoa; pedir de novo pelo nome não cria outro.
+      expect(pendente('b').divida!.name, 'João Exemplo');
+      expect(
+          await banco.emprestar(pendente('b'), nome: 'joão exemplo'), isNull);
+
+      final criados = await database.getAllObjectives(
+          objectiveType: ObjectiveType.loan, isArchived: false);
+      expect(criados.map((o) => (o.name, o.amount, o.type)),
+          [('João Exemplo', 0, ObjectiveType.loan)]);
+      expect((await uma('b')).objectiveLoanFk, criados.single.objectivePk);
+      expect(fila(), isEmpty);
+    });
+
+    test('validar com categoria: grava a categoria e tira da fila', () async {
+      appStateSettings['autoAddAssociatedTitles'] = true;
+      await criarCategoria('outra');
+      servidor.transacoes = [compra('a')];
+      await configurar();
+      await sincronizar();
+      final outra = (await database.getCategoryInstanceOrNull('outra'))!;
+
+      expect(await banco.validar(pendente('a'), categoria: outra), isNull);
+
+      expect((await uma('a')).categoryFk, 'outra');
+      expect(fila(), isEmpty);
     });
 
     test('dívida aceita não troca a categoria que a transação já tem',
@@ -2497,7 +2626,10 @@ void main() {
       await salvar((await uma('b')).copyWith(categoryFk: 'outra'));
       await banco.atualizarPendentes();
 
-      expect(await banco.validar(pendente('b'), comDivida: true), isNull);
+      expect(
+          await banco.emprestar(pendente('b'),
+              emprestimo: pendente('b').divida),
+          isNull);
 
       final b = await uma('b');
       expect((b.objectiveLoanFk, b.categoryFk), ('pai', 'outra'));
@@ -2634,7 +2766,7 @@ void main() {
 
       final outra = (await database.getCategoryInstanceOrNull('outra'))!;
       expect(await banco.categorizar(velha, outra), isNull);
-      expect(await banco.validar(velha, comDivida: true), isNull);
+      expect(await banco.emprestar(velha, emprestimo: velha.divida), isNull);
 
       final b = await uma('b');
       expect((b.objectiveLoanFk, b.categoryFk), ('pai', 'outra'));

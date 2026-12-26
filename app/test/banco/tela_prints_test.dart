@@ -205,7 +205,24 @@ void main() {
       pendente('a', 'Mercado Exemplo', -84.9, em: mercado, atalhos: atalhos),
       ...resto,
     ],
+    'validar-emprestimo': [
+      pendente('d', 'PIX ENVIADO', -200,
+          dia: 18,
+          pessoa: 'Carlos Teste',
+          emprestimos: ['Pai', 'Mãe'],
+          atalhos: atalhos),
+      ...resto,
+    ],
+    'validar-nao-conta': [
+      pendente('e', 'PIX ENVIADO', -500, dia: 18, atalhos: atalhos),
+      ...resto,
+    ],
     'validar-vazia': <Pendente>[],
+  };
+  // Cenários que só aparecem depois de trocar de aba.
+  const abas = {
+    'validar-emprestimo': 'Empréstimo',
+    'validar-nao-conta': 'Não conta',
   };
   for (final escuro in [false, true]) {
     final tema = escuro ? 'escuro' : 'claro';
@@ -219,6 +236,10 @@ void main() {
             densidade: 2,
             chave: chave,
             tela: (s) => TelaValidar(servico: s));
+        if (abas[nome] case final aba?) {
+          await tester.tap(find.text(aba));
+          await assentar(tester);
+        }
         await tester.runAsync(() async {
           final area = chave.currentContext!.findRenderObject()!
               as RenderRepaintBoundary;
