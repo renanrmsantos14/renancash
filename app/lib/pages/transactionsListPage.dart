@@ -161,12 +161,6 @@ class TransactionsListPageState extends State<TransactionsListPage>
             searchFilters: searchFilters,
             selectFilters: () => selectFilters(context),
             clearSearchFilters: clearSearchFilters,
-            aoFiltrar: () {
-              updateSettings("transactionsListPageSetFiltersString",
-                  searchFilters.getFilterString(),
-                  updateGlobalState: false);
-              setState(() {});
-            },
           );
         return ValueListenableBuilder(
           valueListenable: cancelParentScroll,
@@ -377,6 +371,8 @@ class ShowTransactionsMonthlySpendingSummarySettingToggle
 
   @override
   Widget build(BuildContext context) {
+    // Na tela estreita os blocos do Painel ficam no lugar do resumo.
+    if (enableDoubleColumn(context) == false) return SizedBox.shrink();
     return SettingsContainerSwitch(
       title: "monthly-spending-summary".tr(),
       description: "monthly-spending-summary-description".tr(),

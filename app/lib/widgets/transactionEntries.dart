@@ -1,3 +1,5 @@
+import 'package:budget/banco/painel/componentes.dart' show TituloDia, diaCurto;
+import 'package:budget/banco/painel/o_que_conta.dart' show OQueConta;
 import 'package:budget/banco/reembolso.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
@@ -195,7 +197,8 @@ class _TransactionEntriesState extends State<TransactionEntries> {
       ),
       builder: (context, snapshot) {
         if (snapshot.data != null && snapshot.hasData) {
-          List<TransactionWithCategory> data = snapshot.data ?? [];
+          List<TransactionWithCategory> data =
+              OQueConta.filtrar(context, snapshot.data ?? []);
           int totalNumberTransactionsAll = data.length;
           if (loadAll == false)
             data = data.take(widget.initialLoadLimit ?? 30).toList();
@@ -360,7 +363,17 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                             enableFutureTransactionsDivider == false,
                         dateToCompare: currentTransactionDate,
                         listID: widget.listID,
-                        child: DateDivider(
+                        child: OQueConta.de(context) != null
+                            ? Padding(
+                                padding: EdgeInsetsDirectional.symmetric(
+                                    horizontal: getHorizontalPaddingConstrained(
+                                        context,
+                                        enabled: widget
+                                            .useHorizontalPaddingConstrained)),
+                                child: TituloDia(
+                                    info: diaCurto(currentTransactionDate)),
+                              )
+                            : DateDivider(
                             useHorizontalPaddingConstrained:
                                 widget.useHorizontalPaddingConstrained,
                             color: widget.dateDividerColor,

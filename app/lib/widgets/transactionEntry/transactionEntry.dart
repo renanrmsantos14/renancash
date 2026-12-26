@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:budget/banco/painel/o_que_conta.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/struct/currencyFunctions.dart';
@@ -375,6 +376,18 @@ class TransactionEntry extends StatelessWidget {
                 ),
               ),
             ]);
+      }
+
+      if (OQueConta.de(context) case final aqui?) {
+        return LinhaDaTransacao(
+          transaction,
+          destino: aqui.lido.destinos[transaction.transactionPk],
+          motivo: aqui.lido.motivo(transaction),
+          categoria: category,
+          subcategoria: subCategory,
+          antes: transactionSelectionCheck,
+          acao: actionButton(const EdgeInsetsDirectional.only(start: 8)),
+        );
       }
 
       double fontSize = getIsFullScreen(context) == false ? 15.5 : 16.5;

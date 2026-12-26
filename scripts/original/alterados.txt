@@ -42,7 +42,7 @@ efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct
 327cdcf534319a38a4e5bf78475255e75b775272aa50959a3166c3e893e90412  app/lib/struct/settings.dart  # Painel: fonte, cor e blocos de fábrica, uma vez (vestirPreferencias)
 00f19a0465832308949aff44eb2adec93cad8afc244e9d84ef97269985869165  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta; Reembolso: o recebido que abate um gasto é despesa positiva e não é par de transferência
 b5e417387be5e60f6c1749c268324584a50d4ddaa77f51cda47addb383843a73  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
-c84f3a4c51034478661ecf1795540ab1f5d240cb3d85efcb7fa595b41b7e30f3  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita; volta ao topo em 300 ms
+a06fc365d310f14a922efad03b4d047874eac83ebc1bbc97a123288b51d96964  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita, sem a opção do resumo que ela não mostra; volta ao topo em 300 ms
 0adb7665db231500532efcd6f63b40f96833f6c522361b11b18cfc453f875a71  app/lib/widgets/bottomNavBar.dart  # Painel: barra flutuante no lugar das barras do Cashew
 47afb1f316df13dca07a74559c41abf6c9a6804c216ce052f3fe7cb7664a3add  app/lib/widgets/button.dart  # Painel: botão na cor de destaque, sem pastel
 0315befc07330b38460d9ae36edfe1e4d4f8523b79a75d0bbad7a2961ab68153  app/lib/widgets/categoryIcon.dart  # Painel: círculo discreto no tema escuro
@@ -62,4 +62,5 @@ c5dbc6090c6525d44ce3400e31f31de9c731b1b7f48106c72795887cdff0e4c1  app/lib/widget
 035d6780eae131af19482ac55803e5ad065eff049306f665cebe6a654b22795c  app/lib/widgets/transactionEntry/transactionLabel.dart  # Painel: categoria embaixo do nome em cor fraca
 f01bf6b86a5b5ae85bfe17a9f2f32c2f1bce124119c0c48587b8a243e039cdf1  app/lib/widgets/transactionEntry/transactionEntryAmount.dart  # Painel: valor sem seta; + na receita; Reembolso: + no recebido que abate
 0c715ca4adc4eeb4274f28424082764c3177388b3339856057515c8553f286d2  app/lib/widgets/dateDivider.dart  # título do dia no tamanho e na cor do Painel
-844c6530956ec8e6a73f2960a66f4fae2f65baa1ff3b311c3b8987dd061ce97e  app/lib/widgets/transactionEntries.dart  # Reembolso: o recebido que abate desconta da despesa no resumo do topo
+bd7faf599bec2fe7283c7ab780b080e429eb71405ed0aacd2402da3a7478cfc4  app/lib/widgets/transactionEntries.dart  # Reembolso: o recebido que abate desconta da despesa no resumo do topo; Transações: filtra pelo bloco escolhido
+eb517c9fc836e6d20d2d6f959ebdc6681684b88d5e94e365bff827b4b4b3c526  app/lib/widgets/transactionEntry/transactionEntry.dart  # Transações: a linha do Painel com o selo do que não conta

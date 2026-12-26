@@ -22,12 +22,16 @@ const diasParaDevolver = 7;
 bool ehAbatimento(Transaction t) =>
     t.pairedTransactionFk != null && !t.income && t.amount > 0;
 
+/// O saldo que o app lançou ao ligar a conta do banco.
+bool ehSaldoInicial(Transaction t) =>
+    t.transactionPk.startsWith('mb:saldo-inicial:');
+
 /// Empréstimo, conta a pagar, saldo inicial e transferência entre contas têm regra própria.
 bool podeSerReembolso(Transaction t) =>
     t.paid &&
     t.type == null &&
     t.objectiveLoanFk == null &&
-    !t.transactionPk.startsWith('mb:saldo-inicial:') &&
+    !ehSaldoInicial(t) &&
     (t.categoryFk != categoriaAjuste || t.pairedTransactionFk == null);
 
 /// Entra na despesa nas somas do Cashew e do Painel.
