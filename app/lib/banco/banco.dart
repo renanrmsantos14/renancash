@@ -19,7 +19,7 @@ import 'package:budget/banco/avisos.dart';
 import 'package:budget/banco/reembolso.dart';
 import 'package:budget/banco/validar.dart';
 import 'package:budget/database/tables.dart'
-    show Transaction, TransactionCategory;
+    show Objective, Transaction, TransactionCategory;
 import 'package:budget/banco/cashew.dart';
 import 'package:budget/banco/cliente.dart';
 import 'package:budget/banco/dados.dart';
@@ -146,13 +146,37 @@ class ServicoBanco {
         unawaited(avisarPendentes(novas: 0, total: _pendentes.value.length));
       });
 
-  /// Confirma a transação como está; com `comDivida`, ligada ao empréstimo sugerido.
-  Future<String?> validar(Pendente p, {required bool comDivida}) =>
+  /// Confirma a transação; com [categoria], troca para ela antes.
+  Future<String?> validar(Pendente p, {TransactionCategory? categoria}) =>
       _emFila(() async {
         final atual = await _comoEsta(p);
         if (atual == null) return;
-        await gravarValidacao(atual, comDivida: comDivida);
+        if (categoria != null) await gravarCategoria(atual, categoria);
         await _tirarDaFila([p.chave]);
+      });
+
+  /// Liga a um empréstimo, o escolhido ou o de uma pessoa nova com [nome], e tira da fila.
+  Future<String?> emprestar(Pendente p,
+          {Objective? emprestimo, String? nome}) =>
+      _emFila(() async {
+        final atual = await _comoEsta(p);
+        if (atual == null) return;
+        await database.transaction(
+            () => gravarEmprestimo(atual, emprestimo: emprestimo, nome: nome));
+        await _tirarDaFila([p.chave]);
+      });
+
+  /// Desfaz o que a Validar gravou em [p], seja qual for o tipo: volta como estava e a esperar a validação. [par] é a
+  /// outra ponta de "os dois não contam", como estava antes.
+  Future<String?> desfazer(Pendente p,
+          {Transaction? par, bool parNaFila = false}) =>
+      _emFila(() async {
+        await database.transaction(() async {
+          await gravarComoEra(p, par);
+          await _porNaFila(
+              {p.chave, if (par != null && parNaFila) par.transactionPk});
+        });
+        await _atualizarPendentes();
       });
 
   /// "Não sei": vai para a categoria própria e sai da fila.

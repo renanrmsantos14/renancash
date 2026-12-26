@@ -428,7 +428,7 @@ void main() {
               }
             }
             await tester.tap(nome == '3-validar'
-                ? find.text('Confirmar Mercado')
+                ? find.text('Confirmar · Mercado')
                 : nome == '1-inicial'
                     ? find.text('240').last
                     : find.byIcon(Icons.more_horiz_rounded));

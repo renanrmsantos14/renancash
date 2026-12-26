@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:budget/banco/tela_validar.dart';
+import 'package:budget/banco/validar.dart' show Pendente;
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/navigationFramework.dart' show snackbarKey;
@@ -55,7 +56,7 @@ void main() {
     expect(find.text('1 de 3'), findsOneWidget);
     expect(find.text('LOJA DESCONHECIDA'), findsNothing);
     expect(find.text('Mercado'), findsOneWidget);
-    expect(find.text('Confirmar Mercado'), findsOneWidget);
+    expect(find.text('Confirmar · Mercado'), findsOneWidget);
     expect(podeConfirmar(tester), isTrue);
     expect(find.text('Tudo validado'), findsNothing);
   });
@@ -158,24 +159,94 @@ void main() {
 
     await confirmar(tester);
 
-    expect(servico.chamadas.skip(1), ['validar mb:a sem dívida']);
+    expect(servico.chamadas.skip(1), ['validar mb:a']);
     expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
-    expect(find.text('1 de 2'), findsOneWidget);
+    expect(find.text('2 de 3'), findsOneWidget);
   });
 
-  testWidgets('sem categoria: não confirma; atalho troca a categoria',
+  testWidgets('sem categoria: não há o que confirmar; tocar na categoria grava',
       (tester) async {
     final servico = comFila();
     await abrirValidar(tester, servico);
-    await tocar(tester, 'Pular');
+    await tocar(tester, 'Deixar para depois');
 
     expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
-    expect(podeConfirmar(tester), isFalse);
-    expect(find.text('Escolha a categoria'), findsOneWidget);
-    await confirmar(tester);
+    expect(find.text('Gasto com o quê?'), findsOneWidget);
+    expect(principal, findsNothing);
     await tocar(tester, 'Almoço');
 
-    expect(servico.chamadas.skip(1), ['categorizar mb:b almoco']);
+    expect(servico.chamadas.skip(1), ['validar mb:b em almoco']);
+    expect(find.text('PIX RECEBIDO'), findsOneWidget);
+  });
+
+  testWidgets('tocar na categoria que já veio grava sem trocar',
+      (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+    await tocar(tester, 'Mercado');
+    expect(servico.chamadas.skip(1), ['validar mb:a']);
+  });
+
+  testWidgets('empréstimo: escolhe a pessoa na hora, da lista ou a do Pix',
+      (tester) async {
+    Pendente pix(String id) => pendente(id, 'PIX ENVIADO', -200,
+        pessoa: 'Carlos Teste', emprestimos: ['Mãe'], atalhos: atalhos);
+    final servico = ServicoFalso(estado())
+      ..pendentes.value = [pix('x'), pix('y')];
+    await abrirValidar(tester, servico);
+    expect(find.text('Com quem?'), findsNothing);
+
+    await tocar(tester, 'Empréstimo');
+    expect(find.text('Gasto com o quê?'), findsNothing);
+    expect(find.text('novo'), findsOneWidget);
+    expect(find.text('Outra pessoa'), findsOneWidget);
+    expect(principal, findsNothing);
+    await tocar(tester, 'Mãe');
+    expect(servico.chamadas.skip(1), ['emprestar mb:x Mãe']);
+
+    // A carta seguinte volta para a aba do gasto.
+    expect(find.text('Gasto com o quê?'), findsOneWidget);
+    await tocar(tester, 'Empréstimo');
+    await tocar(tester, 'Carlos Teste');
+    expect(servico.chamadas.last, 'emprestar mb:y novo: Carlos Teste');
+    expect(find.text('Tudo validado'), findsOneWidget);
+  });
+
+  testWidgets('gravou: o aviso desfaz e a transação volta', (tester) async {
+    final servico = comFila();
+    await abrir(tester, servico,
+        tamanho: const Size(412, 915),
+        tela: (s) => Stack(children: [
+              TelaValidar(servico: s),
+              GlobalSnackbar(key: snackbarKey),
+            ]));
+    await confirmar(tester);
+    expect(find.text('LOJA DESCONHECIDA'), findsOneWidget);
+
+    await tester.tap(find.text('Toque para desfazer'));
+    await assentar(tester);
+    expect(servico.chamadas.skip(1), ['validar mb:a', 'desfazer mb:a']);
+    expect(find.text('Mercado Exemplo'), findsOneWidget);
+    expect(find.text('1 de 3'), findsOneWidget);
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  });
+
+  testWidgets('chegou transação nova no meio: a carta da vez não troca',
+      (tester) async {
+    final servico = comFila();
+    await abrirValidar(tester, servico);
+
+    servico.pendentes.value = [
+      pendente('nova', 'Chegou Agora', -1),
+      ...servico.pendentes.value,
+    ];
+    await assentar(tester);
+    expect(find.text('Mercado Exemplo'), findsOneWidget);
+
+    await confirmar(tester);
+    expect(servico.chamadas.last, 'validar mb:a');
   });
 
   testWidgets('não sei tira da fila e passa para a próxima', (tester) async {
@@ -192,12 +263,16 @@ void main() {
       (tester) async {
     final servico = comFila();
     await abrirValidar(tester, servico);
-    expect(find.text('Abater de um gasto'), findsNothing);
+    expect(find.text('Reembolso'), findsNothing);
     await tocar(tester, 'Não conta');
+    expect(find.text('Fica fora das contas'), findsOneWidget);
+    expect(servico.chamadas, ['atualizarPendentes']);
+    await confirmar(tester);
     expect(servico.chamadas.skip(1), ['naoConta mb:a']);
 
     servico.devolucao = servico.pendentes.value.last.transacao;
     await tocar(tester, 'Não conta');
+    await confirmar(tester);
     expect(find.text('Um anula o outro?'), findsOneWidget);
     expect(servico.chamadas.length, 2);
     await tocar(tester, 'Os dois não contam');
@@ -210,6 +285,7 @@ void main() {
     servico.devolucao = servico.pendentes.value.last.transacao;
     await abrirValidar(tester, servico);
     await tocar(tester, 'Não conta');
+    await confirmar(tester);
     await tocar(tester, 'Só este');
     expect(servico.chamadas.last, 'naoConta mb:a');
   });
@@ -218,10 +294,10 @@ void main() {
     final servico = comFila();
     await abrirValidar(tester, servico);
 
-    await tocar(tester, 'Pular');
-    await tocar(tester, 'Pular');
+    await tocar(tester, 'Deixar para depois');
+    await tocar(tester, 'Deixar para depois');
     expect(find.text('PIX RECEBIDO'), findsOneWidget);
-    await tocar(tester, 'Pular');
+    await tocar(tester, 'Deixar para depois');
 
     expect(find.text('Mercado Exemplo'), findsOneWidget);
     expect(servico.chamadas, ['atualizarPendentes']);
@@ -233,12 +309,12 @@ void main() {
     await abrirValidar(tester, servico);
     // Confirma a primeira e pula as outras duas: volta para a segunda.
     await confirmar(tester);
-    await tocar(tester, 'Pular');
+    await tocar(tester, 'Deixar para depois');
     expect(find.text('18/12 · Inter · João Exemplo'), findsOneWidget);
 
-    await tocar(tester, 'Pular');
+    await tocar(tester, 'Deixar para depois');
     expect(find.text('19/12 · Inter').hitTestable(), findsOneWidget);
-    await tocar(tester, 'Pular');
+    await tocar(tester, 'Deixar para depois');
     expect(find.text('18/12 · Inter · João Exemplo').hitTestable(),
         findsOneWidget);
   });
@@ -259,30 +335,32 @@ void main() {
     await assentar(tester);
   });
 
-  testWidgets('dívida sugerida: confirma ligada; desmarcada, pede categoria',
+  testWidgets('empréstimo sugerido: abre na aba dele, já com a pessoa',
       (tester) async {
     final servico = comFila();
     await abrirValidar(tester, servico);
-    await tocar(tester, 'Pular');
-    await tocar(tester, 'Pular');
+    await tocar(tester, 'Deixar para depois');
+    await tocar(tester, 'Deixar para depois');
 
     expect(find.text('18/12 · Inter · João Exemplo'), findsOneWidget);
-    expect(find.text('Recebi dívida'), findsOneWidget);
-    await tocar(tester, 'Dívida: Pai');
-    expect(find.text('Escolha a categoria'), findsOneWidget);
-    expect(podeConfirmar(tester), isFalse);
+    expect(find.text('Com quem?'), findsOneWidget);
+    expect(find.text('Confirmar · Pai'), findsOneWidget);
+    // Na outra aba a sugestão não vale: é preciso escolher a categoria.
+    await tocar(tester, 'Ganho');
+    expect(principal, findsNothing);
 
-    await tocar(tester, 'Dívida: Pai');
+    await tocar(tester, 'Empréstimo');
     await confirmar(tester);
-    expect(servico.chamadas.skip(1), ['validar mb:c com dívida']);
+    expect(servico.chamadas.skip(1), ['emprestar mb:c Pai']);
   });
 
-  testWidgets('última: sem Pular; depois dela, tudo validado', (tester) async {
+  testWidgets('última: sem deixar para depois; depois dela, tudo validado',
+      (tester) async {
     final servico = ServicoFalso(estado())
       ..pendentes.value = [pendente('a', 'Mercado Exemplo', -1, em: mercado)];
     await abrirValidar(tester, servico);
     expect(find.text('1 de 1'), findsOneWidget);
-    expect(find.text('Pular'), findsNothing);
+    expect(find.text('Deixar para depois'), findsNothing);
 
     await confirmar(tester);
     expect(find.text('Tudo validado'), findsOneWidget);

@@ -1,8 +1,10 @@
-/// Validar: as transações que chegam do banco, uma por vez, com a folha das categorias embaixo.
-/// O usuário confirma, troca a categoria, diz que não sabe o que é ou pula para a próxima.
+/// Validar: as transações que chegam do banco, uma por vez. Na folha de baixo o usuário diz
+/// primeiro o que foi (gasto ou ganho, empréstimo, reembolso, não conta) e depois só o que
+/// aquele tipo pede. Um toque grava e a próxima entra; dá para desfazer ou deixar para depois.
 /// Tocar na transação abre a tela de edição do Cashew.
 library;
 
+import 'package:banco_nucleo/banco_nucleo.dart' show normalizar;
 import 'package:budget/banco/banco.dart' as servico_global show banco;
 import 'package:budget/banco/banco.dart' hide banco;
 import 'package:budget/banco/painel/carta.dart';
@@ -17,12 +19,12 @@ import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
+import 'package:budget/widgets/navigationFramework.dart' show snackbarKey;
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
 import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/selectCategory.dart';
 import 'package:budget/widgets/settingsContainers.dart';
-import 'package:budget/widgets/tappable.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
@@ -65,9 +67,17 @@ class TelaValidar extends StatefulWidget {
 class _TelaValidarState extends State<TelaValidar> {
   late final ServicoBanco _servico = widget.servico ?? servico_global.banco;
 
-  /// Sugestões de dívida recusadas e transações puladas nesta visita.
-  final _semDivida = <String>{};
+  /// Deixadas para depois nesta visita.
   final _puladas = <String>{};
+
+  /// Quantas saíram da fila nesta visita: é o que a barra do topo mostra.
+  int _feitas = 0;
+
+  /// Aba escolhida para a carta da vez; nula enquanto vale a sugerida.
+  _Tipo? _tipo;
+
+  /// O que um toque na folha mandou gravar, até a carta sair.
+  _Gravacao? _escolhida;
 
   /// Passa na frente das outras depois de dar a volta na fila.
   String? _daVez;
@@ -133,20 +143,118 @@ class _TelaValidarState extends State<TelaValidar> {
           selectedCategory: p.categoria,
           selectedIncome: p.transacao.income,
           addButton: false,
-          setSelectedCategory: (categoria) =>
-              _fazer(_servico.categorizar(p, categoria)),
+          setSelectedCategory: (categoria) => _gravar((
+            acao: () => _servico.validar(p, categoria: categoria),
+            aviso: categoria.name,
+          )),
         ),
       ),
     );
   }
 
-  bool _comDivida(Pendente p) =>
-      p.divida != null && !_semDivida.contains(p.chave);
+  _Tipo _tipoDe(Pendente p) =>
+      _tipo ?? (p.divida != null ? _Tipo.emprestimo : _Tipo.gasto);
+
+  List<_Tipo> _tiposDe(Pendente p) => [
+        _Tipo.gasto,
+        _Tipo.emprestimo,
+        if (p.transacao.income && podeSerReembolso(p.transacao))
+          _Tipo.reembolso,
+        _Tipo.naoConta,
+      ];
 
   TransactionCategory? _categoriaDe(Pendente p) =>
-      p.subcategoria ??
-      p.categoria ??
-      (_comDivida(p) ? p.categoriaDaDivida : null);
+      p.subcategoria ?? p.categoria;
+
+  /// O que o botão principal e o arrasto para a direita gravam; nulo quando ainda falta escolher.
+  _Gravacao? _confirmacao(Pendente p) => switch (_tipoDe(p)) {
+        _Tipo.gasto when p.pronta => (
+            acao: () => _servico.validar(p),
+            aviso: _categoriaDe(p)!.name,
+          ),
+        _Tipo.emprestimo when p.divida != null => (
+            acao: () => _servico.emprestar(p, emprestimo: p.divida),
+            aviso: 'Empréstimo · ${p.divida!.name}',
+          ),
+        _ => null,
+      };
+
+  /// Grava com a carta saindo para a direita, como na confirmação.
+  Future<void> _gravar(_Gravacao gravacao) async {
+    // Uma por vez: um segundo toque enquanto a primeira grava não troca o que a carta leva.
+    if (_escolhida != null) return;
+    _escolhida = gravacao;
+    await _carta.currentState?.sair(Saida.direita);
+    _escolhida = null;
+  }
+
+  /// Saiu da fila: conta e deixa voltar atrás.
+  void _feito(String aviso, Pendente p, Future<String?> Function() desfazer) {
+    if (!mounted) return;
+    setState(() => _feitas++);
+    var desfeito = false;
+    // Sem a barra de avisos na árvore não há como oferecer o desfazer; a gravação já valeu.
+    snackbarKey.currentState?.post(SnackbarMessage(
+      // Os avisos fazem fila: o nome diz de qual transação é este.
+      title: '$aviso · ${p.transacao.name}',
+      description: 'Toque para desfazer',
+      icon: icone(Icons.undo_outlined, Icons.undo_rounded),
+      onTap: () async {
+        if (desfeito) return;
+        desfeito = true;
+        if (!await _fazer(desfazer())) {
+          desfeito = false;
+          return;
+        }
+        if (!mounted) return;
+        setState(() {
+          _feitas--;
+          _daVez = p.chave;
+        });
+      },
+    ));
+  }
+
+  Future<void> _naoConta(Pendente p) async {
+    // "Os dois não contam" mexe também na outra ponta: guarda como ela estava para o desfazer.
+    final par = await _servico.devolucaoProvavel(p.transacao);
+    final parNaFila =
+        _servico.pendentes.value.any((o) => o.chave == par?.transactionPk);
+    if (!mounted) return;
+    if (await marcarQueNaoConta(context, _servico, p.transacao)) {
+      _feito('Não conta', p,
+          () => _servico.desfazer(p, par: par, parNaFila: parNaFila));
+    }
+  }
+
+  Future<void> _abater(Pendente p) async {
+    if (await escolherGastoParaAbater(context, _servico, p.transacao)) {
+      _feito('Reembolso', p, () => _servico.desfazer(p));
+    }
+  }
+
+  void _outraPessoa(Pendente p) {
+    openBottomSheet(
+      context,
+      popupWithKeyboard: true,
+      PopupFramework(
+        title: 'Outra pessoa',
+        child: SelectText(
+          setSelectedText: (_) {},
+          placeholder: 'Nome',
+          buttonLabel: 'Usar',
+          textCapitalization: TextCapitalization.words,
+          nextWithInput: (nome) {
+            if (nome.trim().isEmpty) return;
+            _gravar((
+              acao: () => _servico.emprestar(p, nome: nome.trim()),
+              aviso: 'Empréstimo · ${nome.trim()}',
+            ));
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +262,7 @@ class _TelaValidarState extends State<TelaValidar> {
     return ValueListenableBuilder<List<Pendente>>(
       valueListenable: _servico.pendentes,
       builder: (context, pendentes, _) {
-        // Só restam puladas: começa de novo pela primeira.
+        // Só restam as deixadas para depois: começa de novo pela primeira.
         if (pendentes.every((p) => _puladas.contains(p.chave))) {
           _puladas.clear();
         }
@@ -162,9 +270,13 @@ class _TelaValidarState extends State<TelaValidar> {
             pendentes.where((p) => !_puladas.contains(p.chave)).toList();
         final atual = naFila.where((p) => p.chave == _daVez).firstOrNull ??
             naFila.firstOrNull;
+        // Fica na vez até sair: uma leitura que chega no meio não troca a carta debaixo do dedo nem da folha aberta.
+        _daVez = atual?.chave;
         if (atual?.chave != _naCarta) {
           _naCarta = atual?.chave;
           _carta = GlobalKey();
+          _tipo = null;
+          _escolhida = null;
         }
         return Scaffold(
           backgroundColor: cores.fundo,
@@ -190,22 +302,47 @@ class _TelaValidarState extends State<TelaValidar> {
     );
   }
 
-  Widget _topo(int faltam, int puladas) => Padding(
-        padding: const EdgeInsetsDirectional.only(start: 8, end: margem),
-        child: SizedBox(
-          height: 52,
-          child: Row(children: [
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              padding: const EdgeInsets.all(12),
-              onPressed: () => popRoute(context),
-              icon: Icon(icone(Icons.close_outlined, Icons.close_rounded)),
+  Widget _topo(int faltam, int puladas) {
+    final cores = Tons.of(context);
+    final total = _feitas + faltam;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 8, end: margem),
+      child: SizedBox(
+        height: 52,
+        child: Row(children: [
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            padding: const EdgeInsets.all(12),
+            onPressed: () => popRoute(context),
+            icon: Icon(icone(Icons.close_outlined, Icons.close_rounded)),
+          ),
+          if (faltam > 0) ...[
+            const SizedBox(width: 4),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: SizedBox(
+                  height: 6,
+                  child: ColoredBox(
+                    color: cores.trilho,
+                    child: AnimatedFractionallySizedBox(
+                      duration: tempo(context, 240),
+                      curve: Curves.easeOutCubic,
+                      alignment: AlignmentDirectional.centerStart,
+                      widthFactor: (_feitas / total).clamp(0.0, 1.0),
+                      child: ColoredBox(color: cores.texto),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            const Spacer(),
-            if (faltam > 0) Letra('${puladas + 1} de $faltam', fraca: true),
-          ]),
-        ),
-      );
+            const SizedBox(width: 14),
+            Letra('${_feitas + puladas + 1} de $total', fraca: true),
+          ],
+        ]),
+      ),
+    );
+  }
 
   /// Vazio, lendo ou com erro.
   Widget _semCarta() {
@@ -259,20 +396,19 @@ class _TelaValidarState extends State<TelaValidar> {
               key: _carta,
               podeSair: (saida) => switch (saida) {
                 Saida.esquerda => faltam > 1,
-                Saida.direita => p.pronta(comDivida: _comDivida(p)),
-                Saida.baixo => true,
+                Saida.direita => (_escolhida ?? _confirmacao(p)) != null,
               },
               aoSair: (saida) async {
-                switch (saida) {
-                  case Saida.esquerda:
-                    if (mounted) setState(() => _pular(p));
-                    return true;
-                  case Saida.direita:
-                    return _fazer(
-                        _servico.validar(p, comDivida: _comDivida(p)));
-                  case Saida.baixo:
-                    return _fazer(_servico.naoSei(p));
+                if (saida == Saida.esquerda) {
+                  if (mounted) setState(() => _pular(p));
+                  return true;
                 }
+                final gravacao = _escolhida ?? _confirmacao(p);
+                if (gravacao == null || !await _fazer(gravacao.acao())) {
+                  return false;
+                }
+                _feito(gravacao.aviso, p, () => _servico.desfazer(p));
+                return true;
               },
               child: _conteudo(p),
             ),
@@ -282,7 +418,10 @@ class _TelaValidarState extends State<TelaValidar> {
 
   Widget _conteudo(Pendente p) {
     final t = p.transacao;
+    final cores = Tons.of(context);
+    final entrou = t.amount > 0;
     final valor = dinheiro(context, t.amount.abs(), simbolo: true);
+    final categoria = _categoriaDe(p);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _editar(p),
@@ -294,7 +433,23 @@ class _TelaValidarState extends State<TelaValidar> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                IconeCategoria(_categoriaDe(p), tamanho: 32, circulo: true),
+                if (categoria != null)
+                  IconeCategoria(categoria, tamanho: 32, circulo: true)
+                else
+                  // Sem categoria, o sentido do dinheiro é o que há para mostrar.
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                        color: cores.sup2, shape: BoxShape.circle),
+                    child: Icon(
+                      entrou
+                          ? Icons.south_west_rounded
+                          : Icons.north_east_rounded,
+                      size: 24,
+                      color: entrou ? cores.receita : cores.fraco,
+                    ),
+                  ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -316,9 +471,8 @@ class _TelaValidarState extends State<TelaValidar> {
                 ),
               ]),
               const SizedBox(height: 18),
-              Numero(t.amount > 0 ? '+$valor' : valor,
-                  tamanho: 60,
-                  cor: t.amount > 0 ? Tons.of(context).receita : null),
+              Numero(entrou ? '+$valor' : valor,
+                  tamanho: 60, cor: entrou ? cores.receita : null),
             ],
           ),
         ),
@@ -326,84 +480,167 @@ class _TelaValidarState extends State<TelaValidar> {
     );
   }
 
-  /// "O que foi isso?": categorias e botões, sempre à mão.
-  Widget _folha(Pendente p, int faltam) => Container(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.64),
-        decoration: BoxDecoration(
-          color: Tons.of(context).sup,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Flexible(
+  /// Primeiro o tipo, depois só o que aquele tipo pede.
+  Widget _folha(Pendente p, int faltam) {
+    final tipo = _tipoDe(p);
+    final entrou = p.transacao.income;
+    return Container(
+      constraints:
+          BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.64),
+      decoration: BoxDecoration(
+        color: Tons.of(context).sup,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(margem, 20, margem, 0),
+            child: _Abas(
+              opcoes: {
+                for (final t in _tiposDe(p))
+                  t: switch (t) {
+                    _Tipo.gasto => entrou ? 'Ganho' : 'Gasto',
+                    _Tipo.emprestimo => 'Empréstimo',
+                    _Tipo.reembolso => 'Reembolso',
+                    _Tipo.naoConta => 'Não conta',
+                  },
+              },
+              atual: tipo,
+              aoEscolher: (t) => setState(() => _tipo = t),
+            ),
+          ),
+          Flexible(
+            child: AnimatedSize(
+              duration: tempo(context, 200),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(margem, 24, margem, 8),
+                key: ValueKey(tipo),
+                padding: const EdgeInsets.fromLTRB(margem, 20, margem, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Letra('O que foi isso?', tamanho: 20, forte: true),
-                    const SizedBox(height: 18),
-                    _categorias(p),
-                    if (p.divida != null) _divida(p),
-                    if (p.transacao.income && podeSerReembolso(p.transacao))
-                      _abater(p),
-                  ],
+                  children: switch (tipo) {
+                    _Tipo.gasto => [
+                        _pergunta(
+                            entrou ? 'Ganho de quê?' : 'Gasto com o quê?'),
+                        _categorias(p),
+                      ],
+                    _Tipo.emprestimo => [
+                        _pergunta('Com quem?'),
+                        ..._pessoas(p),
+                      ],
+                    _Tipo.reembolso => [
+                        _pergunta('Devolveram um gasto seu?'),
+                        _explica(
+                            'O valor é abatido do gasto que você escolher.'),
+                      ],
+                    _Tipo.naoConta => [
+                        _pergunta('Fica fora das contas'),
+                        _explica(
+                            'Use para dinheiro que só passou pela conta, como '
+                            'transferência entre contas suas.'),
+                      ],
+                  },
                 ),
               ),
             ),
-            _acoes(p, faltam),
-          ]),
-        ),
-      );
-
-  Widget _divida(Pendente p) {
-    final cores = Tons.of(context);
-    final ligada = _comDivida(p);
-    return Semantics(
-      checked: ligada,
-      child: _linha(
-        'Dívida: ${p.divida!.name}',
-        Icon(
-          ligada
-              ? icone(Icons.check_box_outlined, Icons.check_box_rounded)
-              : Icons.check_box_outline_blank_rounded,
-          color: ligada ? cores.acento : cores.fraco,
-        ),
-        () => setState(() =>
-            ligada ? _semDivida.add(p.chave) : _semDivida.remove(p.chave)),
+          ),
+          _acoes(p, faltam),
+        ]),
       ),
     );
   }
 
-  Widget _abater(Pendente p) => Semantics(
-        button: true,
-        child: _linha(
-          'Abater de um gasto',
-          Icon(icone(Icons.chevron_right_outlined, Icons.chevron_right_rounded),
-              color: Tons.of(context).fraco),
-          () => escolherGastoParaAbater(context, _servico, p.transacao),
-        ),
+  Widget _pergunta(String texto) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Letra(texto, tamanho: 20, forte: true),
       );
 
-  Widget _linha(String texto, Widget icone, VoidCallback aoTocar) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Tappable(
-          borderRadius: raioBotao,
-          color: Tons.of(context).sup2,
-          onTap: aoTocar,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(children: [
-              Expanded(child: Letra(texto, linhas: 2)),
-              icone,
-            ]),
+  Widget _explica(String texto) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Letra(texto, fraca: true, linhas: 4),
+      );
+
+  /// Quem já tem empréstimo aberto, a pessoa do Pix (se ainda não tem) e uma pessoa nova.
+  List<Widget> _pessoas(Pendente p) {
+    final sugerida = p.divida;
+    final pessoa = p.pessoa;
+    final temEmprestimo = pessoa != null &&
+        p.emprestimos.any((o) => normalizar(o.name) == normalizar(pessoa));
+    void ligar(Objective o) => _gravar((
+          acao: () => _servico.emprestar(p, emprestimo: o),
+          aviso: 'Empréstimo · ${o.name}',
+        ));
+    return [
+      if (sugerida != null)
+        _pessoa(sugerida.name, marcada: true, aoTocar: () => ligar(sugerida)),
+      if (pessoa != null && !temEmprestimo)
+        _pessoa(pessoa,
+            nota: 'novo',
+            aoTocar: () => _gravar((
+                  acao: () => _servico.emprestar(p, nome: pessoa),
+                  aviso: 'Empréstimo · $pessoa',
+                ))),
+      for (final o in p.emprestimos)
+        if (o.objectivePk != sugerida?.objectivePk)
+          _pessoa(o.name, aoTocar: () => ligar(o)),
+      _pessoa('Outra pessoa', nova: true, aoTocar: () => _outraPessoa(p)),
+    ];
+  }
+
+  Widget _pessoa(String nome,
+      {bool marcada = false,
+      bool nova = false,
+      String? nota,
+      required VoidCallback aoTocar}) {
+    final cores = Tons.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        button: true,
+        selected: marcada,
+        child: Toque(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: aoTocar,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: cores.sup2,
+                borderRadius: BorderRadius.circular(raioBotao),
+                border: Border.all(
+                    width: 2,
+                    color: marcada ? cores.texto : cores.texto.withOpacity(0)),
+              ),
+              child: Row(children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: cores.trilho, shape: BoxShape.circle),
+                  child: nova
+                      ? Icon(icone(Icons.add_outlined, Icons.add_rounded),
+                          size: 20, color: cores.fraco)
+                      : Letra(nome.characters.first.toUpperCase(), forte: true),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Letra(nome, forte: marcada, linhas: 2)),
+                if (nota != null) Letra(nota, tamanho: 13, fraca: true),
+                if (marcada)
+                  Icon(icone(Icons.check_outlined, Icons.check_rounded),
+                      size: 22, color: cores.texto),
+              ]),
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _categorias(Pendente p) {
+    final cores = Tons.of(context);
     final escolhida = _categoriaDe(p);
     // A escolhida não pula de lugar: só entra na frente se não era atalho.
     final opcoes = [
@@ -414,7 +651,7 @@ class _TelaValidarState extends State<TelaValidar> {
         if (c.categoryPk == escolhida?.categoryPk ||
             c.categoryPk != p.categoria?.categoryPk)
           c,
-    ];
+    ].take(_quantasCategorias);
     final blocos = [
       for (final c in opcoes)
         _bloco(
@@ -422,22 +659,33 @@ class _TelaValidarState extends State<TelaValidar> {
           IconeCategoria(c, tamanho: 34),
           cor: fundoDoIcone(context, c.colour),
           marcado: c.categoryPk == escolhida?.categoryPk,
-          onTap: c.categoryPk == escolhida?.categoryPk
-              ? null
-              : () => _fazer(_servico.categorizar(p, c)),
+          onTap: () => _gravar((
+            acao: () => c.categoryPk == escolhida?.categoryPk
+                ? _servico.validar(p)
+                : _servico.validar(p, categoria: c),
+            aviso: c.name,
+          )),
         ),
+      _bloco(
+        'Não sei',
+        Icon(icone(Icons.question_mark_outlined, Icons.question_mark_rounded),
+            size: 24, color: cores.fraco),
+        cor: cores.trilho,
+        onTap: () =>
+            _gravar((acao: () => _servico.naoSei(p), aviso: 'Não sei')),
+      ),
       _bloco(
         'Outra',
         Icon(icone(Icons.more_horiz_outlined, Icons.more_horiz_rounded),
-            size: 28, color: Tons.of(context).fraco),
-        cor: Tons.of(context).trilho,
+            size: 28, color: cores.fraco),
+        cor: cores.trilho,
         onTap: () => _outraCategoria(p),
       ),
     ];
     return Column(children: [
       for (var i = 0; i < blocos.length; i += 4)
         Padding(
-          padding: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.only(bottom: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (var j = i; j < i + 4; j++) ...[
               if (j > i) const SizedBox(width: 8),
@@ -491,34 +739,109 @@ class _TelaValidarState extends State<TelaValidar> {
     );
   }
 
+  /// Um botão principal, sempre no mesmo lugar, e "Deixar para depois".
   Widget _acoes(Pendente p, int faltam) {
-    final categoria = _categoriaDe(p);
+    final confirmacao = _confirmacao(p);
+    final (texto, aoTocar) = switch (_tipoDe(p)) {
+      _Tipo.reembolso => ('Escolher o gasto', () => _abater(p)),
+      _Tipo.naoConta => ('Não conta', () => _naoConta(p)),
+      _ when confirmacao != null => (
+          'Confirmar · ${confirmacao.nome}',
+          () => _carta.currentState?.sair(Saida.direita),
+        ),
+      _ => (null, null),
+    };
     return Padding(
       padding: const EdgeInsets.fromLTRB(margem, 4, margem, 6),
       child: Column(children: [
-        Botao(
-          categoria == null
-              ? 'Escolha a categoria'
-              : 'Confirmar ${categoria.name}',
-          principal: true,
-          aoTocar: p.pronta(comDivida: _comDivida(p))
-              ? () => _carta.currentState?.sair(Saida.direita)
-              : null,
+        if (texto != null) Botao(texto, principal: true, aoTocar: aoTocar),
+        if (faltam > 1)
+          Botao('Deixar para depois',
+              aoTocar: () => _carta.currentState?.sair(Saida.esquerda)),
+      ]),
+    );
+  }
+}
+
+/// Blocos de categoria à mão, fora "Não sei" e "Outra": com eles, duas fileiras de quatro.
+const _quantasCategorias = 6;
+
+/// O que a transação foi. "Gasto" vale por "Ganho" quando o dinheiro entrou.
+enum _Tipo { gasto, emprestimo, reembolso, naoConta }
+
+/// Uma gravação que tira a transação da fila, com o texto do aviso de "desfazer".
+typedef _Gravacao = ({Future<String?> Function() acao, String aviso});
+
+extension on _Gravacao {
+  /// O aviso sem o tipo na frente.
+  String get nome => aviso.replaceFirst('Empréstimo · ', '');
+}
+
+/// Abas em trilho: a marca desliza até a escolhida.
+class _Abas extends StatelessWidget {
+  const _Abas(
+      {required this.opcoes, required this.atual, required this.aoEscolher});
+
+  final Map<_Tipo, String> opcoes;
+  final _Tipo atual;
+  final ValueChanged<_Tipo> aoEscolher;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = Tons.of(context);
+    final tipos = opcoes.keys.toList();
+    final onde = tipos.indexOf(atual);
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+          color: cores.sup2, borderRadius: BorderRadius.circular(15)),
+      child: Stack(children: [
+        AnimatedAlign(
+          duration: tempo(context, 200),
+          curve: Curves.easeOutCubic,
+          alignment:
+              AlignmentDirectional(-1 + 2 * onde / (tipos.length - 1), 0),
+          child: FractionallySizedBox(
+            widthFactor: 1 / tipos.length,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: cores.sup,
+                borderRadius: BorderRadius.circular(11),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withOpacity(0.10),
+                      blurRadius: 6,
+                      offset: const Offset(0, 1)),
+                ],
+              ),
+            ),
+          ),
         ),
         Row(children: [
-          Expanded(
-            child: Botao('Não sei',
-                aoTocar: () => _carta.currentState?.sair(Saida.baixo)),
-          ),
-          Expanded(
-            child: Botao('Não conta',
-                aoTocar: () =>
-                    marcarQueNaoConta(context, _servico, p.transacao)),
-          ),
-          if (faltam > 1)
+          for (final MapEntry(key: tipo, value: nome) in opcoes.entries)
             Expanded(
-              child: Botao('Pular',
-                  aoTocar: () => _carta.currentState?.sair(Saida.esquerda)),
+              child: Semantics(
+                button: true,
+                selected: tipo == atual,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => aoEscolher(tipo),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Letra(nome,
+                            tamanho: 14,
+                            forte: tipo == atual,
+                            cor: tipo == atual ? cores.texto : cores.fraco),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
         ]),
       ]),
