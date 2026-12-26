@@ -197,8 +197,7 @@ class _TransactionEntriesState extends State<TransactionEntries> {
       ),
       builder: (context, snapshot) {
         if (snapshot.data != null && snapshot.hasData) {
-          List<TransactionWithCategory> data =
-              OQueConta.filtrar(context, snapshot.data ?? []);
+          List<TransactionWithCategory> data = snapshot.data ?? [];
           int totalNumberTransactionsAll = data.length;
           if (loadAll == false)
             data = data.take(widget.initialLoadLimit ?? 30).toList();

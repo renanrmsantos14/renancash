@@ -1,4 +1,4 @@
-/// Transações: o que conta no mês e a lista por dia.
+/// Transações: a lista por dia, com o selo do que não conta.
 library;
 
 import 'package:budget/banco/painel/componentes.dart';
@@ -42,7 +42,7 @@ class _Lancar extends StatelessWidget {
       );
 }
 
-class PaginaDias extends StatefulWidget {
+class PaginaDias extends StatelessWidget {
   const PaginaDias({
     super.key,
     required this.controller,
@@ -61,24 +61,14 @@ class PaginaDias extends StatefulWidget {
   final VoidCallback clearSearchFilters;
 
   @override
-  State<PaginaDias> createState() => _PaginaDiasState();
-}
-
-class _PaginaDiasState extends State<PaginaDias> {
-  Destino? _escolhido;
-
-  @override
   Widget build(BuildContext context) {
-    final filtrada = !widget.searchFilters.isClear();
+    final filtrada = !searchFilters.isClear();
     return LerMes(
-      filtros: widget.searchFilters,
+      filtros: searchFilters,
       builder: (context, lido) {
-        // O bloco escolhido some quando o orçamento geral é apagado.
-        final escolhido =
-            lido?.blocos.contains(_escolhido) == true ? _escolhido : null;
         return CustomScrollView(
-          controller: widget.controller,
-          physics: widget.physics,
+          controller: controller,
+          physics: physics,
           slivers: [
             SliverSafeArea(
               bottom: false,
@@ -90,7 +80,7 @@ class _PaginaDiasState extends State<PaginaDias> {
                         IconButton(
                           tooltip: 'filters'.tr(),
                           padding: const EdgeInsets.all(12),
-                          onPressed: widget.selectFilters,
+                          onPressed: selectFilters,
                           isSelected: filtrada,
                           icon: Icon(icone(Icons.filter_alt_outlined,
                               Icons.filter_alt_rounded)),
@@ -106,24 +96,18 @@ class _PaginaDiasState extends State<PaginaDias> {
                         // Com a barra lateral há o + flutuante.
                         if (!getIsFullScreen(context)) const _Lancar(),
                       ]),
-                      if (lido != null) ...[
+                      if (lido != null)
                         if (_periodo(lido.periodo) case final texto?)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
                                 margem, 0, margem, 10),
                             child: Letra(texto, tamanho: 13, fraca: true),
                           ),
-                        BlocosDoMes(
-                          lido,
-                          escolhido: escolhido,
-                          aoEscolher: (d) => setState(() => _escolhido = d),
-                        ),
-                      ],
                       if (filtrada)
                         AppliedFilterChips(
-                          searchFilters: widget.searchFilters,
-                          openFiltersSelection: widget.selectFilters,
-                          clearSearchFilters: widget.clearSearchFilters,
+                          searchFilters: searchFilters,
+                          openFiltersSelection: selectFilters,
+                          clearSearchFilters: clearSearchFilters,
                           padding: const EdgeInsetsDirectional.symmetric(
                               vertical: 5),
                         ),
@@ -133,19 +117,15 @@ class _PaginaDiasState extends State<PaginaDias> {
             if (lido != null)
               OQueConta(
                 lido,
-                escolhido: escolhido,
                 child: TransactionEntries(
                   key: ValueKey(lido.periodo),
                   lido.periodo.start,
                   lido.periodo.end,
-                  listID: widget.listID,
-                  searchFilters: widget.searchFilters,
+                  listID: listID,
+                  searchFilters: searchFilters,
                   renderType: TransactionEntriesRenderType.sliversNotSticky,
-                  noResultsMessage: switch (escolhido) {
-                    final d? => 'Nada em "${lido.nome(d)}" neste mês.',
-                    null =>
+                  noResultsMessage:
                       '${'no-transactions-for'.tr()} ${nomeDoMes(mesDoPainel.value)}.',
-                  },
                 ),
               ),
             SliverToBoxAdapter(

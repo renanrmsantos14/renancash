@@ -11,7 +11,6 @@ import 'package:budget/banco/reembolso.dart' show ehAbatimento, ehSaldoInicial;
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/struct/databaseGlobal.dart';
-import 'package:collection/collection.dart' show ListExtensions;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -35,13 +34,6 @@ enum Destino {
       naoConta => t.fraco,
     };
   }
-
-  IconData get desenho => switch (this) {
-        noOrcamento => icone(Icons.pie_chart_outline, Icons.pie_chart_rounded),
-        fora => icone(Icons.call_made_outlined, Icons.call_made_rounded),
-        entrou => icone(Icons.south_west_outlined, Icons.south_west_rounded),
-        naoConta => icone(Icons.block_outlined, Icons.block_rounded),
-      };
 }
 
 /// O mês lido: a lista e o destino de cada transação.
@@ -76,15 +68,6 @@ class LeituraDoMes {
     for (final t in lista)
       if (t.categoryFk == categoriaAjuste) t.pairedTransactionFk
   };
-
-  /// Sem orçamento geral não há o que ficar fora dele.
-  List<Destino> get blocos => [
-        for (final d in Destino.values)
-          if (d != Destino.fora || temOrcamento) d
-      ];
-
-  String nome(Destino d) =>
-      d == Destino.noOrcamento && !temOrcamento ? 'Saiu' : d.nome;
 
   /// Por que não conta; vazio quando conta ou o app não sabe dizer mais nada.
   String motivo(Transaction t) {
@@ -204,110 +187,17 @@ class _LerMesState extends State<LerMes> {
   Widget build(BuildContext context) => widget.builder(context, _lido);
 }
 
-/// Os quatro totais; tocar num deles deixa só ele na lista, tocar de novo volta.
-class BlocosDoMes extends StatelessWidget {
-  const BlocosDoMes(this.lido,
-      {super.key, required this.escolhido, required this.aoEscolher});
-
-  final LeituraDoMes lido;
-  final Destino? escolhido;
-  final ValueChanged<Destino?> aoEscolher;
-
-  @override
-  Widget build(BuildContext context) {
-    final carteiras = Provider.of<AllWallets>(context);
-    Widget bloco(Destino d) {
-      final quantas = lido.de(d).length;
-      return _Bloco(
-        d,
-        nome: lido.nome(d),
-        // Misturar o que entrou com o que saiu não daria um total: diz quantas são.
-        valor: d == Destino.naoConta
-            ? '$quantas ${quantas == 1 ? 'transação' : 'transações'}'
-            : semCentavos(context, lido.soma(d, carteiras)),
-        marcado: d == escolhido,
-        aoTocar: () => aoEscolher(d == escolhido ? null : d),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: margem),
-      child: Column(children: [
-        for (final dois in lido.blocos.slices(2))
-          LinhaBlocos([for (final d in dois) bloco(d)]),
-      ]),
-    );
-  }
-}
-
-class _Bloco extends StatelessWidget {
-  const _Bloco(this.destino,
-      {required this.nome,
-      required this.valor,
-      required this.marcado,
-      required this.aoTocar});
-
-  final Destino destino;
-  final String nome, valor;
-  final bool marcado;
-  final VoidCallback aoTocar;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Tons.of(context);
-    final cor = marcado ? t.fundo : destino.cor(context);
-    return Semantics(
-      button: true,
-      selected: marcado,
-      child: Bloco(
-        cor: marcado ? t.texto : null,
-        dentro: const EdgeInsetsDirectional.all(14),
-        aoTocar: aoTocar,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(destino.desenho, size: 15, color: cor),
-            const SizedBox(width: 6),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child:
-                    Letra(nome, tamanho: 13, cor: marcado ? t.fundo : t.fraco),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 5),
-          Numero(valor, tamanho: 20, cor: cor),
-        ]),
-      ),
-    );
-  }
-}
-
-/// Dentro dele, a lista do Cashew mostra as linhas do Painel e só as do bloco escolhido.
+/// Dentro dele, a lista do Cashew mostra as linhas do Painel.
 class OQueConta extends InheritedWidget {
-  const OQueConta(this.lido,
-      {super.key, required this.escolhido, required super.child});
+  const OQueConta(this.lido, {super.key, required super.child});
 
   final LeituraDoMes lido;
-  final Destino? escolhido;
 
   static OQueConta? de(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<OQueConta>();
 
-  static List<TransactionWithCategory> filtrar(
-      BuildContext context, List<TransactionWithCategory> lista) {
-    if (de(context) case OQueConta(:final lido, :final escolhido?)) {
-      return [
-        for (final item in lista)
-          if (lido.destinos[item.transaction.transactionPk] == escolhido) item,
-      ];
-    }
-    return lista;
-  }
-
   @override
-  bool updateShouldNotify(OQueConta antes) =>
-      lido != antes.lido || escolhido != antes.escolhido;
+  bool updateShouldNotify(OQueConta antes) => lido != antes.lido;
 }
 
 /// A linha da transação: só marca o que não entra no orçamento.
