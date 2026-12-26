@@ -137,18 +137,16 @@ class _PainelInicioState extends State<PainelInicio> {
     if (orcamentos == null) return;
     final (janela, mes) = (janelaDoInicio.value, mesDoPainel.value);
     final hoje = DateTime.now().justDay();
-    final haMeses = (hoje.year - mes.year) * 12 + hoje.month - mes.month;
     final geral = janela == Janela.mes ? orcamentoGeral(orcamentos) : null;
-    // O mês do orçamento pode começar noutro dia: a lista soma o mesmo que ele.
-    final periodo = geral == null
-        ? janela.periodo(mes)
-        : periodoDoOrcamento(geral, haMeses);
+    final periodo = janela == Janela.mes
+        ? periodoDoPainel(geral, mes)
+        : janela.periodo(mes);
     _leitura?.cancel();
-    _leitura =
-        transacoesDe(periodo, geral).listen((lista) => setState(() => _lido = (
+    _leitura = transacoesDe(periodo, o: geral)
+        .listen((lista) => setState(() => _lido = (
               janela: janela,
               hoje: hoje,
-              haMeses: haMeses,
+              haMeses: mesesAtras(mes),
               periodo: periodo,
               geral: geral,
               lista: lista,

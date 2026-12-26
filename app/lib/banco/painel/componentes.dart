@@ -50,11 +50,14 @@ bool ehMesAtual(DateTime mes) =>
 String diaCurto(DateTime dia) => switch (diasEntre(dia, DateTime.now())) {
       1 => 'Hoje',
       2 => 'Ontem',
-      _ =>
-        DateFormat(dia.year == DateTime.now().year ? 'd MMM' : 'd MMM y', 'pt')
-            .format(dia)
-            .replaceAll('.', ''),
+      _ => diaDoMes(dia),
     };
+
+/// "22 dez"; com o ano quando não é o atual.
+String diaDoMes(DateTime dia) =>
+    DateFormat(dia.year == DateTime.now().year ? 'd MMM' : 'd MMM y', 'pt')
+        .format(dia)
+        .replaceAll('.', '');
 
 /// O texto do banco separado: "Compra no débito - Loja" vira ("Loja", "Débito").
 /// O banco também escreve em maiúsculas e sem acento.

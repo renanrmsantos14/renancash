@@ -1,16 +1,14 @@
-/// Transações: filtros rápidos e a lista do mês por dia.
+/// Transações: o que conta no mês e a lista por dia.
 library;
 
 import 'package:budget/banco/painel/componentes.dart';
-import 'package:budget/banco/painel/editar.dart';
-import 'package:budget/banco/painel/mes.dart';
+import 'package:budget/banco/painel/mes.dart' show periodoDoMes;
+import 'package:budget/banco/painel/o_que_conta.dart';
 import 'package:budget/banco/painel/pele.dart';
-import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsSearchPage.dart';
-import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
@@ -44,7 +42,7 @@ class _Lancar extends StatelessWidget {
       );
 }
 
-class PaginaDias extends StatelessWidget {
+class PaginaDias extends StatefulWidget {
   const PaginaDias({
     super.key,
     required this.controller,
@@ -53,7 +51,6 @@ class PaginaDias extends StatelessWidget {
     required this.searchFilters,
     required this.selectFilters,
     required this.clearSearchFilters,
-    required this.aoFiltrar,
   });
 
   final ScrollController controller;
@@ -63,108 +60,100 @@ class PaginaDias extends StatelessWidget {
   final VoidCallback selectFilters;
   final VoidCallback clearSearchFilters;
 
-  /// Guarda os filtros mudados aqui e refaz a tela.
-  final VoidCallback aoFiltrar;
+  @override
+  State<PaginaDias> createState() => _PaginaDiasState();
+}
+
+class _PaginaDiasState extends State<PaginaDias> {
+  Destino? _escolhido;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<DateTime>(
-        valueListenable: mesDoPainel,
-        builder: (context, mes, _) {
-          final periodo = periodoDoMes(mes);
-          return CustomScrollView(
-            controller: controller,
-            physics: physics,
-            slivers: [
-              SliverSafeArea(
-                bottom: false,
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Topo(titulo: const TituloMes(), acoes: [
-                          IconButton(
-                            tooltip: 'search-transactions'.tr(),
-                            padding: const EdgeInsets.all(12),
-                            onPressed: () =>
-                                pushRoute(context, TransactionsSearchPage()),
-                            icon: Icon(icone(
-                                Icons.search_outlined, Icons.search_rounded)),
-                          ),
-                          // Com a barra lateral há o + flutuante.
-                          if (!getIsFullScreen(context)) const _Lancar(),
-                        ]),
-                        _chips(),
-                        if (_outrosFiltros)
-                          AppliedFilterChips(
-                            searchFilters: searchFilters,
-                            openFiltersSelection: selectFilters,
-                            clearSearchFilters: clearSearchFilters,
-                            padding: const EdgeInsetsDirectional.symmetric(
-                                vertical: 5),
-                          ),
-                        const SizedBox(height: 8),
-                      ]),
-                ),
-              ),
-              TransactionEntries(
-                key: ValueKey(mes),
-                periodo.start,
-                periodo.end,
-                listID: listID,
-                searchFilters: searchFilters,
-                renderType: TransactionEntriesRenderType.sliversNotSticky,
-                noResultsMessage:
-                    '${'no-transactions-for'.tr()} ${nomeDoMes(mes)}.',
-                showTotalCashFlow: true,
-                enableSpendingSummary: true,
-                showSpendingSummary:
-                    appStateSettings['showTransactionsMonthlySpendingSummary'],
-              ),
-              SliverToBoxAdapter(
-                child:
-                    SizedBox(height: MediaQuery.paddingOf(context).bottom + 20),
-              ),
-            ],
-          );
-        },
-      );
-
-  bool get _outrosFiltros =>
-      !(searchFilters.copyWith()..expenseIncome = []).isClear();
-
-  Widget _chips() {
-    final tipos = searchFilters.expenseIncome;
-    Widget lado(String nome, List<ExpenseIncome> valor) => Pilula(
-          nome,
-          baixa: true,
-          marcada: tipos.length == valor.length && tipos.every(valor.contains),
-          aoTocar: () {
-            // Cópia: a folha de filtros mexe nesta mesma lista.
-            searchFilters.expenseIncome = [...valor];
-            aoFiltrar();
-          },
-        );
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: margem),
-      child: Row(children: [
-        for (final (i, chip) in [
-          lado('Todas', const []),
-          lado('Saiu', const [ExpenseIncome.expense]),
-          lado('Entrou', const [ExpenseIncome.income]),
-          Pilula(
-            'filters'.tr(),
-            baixa: true,
-            marcada: _outrosFiltros,
-            depois:
-                icone(Icons.expand_more_outlined, Icons.expand_more_rounded),
-            aoTocar: selectFilters,
+  Widget build(BuildContext context) {
+    final filtrada = !widget.searchFilters.isClear();
+    return LerMes(
+      filtros: widget.searchFilters,
+      builder: (context, lido) => CustomScrollView(
+        controller: widget.controller,
+        physics: widget.physics,
+        slivers: [
+          SliverSafeArea(
+            bottom: false,
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Topo(titulo: const TituloMes(), acoes: [
+                      IconButton(
+                        tooltip: 'filters'.tr(),
+                        padding: const EdgeInsets.all(12),
+                        onPressed: widget.selectFilters,
+                        isSelected: filtrada,
+                        icon: Icon(icone(Icons.filter_alt_outlined,
+                            Icons.filter_alt_rounded)),
+                      ),
+                      IconButton(
+                        tooltip: 'search-transactions'.tr(),
+                        padding: const EdgeInsets.all(12),
+                        onPressed: () =>
+                            pushRoute(context, TransactionsSearchPage()),
+                        icon: Icon(
+                            icone(Icons.search_outlined, Icons.search_rounded)),
+                      ),
+                      // Com a barra lateral há o + flutuante.
+                      if (!getIsFullScreen(context)) const _Lancar(),
+                    ]),
+                    if (lido != null) ...[
+                      if (_periodo(lido.periodo) case final texto?)
+                        Padding(
+                          padding:
+                              const EdgeInsets.fromLTRB(margem, 0, margem, 10),
+                          child: Letra(texto, tamanho: 13, fraca: true),
+                        ),
+                      BlocosDoMes(
+                        lido,
+                        escolhido: _escolhido,
+                        aoEscolher: (d) => setState(() => _escolhido = d),
+                      ),
+                    ],
+                    if (filtrada)
+                      AppliedFilterChips(
+                        searchFilters: widget.searchFilters,
+                        openFiltersSelection: widget.selectFilters,
+                        clearSearchFilters: widget.clearSearchFilters,
+                        padding:
+                            const EdgeInsetsDirectional.symmetric(vertical: 5),
+                      ),
+                  ]),
+            ),
           ),
-        ].indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
-          chip,
+          if (lido != null)
+            OQueConta(
+              lido,
+              escolhido: _escolhido,
+              child: TransactionEntries(
+                key: ValueKey(lido.periodo),
+                lido.periodo.start,
+                lido.periodo.end,
+                listID: widget.listID,
+                searchFilters: widget.searchFilters,
+                renderType: TransactionEntriesRenderType.sliversNotSticky,
+                noResultsMessage: switch (_escolhido) {
+                  final d? => 'Nada em "${d.nome}" neste mês.',
+                  null =>
+                    '${'no-transactions-for'.tr()} ${nomeDoMes(mesDoPainel.value)}.',
+                },
+              ),
+            ),
+          SliverToBoxAdapter(
+            child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 20),
+          ),
         ],
-      ]),
+      ),
     );
   }
+
+  /// O orçamento que não começa no dia 1 diz de quando a quando é o mês dele.
+  String? _periodo(DateTimeRange p) => p == periodoDoMes(p.start)
+      ? null
+      : '${diaDoMes(p.start)} a ${diaDoMes(p.end)}';
 }

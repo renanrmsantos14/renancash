@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:budget/banco/cashew.dart' show garantirCategorias;
 import 'package:budget/banco/painel/barra.dart';
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/inicio.dart';
@@ -120,6 +121,7 @@ Future<void> _dados() async {
     await database.createOrUpdateCategory(
         c.copyWith(name: textos[c.name] as String? ?? c.name));
   }
+  await garantirCategorias();
   if (Platform.environment['VAZIO'] != null) return;
   for (final (pk, nome, mae, icone) in [
     ('s1', 'Supermercado', '2', 'groceries.png'),
@@ -164,6 +166,13 @@ Future<void> _dados() async {
     _t('t14', 'Compra no débito - Atacado Exemplo', -42, '2', 11)
         .copyWith(subCategoryFk: const Value('s1')),
     _t('t15', 'Compra no débito - Loja Exemplo', -23, '2', 13),
+    // Fora do orçamento e o que não conta em nada.
+    _t('p1', 'Compra no crédito - Hotel Exemplo', -300, '10', 1)
+        .copyWith(budgetFksExclude: const Value(['1'])),
+    _t('p2', 'Pix enviado - Pessoa Exemplo', -80, '0', 0),
+    _t('p3', 'Pix recebido - Pessoa Exemplo', 80, '0', 0),
+    _t('p4', 'Assinatura Exemplo', -45, '5', 2).copyWith(
+        paid: false, type: const Value(TransactionSpecialType.upcoming)),
     _t('a1', 'Mercado Exemplo', -420.30, '2', 28),
     _t('a2', 'Restaurante', -138, '1', 33),
     _t('a3', 'Conta de luz', -198.40, '6', 36),

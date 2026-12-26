@@ -5,10 +5,19 @@ library;
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/budgetPage.dart' show determineBudgetPolarity;
+import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+/// Entra no que entrou ou no que saiu.
+bool contaNoMes(Transaction t) =>
+    t.paid &&
+    t.categoryFk != '0' &&
+    t.objectiveLoanFk == null &&
+    t.type != TransactionSpecialType.credit &&
+    t.type != TransactionSpecialType.debt;
 
 /// [categoria] nula: as compras sem subcategoria.
 typedef Subcategoria = ({
@@ -21,11 +30,7 @@ class ResumoMes {
   ResumoMes(List<TransactionWithCategory> lista, AllWallets carteiras) {
     for (final item in lista) {
       final t = item.transaction;
-      if (!t.paid ||
-          t.categoryFk == '0' ||
-          t.objectiveLoanFk != null ||
-          t.type == TransactionSpecialType.credit ||
-          t.type == TransactionSpecialType.debt) continue;
+      if (!contaNoMes(t)) continue;
       final valor =
           t.amount * amountRatioToPrimaryCurrencyGivenPk(carteiras, t.walletFk);
       if (t.income) {
@@ -76,7 +81,7 @@ DateTimeRange periodoDoMes(DateTime mes) => DateTimeRange(
 
 /// Com [o], só as que contam nesse orçamento, pelas regras de [gastoDoOrcamento].
 Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo,
-        [Budget? o]) =>
+        {Budget? o, SearchFilters? filtros}) =>
     database.getTransactionCategoryWithDay(
       periodo.start,
       periodo.end,
@@ -86,6 +91,7 @@ Stream<List<TransactionWithCategory>> transacoesDe(DateTimeRange periodo,
       budgetTransactionFilters: o?.budgetTransactionFilters,
       memberTransactionFilters: o?.memberTransactionFilters,
       budget: o,
+      searchFilters: filtros,
       limit: 100000,
     );
 
@@ -122,6 +128,17 @@ int diasEntre(DateTime inicio, DateTime fim) =>
 /// dele, para dois meses nunca caírem no mesmo período quando o orçamento não começa no dia 1.
 DateTimeRange periodoDoOrcamento(Budget o, int haMeses) =>
     getBudgetDate(o, getDatePastToDetermineBudgetDate(haMeses, o));
+
+/// Quantos meses atrás do de hoje; negativo no futuro.
+int mesesAtras(DateTime mes) {
+  final hoje = DateTime.now();
+  return (hoje.year - mes.year) * 12 + hoje.month - mes.month;
+}
+
+/// O mês do orçamento pode começar noutro dia: a lista soma o mesmo que ele.
+DateTimeRange periodoDoPainel(Budget? geral, DateTime mes) => geral == null
+    ? periodoDoMes(mes)
+    : periodoDoOrcamento(geral, mesesAtras(mes));
 
 /// Lê o gasto do orçamento uma vez por período; [builder] recebe nulo até a
 /// primeira leitura, e o limite na moeda principal.

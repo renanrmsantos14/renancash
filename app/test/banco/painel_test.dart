@@ -7,6 +7,7 @@ import 'package:budget/banco/painel/dias.dart';
 import 'package:budget/banco/painel/editar.dart';
 import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/painel/mais.dart';
+import 'package:budget/banco/painel/o_que_conta.dart';
 import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/orcamentos.dart';
@@ -21,6 +22,8 @@ import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/transactionEntry/transactionEntry.dart'
+    show globalSelectedID;
 import 'package:budget/widgets/scrollbarWrap.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
@@ -714,32 +717,6 @@ void main() {
     });
   });
 
-  testWidgets('Transações: Entrou e Saiu filtram a lista do mês',
-      (tester) async {
-    final dia = DateTime(mesPassado.year, mesPassado.month, 10, 12);
-    await tester.runAsync(() => gravar([
-          t('dez', -11, em: dia),
-          t('doze', -22, em: dia.add(const Duration(days: 2))),
-        ]));
-    mesDoPainel.value = mesPassado;
-    await abrirTela(tester, const TransactionsListPage());
-    expect(find.text('Exemplo dez'), findsOneWidget);
-    expect(find.text('Exemplo doze'), findsOneWidget);
-
-    await tester.tap(find.text('Entrou'));
-    await esperar(tester);
-    expect(find.text('Exemplo dez'), findsNothing);
-    expect(find.text('Exemplo doze'), findsNothing);
-    await tester.tap(find.text('Todas'));
-    await esperar(tester);
-    expect(find.text('Exemplo dez'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await fechar(tester);
-    // O PageFramework do Cashew descarta o ScrollController que recebeu, e a
-    // página descarta de novo. Só acontece ao fechar o app.
-    expect('${tester.takeException()}', contains('ScrollController'));
-  });
-
   testWidgets('Transações: o abatimento desconta do que saiu, não entra',
       (tester) async {
     await tester.runAsync(() async {
@@ -766,30 +743,119 @@ void main() {
     await fechar(tester);
   });
 
-  testWidgets('Transações: depois do atalho Saiu, a folha de filtros funciona',
-      (tester) async {
-    final filtros = SearchFilters();
-    await abrirTela(
-      tester,
-      Scaffold(
-        body: PaginaDias(
-          controller: ScrollController(),
-          physics: null,
-          listID: 'teste',
-          searchFilters: filtros,
-          selectFilters: () {},
-          clearSearchFilters: () {},
-          aoFiltrar: () {},
-        ),
-      ),
-    );
-    await tester.tap(find.text('Saiu'));
-    // É o que a folha do Cashew faz ao tocar em despesa e em renda.
-    filtros.expenseIncome
-      ..remove(ExpenseIncome.expense)
-      ..add(ExpenseIncome.income);
-    expect(filtros.expenseIncome, [ExpenseIncome.income]);
-    await fechar(tester);
+  group('Transações: o que conta', () {
+    /// Um de cada: no orçamento, abatido, fora, entrou e os que não contam.
+    Future<void> gravarDeTudo() async {
+      await gravar([
+        t('dentro', -100),
+        t('jantar', -200),
+        t('devolvido', 80, cat: 'salario'),
+        t('hotel', -300).copyWith(budgetFksExclude: const Value(['geral'])),
+        t('salario', 1000, cat: 'salario'),
+        t('ida', -50, cat: '0'),
+        t('prestacao', -70, emprestimo: 'emprestimo'),
+        t('futura', -30, paga: false, tipo: TransactionSpecialType.upcoming),
+      ]);
+      await gravarAbatimento('devolvido', 'jantar');
+    }
+
+    Future<LeituraDoMes> ler(WidgetTester tester) async {
+      await abrirTela(tester, const TransactionsListPage());
+      return tester.widget<OQueConta>(find.byType(OQueConta)).lido;
+    }
+
+    /// O PageFramework do Cashew descarta o ScrollController que recebeu, e a
+    /// página descarta de novo. Só acontece ao fechar o app.
+    Future<void> fecharPagina(WidgetTester tester) async {
+      expect(tester.takeException(), isNull);
+      await fechar(tester);
+      expect('${tester.takeException()}', contains('ScrollController'));
+    }
+
+    testWidgets('cada uma num grupo só, e a soma é a do Início',
+        (tester) async {
+      final periodo = periodoDoPainel(orcamento('geral'), esteMes);
+      final (gasto, mes) = (await tester.runAsync(() async {
+        await database.createOrUpdateBudget(orcamento('geral'),
+            updateSharedEntry: false);
+        await gravarDeTudo();
+        return (
+          await transacoesDe(periodo, o: orcamento('geral')).first,
+          await transacoesDe(periodo).first,
+        );
+      }))!;
+      expect(ResumoMes(gasto, carteiras).saiu, 220);
+      final tudo = ResumoMes(mes, carteiras);
+      expect((tudo.entrou, tudo.saiu), (1000, 220 + 300));
+
+      final lido = await ler(tester);
+      Set<String> chaves(Destino d) =>
+          {for (final x in lido.de(d)) x.transactionPk};
+      expect(chaves(Destino.noOrcamento), {'dentro', 'jantar', 'devolvido'});
+      expect(chaves(Destino.fora), {'hotel'});
+      expect(chaves(Destino.entrou), {'salario'});
+      expect(chaves(Destino.naoConta), {'ida', 'prestacao', 'futura'});
+      expect(lido.soma(Destino.noOrcamento, carteiras), 220);
+      expect(lido.soma(Destino.fora, carteiras), 300);
+      expect(lido.soma(Destino.entrou, carteiras), 1000);
+
+      expect(lido.periodo, periodo);
+      expect(find.text('3 transações'), findsOneWidget);
+      expect(find.text('Fora do orçamento'), findsNWidgets(2));
+      expect(find.text('Não conta · Empréstimo'), findsOneWidget);
+      expect(find.text('Não conta · Ainda não paga'), findsOneWidget);
+      await fecharPagina(tester);
+    });
+
+    testWidgets('tocar no bloco filtra a lista; tocar de novo volta',
+        (tester) async {
+      await tester.runAsync(() async {
+        await database.createOrUpdateBudget(orcamento('geral'),
+            updateSharedEntry: false);
+        await gravarDeTudo();
+      });
+      await ler(tester);
+      await tester.tap(find.text('Fora do orçamento').first);
+      await esperar(tester);
+      expect(find.text('Exemplo hotel'), findsOneWidget);
+      expect(find.text('Exemplo dentro'), findsNothing);
+      expect(find.text('Exemplo ida'), findsNothing);
+      await tester.tap(find.text('Fora do orçamento').first);
+      await esperar(tester);
+      expect(find.text('Exemplo dentro'), findsOneWidget);
+      await fecharPagina(tester);
+    });
+
+    testWidgets('sem orçamento geral, tudo o que saiu fica num bloco só',
+        (tester) async {
+      await tester.runAsync(gravarDeTudo);
+      final lido = await ler(tester);
+      expect(lido.soma(Destino.noOrcamento, carteiras), 520);
+      expect(lido.de(Destino.fora), isEmpty);
+      expect(find.text('Saiu'), findsOneWidget);
+      expect(find.textContaining('orçamento'), findsNothing);
+      await fecharPagina(tester);
+    });
+
+    testWidgets('trocar o mês lê o outro e segurar seleciona', (tester) async {
+      final dia = DateTime(mesPassado.year, mesPassado.month, 10, 12);
+      await tester
+          .runAsync(() => gravar([t('antes', -11, em: dia), t('hoje', -22)]));
+      await ler(tester);
+      expect(find.text('Exemplo antes'), findsNothing);
+      mesDoPainel.value = mesPassado;
+      await esperar(tester);
+      expect(find.text('Exemplo antes'), findsOneWidget);
+      expect(find.text('Exemplo hoje'), findsNothing);
+      await tester.longPress(find.text('Exemplo antes'));
+      await esperar(tester);
+      expect(globalSelectedID.value.values.expand((x) => x), contains('antes'));
+      globalSelectedID.value = {
+        for (final lista in globalSelectedID.value.keys) lista: []
+      };
+      await esperar(tester);
+      await fecharPagina(tester);
+    });
   });
 
   group('Orçamentos', () {
@@ -1125,8 +1191,7 @@ void main() {
                 listID: 'teste',
                 searchFilters: filtros,
                 selectFilters: () {},
-                clearSearchFilters: () {},
-                aoFiltrar: () {}),
+                clearSearchFilters: () {}),
             bottomNavigationBar: BarraPainel(
                 indice: 1, aoTocar: (_, {allowReApply = false}) {})));
     final mais =
