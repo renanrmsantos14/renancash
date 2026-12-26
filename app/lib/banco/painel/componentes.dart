@@ -275,14 +275,17 @@ class TituloDia extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         color: color ?? Tons.of(context).fundo,
-        padding: const EdgeInsetsDirectional.fromSTEB(margem, 16, margem, 4),
+        padding: const EdgeInsetsDirectional.fromSTEB(margem, 18, margem, 8),
         child: Row(children: [
           Expanded(
               child: Letra(info.capitalizeFirst,
-                  tamanho: 17, forte: true, linhas: maxLines ?? 2)),
+                  tamanho: 13.5,
+                  forte: true,
+                  fraca: true,
+                  linhas: maxLines ?? 2)),
           if (extraInfo case final extra?) ...[
             const SizedBox(width: 12),
-            Letra(extra, forte: true, fraca: true),
+            Letra(extra, tamanho: 13.5, forte: true, fraca: true),
           ],
         ]),
       );
@@ -348,10 +351,13 @@ class Trilho extends StatelessWidget {
 /// O desenho colorido do Cashew para a categoria.
 class IconeCategoria extends StatelessWidget {
   const IconeCategoria(this.categoria,
-      {super.key, this.tamanho = 24, this.circulo = false});
+      {super.key, this.tamanho = 24, this.circulo = false, this.canto});
 
   /// Com o círculo da cor da categoria atrás.
   final bool circulo;
+
+  /// Com ele, o círculo vira um quadrado de cantos redondos.
+  final double? canto;
 
   final TransactionCategory? categoria;
   final double tamanho;
@@ -380,7 +386,8 @@ class IconeCategoria extends StatelessWidget {
       height: tamanho * 1.75,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        shape: canto == null ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: canto == null ? null : BorderRadius.circular(canto!),
         color: categoria == null
             ? t.sup2
             : fundoDoIcone(context, categoria.colour),

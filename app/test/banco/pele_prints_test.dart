@@ -22,6 +22,8 @@ import 'package:budget/banco/validar.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/initializeDefaultDatabase.dart';
 import 'package:budget/database/tables.dart';
+import 'package:budget/pages/transactionFilters.dart';
+import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/budgetsListPage.dart';
 import 'package:budget/pages/homePage/homePage.dart';
@@ -267,13 +269,28 @@ void main() {
     ],
   ];
 
-  if (pasta != null) {
-    BarraPainel.servicoDeTeste = ServicoFalso(estado())..pendentes.value = fila;
-  }
-
   final cenas = <String, (Widget Function(), int?)>{
     '1-inicial': (() => HomePage(), 0),
     '2-transacoes': (() => TransactionsListPage(), 1),
+    // Duas da lista ainda por validar: o ponto azul e a troca de categoria.
+    '2-transacoes-validar': (
+      () {
+        BarraPainel.servicoDeTeste = ServicoFalso(estado())
+          ..pendentes.value = [
+            Pendente(
+                transacao: _t('t2', 'Padaria', -18.50, '1', 0),
+                carteira: 'Inter',
+                categoria: categoria('1', 'Jantar'),
+                atalhos: atalhos),
+            Pendente(
+                transacao: _t('t4', 'Farmácia', -63.20, '8', 1),
+                carteira: 'Inter',
+                atalhos: atalhos),
+          ];
+        return TransactionsListPage();
+      },
+      1
+    ),
     '3-validar': (
       () =>
           TelaValidar(servico: ServicoFalso(estado())..pendentes.value = fila),
@@ -290,6 +307,11 @@ void main() {
                   atalhos: atalhos),
               ...fila,
             ]),
+      null
+    ),
+    'busca': (
+      () => TransactionsSearchPage(
+          initialFilters: SearchFilters(searchQuery: 'Exemplo')),
       null
     ),
     'pix-abate': (() => _edicao(_abatido), null),
@@ -334,6 +356,10 @@ void main() {
     final tema = escuro ? 'escuro' : 'claro';
     for (final MapEntry(key: nome, value: (tela, aba)) in cenas.entries) {
       testWidgets('$nome $tema', (tester) async {
+        if (pasta != null) {
+          BarraPainel.servicoDeTeste = ServicoFalso(estado())
+            ..pendentes.value = fila;
+        }
         final sombras = debugDisableShadows;
         debugDisableShadows = false;
         appStateSettings['theme'] = escuro ? 'dark' : 'light';
