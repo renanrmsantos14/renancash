@@ -42,7 +42,7 @@
 
 ## Pendências e fora de escopo
 - Fluidez no aparelho: não provada na nuvem.
-- Lançar à mão no topo de Transações: assumido, para a função não sumir com o botão.
+- Lançar à mão no topo de Transações: assumido. Quem trocar o atalho "Transações" da barra perde esse +; restam a busca e o detalhe de conta.
 
 ## Retro
 -

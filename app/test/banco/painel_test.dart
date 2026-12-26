@@ -777,6 +777,56 @@ void main() {
     await fechar(tester);
   });
 
+  testWidgets('leitor de tela: Validar abre e o + de Transações tem nome',
+      (tester) async {
+    final leitor = tester.ensureSemantics();
+    final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    addTearDown(() => servico.pendentes.value = const []);
+    final filtros = SearchFilters();
+    await abrirTela(
+        tester,
+        Scaffold(
+            body: PaginaDias(
+                controller: ScrollController(),
+                physics: null,
+                listID: 'teste',
+                searchFilters: filtros,
+                selectFilters: () {},
+                clearSearchFilters: () {},
+                aoFiltrar: () {}),
+            bottomNavigationBar: BarraPainel(
+                indice: 1, aoTocar: (_, {allowReApply = false}) {})));
+    final mais =
+        tester.getSemantics(find.byIcon(Icons.add_rounded)).getSemanticsData();
+    expect(mais.label, 'add-transaction');
+    expect(mais.hasAction(SemanticsAction.tap), isTrue);
+    expect(
+        tester
+            .getSemantics(find.byIcon(Icons.inbox_rounded))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue);
+    leitor.dispose();
+    await fechar(tester);
+  });
+
+  testWidgets('com a barra lateral, Validar fica no topo do Início',
+      (tester) async {
+    final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+    servico.pendentes.value = [pendente('a', 'Exemplo', -1)];
+    addTearDown(() => servico.pendentes.value = const []);
+    const topo = Scaffold(body: TopoInicio());
+    await abrirTela(tester, topo);
+    expect(find.byTooltip('Validar'), findsNothing);
+    await fechar(tester);
+    await abrirTela(tester, topo, tamanho: const Size(800, 1200));
+    await tester.tap(find.byTooltip('Validar'));
+    await esperar(tester);
+    expect(find.byType(TelaValidar), findsOneWidget);
+    await fechar(tester);
+  });
+
   testWidgets('barra: não cobre o fim das páginas que montam o próprio corpo',
       (tester) async {
     await abrirTela(

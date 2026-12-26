@@ -24,19 +24,21 @@ class _Lancar extends StatelessWidget {
   const _Lancar();
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'add-transaction'.tr(),
-        child: GestureDetector(
-          onLongPress: () => openBottomSheet(
-              context, PopupFramework(child: AddMoreThingsPopup())),
-          child: IconButton(
-            padding: const EdgeInsets.all(12),
-            onPressed: () => pushRoute(
-              context,
-              AddTransactionPage(
-                  routesToPopAfterDelete: RoutesToPopAfterDelete.None),
+  Widget build(BuildContext context) => MergeSemantics(
+        child: Semantics(
+          label: 'add-transaction'.tr(),
+          child: GestureDetector(
+            onLongPress: () => openBottomSheet(
+                context, PopupFramework(child: AddMoreThingsPopup())),
+            child: IconButton(
+              padding: const EdgeInsets.all(12),
+              onPressed: () => pushRoute(
+                context,
+                AddTransactionPage(
+                    routesToPopAfterDelete: RoutesToPopAfterDelete.None),
+              ),
+              icon: Icon(icone(Icons.add_outlined, Icons.add_rounded)),
             ),
-            icon: Icon(icone(Icons.add_outlined, Icons.add_rounded)),
           ),
         ),
       );
@@ -88,7 +90,8 @@ class PaginaDias extends StatelessWidget {
                             icon: Icon(icone(
                                 Icons.search_outlined, Icons.search_rounded)),
                           ),
-                          const _Lancar(),
+                          // Com a barra lateral há o + flutuante.
+                          if (!getIsFullScreen(context)) const _Lancar(),
                         ]),
                         _chips(),
                         if (_outrosFiltros)

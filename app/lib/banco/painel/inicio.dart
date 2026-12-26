@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:budget/banco/painel/barra.dart' show BotaoValidar;
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/editar.dart' show Pilula;
 import 'package:budget/banco/painel/graficos.dart';
@@ -15,12 +16,13 @@ import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/widgets/openBottomSheet.dart' show getIsFullScreen;
 import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// O período, que se troca ao tocar.
+/// O período, que se troca ao tocar; com a barra lateral, também o Validar.
 class TopoInicio extends StatelessWidget {
   const TopoInicio({super.key});
 
@@ -35,6 +37,13 @@ class TopoInicio extends StatelessWidget {
               popRoute(context);
             }),
           ),
+          acoes: [
+            if (getIsFullScreen(context))
+              const Padding(
+                padding: EdgeInsetsDirectional.only(top: 6, end: margem - 8),
+                child: BotaoValidar(),
+              ),
+          ],
         ),
       );
 }

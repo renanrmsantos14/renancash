@@ -31,7 +31,6 @@ class BarraPainel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final servico = servicoDeTeste ?? servico_global.banco;
     return Padding(
       padding: EdgeInsets.fromLTRB(
           16, 12, 16, MediaQuery.viewPaddingOf(context).bottom + folgaBarra),
@@ -39,21 +38,7 @@ class BarraPainel extends StatelessWidget {
         height: alturaBarra,
         child: Row(children: [
           Expanded(child: _vidro(context)),
-          ValueListenableBuilder<List<Pendente>>(
-            valueListenable: servico.pendentes,
-            builder: (context, pendentes, _) => AnimatedSize(
-              duration: tempo(context, 260),
-              curve: Curves.easeOutCubic,
-              alignment: AlignmentDirectional.centerEnd,
-              clipBehavior: Clip.none,
-              child: pendentes.isEmpty
-                  ? const SizedBox(height: alturaBarra)
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 10),
-                      child: _Validar(pendentes.length, servico),
-                    ),
-            ),
-          ),
+          const BotaoValidar(),
         ]),
       ),
     );
@@ -134,6 +119,32 @@ class BarraPainel extends StatelessWidget {
   }
 }
 
+/// Validar, só enquanto houver pendente. Com a barra lateral, em que esta barra
+/// não existe, fica no topo do Início.
+class BotaoValidar extends StatelessWidget {
+  const BotaoValidar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final servico = BarraPainel.servicoDeTeste ?? servico_global.banco;
+    return ValueListenableBuilder<List<Pendente>>(
+      valueListenable: servico.pendentes,
+      builder: (context, pendentes, _) => AnimatedSize(
+        duration: tempo(context, 260),
+        curve: Curves.easeOutCubic,
+        alignment: AlignmentDirectional.centerEnd,
+        clipBehavior: Clip.none,
+        child: pendentes.isEmpty
+            ? const SizedBox(height: alturaBarra)
+            : Padding(
+                padding: const EdgeInsetsDirectional.only(start: 10),
+                child: _Validar(pendentes.length, servico),
+              ),
+      ),
+    );
+  }
+}
+
 class _Validar extends StatelessWidget {
   const _Validar(this.quantas, this.servico);
 
@@ -143,14 +154,16 @@ class _Validar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
+    void abrir() => pushRoute(context, TelaValidar(servico: servico));
     return Tooltip(
       message: 'Validar',
       child: Semantics(
         button: true,
         label: 'Validar, $quantas',
+        onTap: abrir,
         excludeSemantics: true,
         child: GestureDetector(
-          onTap: () => pushRoute(context, TelaValidar(servico: servico)),
+          onTap: abrir,
           child: Stack(clipBehavior: Clip.none, children: [
             Container(
               width: alturaBarra,
