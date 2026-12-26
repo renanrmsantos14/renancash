@@ -6,7 +6,7 @@
 - Nível: 2 (várias partes da tela, sem mudança de dado)
 - Etapa: 6 de 7 Revisão (PR)
 - Próximo passo: Renan confere os prints e dá o ok do merge
-- Branch e PR: `claude/happy-carson-27wkn5` · aberto
+- Branch e PR: `claude/happy-carson-27wkn5` · [#144](https://github.com/renanrmsantos14/renancash/pull/144) aberto
 - Protótipo: C (dias em cartões) com a busca do D
 - Go: 26/12/2026 por Renan (card)
 - PROD: ainda não (merge na `main` publica)
