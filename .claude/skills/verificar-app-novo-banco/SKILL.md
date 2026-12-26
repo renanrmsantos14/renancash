@@ -68,12 +68,13 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 
 ## Painel (`app/lib/banco/painel/`, a cara e as telas principais)
 - `pele.dart` tem as cores (`Tons`, claro e escuro), a letra e o tempo das animações; as cores do Cashew saem dele. Sombra fica desligada pela preferência `disableShadows`.
-- Início: quanto saiu por categoria, na moeda principal, sem transferência nem não pago. "+N" = acima da média dos 3 meses anteriores (mais de 20% dela e 5% ou mais do que saiu); some se algum dos 3 não teve gasto.
-- Trocar mês ou período volta o gráfico à rosca. Categoria pequena acende "Outros".
+- Início: cartão do orçamento geral do mês (`orcamentoGeral`: mensal, de gasto, sem ser de uma categoria só) em dois blocos (gastei; por dia e resta, ou passei, ou sobrou); embaixo as categorias, da maior para a menor. A lista usa os filtros e o período dele (`transacoesDe`, `periodoDoOrcamento`): a soma da lista tem que bater com "Gastei".
+- Sem orçamento geral: o que saiu e "Novo orçamento". Semana, 3 meses e ano: só o que saiu.
+- Todo valor leva o símbolo na frente (`dinheiro`, `semCentavos`): pedido do Renan.
 - Barra (`barra.dart`): quatro abas em vidro e, com pendentes, o botão de Validar com o número. O + de lançar só existe em tela larga; na estreita fica no topo de Transações. Com a barra lateral e uma coluna só (700 a ~1000 px), o Validar fica no topo do Início.
 - Tela larga (barra lateral) continua com a disposição do Cashew.
 - Testes: `painel_test.dart`. Nunca grave no banco com a tela aberta (`runAsync(gravar)` depois de `abrirTela` trava o teste).
-- Prints: `PRINTS_PELE=<pasta> SO="1-inicial escuro" flutter test --plain-name "1-inicial escuro" test/banco/pele_prints_test.dart`; variáveis `TELA`, `FONTE`, `VAZIO`, `QUADROS`, `JANELA`, `GRAFICO`, `ABERTA`.
+- Prints: `PRINTS_PELE=<pasta> SO="1-inicial escuro" flutter test --plain-name "1-inicial escuro" test/banco/pele_prints_test.dart`; variáveis `TELA`, `FONTE`, `VAZIO`, `QUADROS`, `JANELA`, `MES`, `LIMITE`, `ABERTA`.
 
 ## Importar do backup (`importar_backup.dart`)
 - Abre uma cópia do arquivo como outro `FinanceDatabase`; cria só o que falta (categoria por chave ou por nome no mesmo lugar, título por categoria + texto, orçamento por nome); tudo numa transação.

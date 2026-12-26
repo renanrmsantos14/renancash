@@ -5,7 +5,6 @@ import 'package:budget/banco/painel/barra.dart';
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/dias.dart';
 import 'package:budget/banco/painel/editar.dart';
-import 'package:budget/banco/painel/graficos.dart';
 import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/painel/mais.dart';
 import 'package:budget/banco/painel/mes.dart';
@@ -26,8 +25,10 @@ import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/transactionEntries.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -152,6 +153,7 @@ void main() {
       categoria('0', 'Correção'),
       categoria('mercado', 'Mercado'),
       categoria('almoco', 'Almoço'),
+      categoria('viagem', 'Viagem'),
       categoria('salario', 'Salário').copyWith(income: true),
     ].indexed) {
       await database.createOrUpdateCategory(c.copyWith(order: i));
@@ -201,54 +203,21 @@ void main() {
       expect(diasEntre(DateTime(2026, 12), fim), 31);
     });
 
-    test('acima do normal: média dos meses, sem ninharia nem mês vazio', () {
-      ResumoMes mes(Map<String, double> gastos) => ResumoMes([
-            for (final MapEntry(key: cat, value: v) in gastos.entries)
-              TransactionWithCategory(
-                  category: categoria(cat, cat),
-                  transaction: t('$cat$v', -v, cat: cat),
-                  objectiveLoan: null),
-          ], carteiras);
-      final agora = mes({'mercado': 500, 'almoco': 240, 'luz': 115, 'bala': 9});
-      final antes = [
-        mes({'mercado': 480, 'almoco': 90, 'luz': 100}),
-        mes({'mercado': 520, 'luz': 100}),
-        mes({'mercado': 500, 'almoco': 150, 'luz': 100}),
-      ];
-      // Média do almoço: (90 + 0 + 150) / 3. A luz subiu só 15%; a bala é
-      // gasto novo, mas pesa 1%.
-      expect(agora.acimaDoNormal(antes), {'almoco': 160.0});
-      expect(agora.acimaDoNormal([antes.first, mes({}), antes.last]), isNull);
-    });
-
-    test('fatias: as maiores e o resto junto', () {
-      List<(TransactionCategory, double)> n(int quantas) => [
-            for (var i = quantas; i > 0; i--) (categoria('$i', 'C$i'), i * 10.0)
-          ];
-      expect(fatiar(n(6)).map((f) => f.nome), hasLength(6));
-      expect(fatiar(n(6)).last.nome, 'C1');
-      final oito = fatiar(n(8));
-      expect(oito, hasLength(6));
-      expect((oito.last.nome, oito.last.valor), ('Outros', 60.0));
-    });
-
-    testWidgets('fatias da mesma cor se distinguem', (tester) async {
-      late List<Color> cores;
-      await tester.pumpWidget(Builder(builder: (context) {
-        cores = [
-          for (final f in fatiar([
-            (categoria('a', 'A', cor: '0xff66bb6a'), 3),
-            (categoria('b', 'B', cor: '0xff66bb6a').copyWith(order: 1), 2),
-            (categoria('c', 'C', cor: '0xff4caf50').copyWith(order: 2), 1),
-          ]))
-            f.cor(context),
-        ];
-        return const SizedBox();
-      }));
-      final matizes = [for (final c in cores) HSLColor.fromColor(c).hue]
-        ..sort();
-      expect(matizes[1] - matizes[0], greaterThan(25));
-      expect(matizes[2] - matizes[1], greaterThan(25));
+    test('meses seguidos do orçamento nunca repetem nem pulam período', () {
+      // Todo dia de início vale: hoje pode cair antes ou depois dele.
+      for (var dia = 1; dia <= 28; dia++) {
+        final o =
+            orcamento('dia$dia').copyWith(startDate: DateTime(2026, 1, dia));
+        final agora = periodoDoOrcamento(o, 0);
+        expect(diasEntre(agora.start, hoje), greaterThan(0));
+        expect(diasEntre(hoje, agora.end), greaterThan(0));
+        for (var n = 0; n < 14; n++) {
+          expect(
+              diasEntre(periodoDoOrcamento(o, n + 1).end,
+                  periodoDoOrcamento(o, n).start),
+              2);
+        }
+      }
     });
   });
 
@@ -331,121 +300,161 @@ void main() {
         body: SingleChildScrollView(
             child: Column(children: [TopoInicio(), PainelInicio()])));
 
-    testWidgets('trocar o mês troca tudo; o que passou da média é avisado',
+    testWidgets('orçamento geral: resta, gastei, por dia e só o que conta nele',
         (tester) async {
-      await tester.runAsync(() => gravar([
-            t('a', -250),
-            t('b', -30, cat: 'almoco'),
-            for (var m = 1; m <= 3; m++)
-              t('m$m', -100, em: DateTime(hoje.year, hoje.month - m, 10)),
-          ]));
+      await tester.runAsync(() async {
+        await gravar([
+          t('a', -250),
+          t('b', -50, cat: 'almoco'),
+          t('fora', -999, cat: 'viagem'),
+          t('excluida', -77).copyWith(budgetFksExclude: const Value(['geral'])),
+          t('antes', -100, em: DateTime(hoje.year, hoje.month - 1, 10)),
+        ]);
+        await database.createOrUpdateBudget(
+            orcamento('so', valor: 90, categorias: ['almoco']),
+            updateSharedEntry: false);
+        await database.createOrUpdateBudget(
+            orcamento('geral', menos: ['viagem']).copyWith(order: 1),
+            updateSharedEntry: false);
+      });
       await abrirTela(tester, inicio);
-      expect(destaque('280'), findsOneWidget);
-      expect(find.text('+150 BRL'), findsOneWidget);
-      expect(find.byType(ForaDoNormal), findsNothing);
-      for (var i = 0; i < 2; i++) {
-        await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
-        await esperar(tester);
-      }
-      expect(find.text('Mercado, acima do seu normal'), findsOneWidget);
-      expect(destaque('+150'), findsOneWidget);
+      expect(destaque('300'), findsOneWidget);
+      expect(find.text('Restam 700 BRL'), findsOneWidget);
+      final dias = diasEntre(hoje, periodoDoMes(esteMes).end);
+      expect(find.text('Posso gastar por dia'), findsOneWidget);
+      expect(find.text(dias == 1 ? 'no último dia' : 'para $dias dias'),
+          findsOneWidget);
+      expect(find.text('83%'), findsOneWidget);
+      expect(find.text('Viagem'), findsNothing);
+      expect(find.text('Novo orçamento'), findsNothing);
+      // A que mais gastou vem antes.
+      expect(tester.getTopLeft(find.text('Mercado')).dy,
+          lessThan(tester.getTopLeft(find.text('Almoço')).dy));
 
-      // Outro período recomeça pela rosca, com o ponto dela aceso.
-      janelaDoInicio.value = Janela.ano;
-      await esperar(tester);
-      expect(find.byType(Rosca), findsOneWidget);
-      final pontos = tester
-          .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
-          .map((p) => p.constraints?.maxWidth)
-          .where((l) => l == 7 || l == 22);
-      expect(pontos, [22, 7]);
-      janelaDoInicio.value = Janela.mes;
-
-      // Mês passado: faltam meses de antes para comparar.
       escolherMes(mesPassado);
       await esperar(tester);
       expect(destaque('100'), findsOneWidget);
-      expect(find.textContaining('+'), findsNothing);
+      expect(find.text('Sobrou'), findsOneWidget);
+      expect(find.text('900 BRL'), findsOneWidget);
+      expect(find.text('Posso gastar por dia'), findsNothing);
       await fechar(tester);
     });
 
-    for (final (gasto, palavra, valor) in [
-      (-250.0, 'sobrou', '750 BRL'),
-      (-1200.0, 'faltou', '200 BRL'),
-    ]) {
-      testWidgets('caminho: diz o que $palavra', (tester) async {
-        await tester.runAsync(() => gravar([
-              t('a', gasto),
-              t('s', 1000, cat: 'salario'),
-            ]));
-        await abrirTela(tester, inicio);
-        await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
-        await esperar(tester);
-        expect(find.text(palavra), findsOneWidget);
-        expect(find.text(valor), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await fechar(tester);
-      });
-    }
-
-    testWidgets('tocar na fatia marca a categoria e abre as compras',
-        (tester) async {
-      await tester.runAsync(() => gravar([
-            t('a', -300),
-            t('b', -100, cat: 'almoco'),
-          ]));
+    testWidgets('mês que ainda não começou não diz que sobrou', (tester) async {
+      await tester.runAsync(() => database
+          .createOrUpdateBudget(orcamento('geral'), updateSharedEntry: false));
+      mesDoPainel.value = DateTime(hoje.year, hoje.month + 1);
       await abrirTela(tester, inicio);
-      // Três horas do relógio: dentro dos 75% do mercado.
-      final rosca = tester.getRect(find.byType(Rosca));
-      final raio = rosca.shortestSide / 2 - 29;
-      await tester.tapAt(rosca.center + Offset(raio, 0));
-      await esperar(tester);
-      expect(destaque('300'), findsOneWidget);
-      expect(find.text('Exemplo a'), findsOneWidget);
-      // Dez e meia: o almoço.
-      await tester.tapAt(rosca.center + Offset(-raio * .7, -raio * .7));
+      expect(find.text('Posso gastar'), findsOneWidget);
+      expect(find.text('1,000 BRL'), findsOneWidget);
+      expect(find.text('Sobrou'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('valor grande com letra maior em 320 px não quebra nem corta',
+        (tester) async {
+      // A letra do teste é quadrada: 1.4 aqui ocupa mais que 2 no aparelho.
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.runAsync(() async {
+        await gravar([t('a', -123456)]);
+        await database.createOrUpdateBudget(orcamento('geral', valor: 987654),
+            updateSharedEntry: false);
+      });
+      await abrirTela(tester, inicio, tamanho: const Size(320, 1600));
+      expect(tester.takeException(), isNull);
+      for (final p in tester.renderObjectList<RenderParagraph>(find.descendant(
+          of: find.byType(OrcamentoDoInicio),
+          matching: find.byType(RichText)))) {
+        expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
+      }
+      await fechar(tester);
+    });
+
+    testWidgets('orçamento estourado diz quanto passou, sem "por dia"',
+        (tester) async {
+      await tester.runAsync(() async {
+        await gravar([t('a', -1200)]);
+        await database.createOrUpdateBudget(orcamento('geral'),
+            updateSharedEntry: false);
+      });
+      await abrirTela(tester, inicio);
+      expect(find.text('Passei'), findsOneWidget);
+      expect(find.text('200 BRL'), findsOneWidget);
+      expect(find.text('Posso gastar por dia'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('orçamento que começa noutro dia: a lista soma o período dele',
+        (tester) async {
+      final o = orcamento('dia10').copyWith(startDate: DateTime(2025, 1, 10));
+      final periodo = periodoDoOrcamento(o, 1);
+      await tester.runAsync(() async {
+        await gravar([
+          t('primeiro', -40, em: periodo.start.copyWith(hour: 12)),
+          t('ultimo', -60, em: periodo.end.copyWith(hour: 12)),
+          t('antes', -500, em: periodo.start.copyWith(hour: -12)),
+        ]);
+        await database.createOrUpdateBudget(o, updateSharedEntry: false);
+      });
+      mesDoPainel.value = mesPassado;
+      await abrirTela(tester, inicio);
+      expect(destaque('100'), findsOneWidget);
+      expect(find.text('Sobrou'), findsOneWidget);
+      expect(find.text('900 BRL'), findsOneWidget);
+      expect(find.text('Posso gastar por dia'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('no dia em que o orçamento recomeça, já vale o período novo',
+        (tester) async {
+      await tester.runAsync(() async {
+        await gravar([
+          t('hoje', -40, em: DateTime(hoje.year, hoje.month, hoje.day, 12)),
+          t('ontem', -500,
+              em: DateTime(hoje.year, hoje.month, hoje.day - 1, 12)),
+        ]);
+        await database.createOrUpdateBudget(
+            orcamento('novo')
+                .copyWith(startDate: DateTime(hoje.year, hoje.month, hoje.day)),
+            updateSharedEntry: false);
+      });
+      await abrirTela(tester, inicio);
+      expect(destaque('40'), findsOneWidget);
+      expect(find.text('Restam 960 BRL'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('trocar o mês não mostra o gasto do outro no meio',
+        (tester) async {
+      await tester.runAsync(() async {
+        await gravar([
+          t('a', -300),
+          t('b', -100, em: DateTime(hoje.year, hoje.month - 1, 10)),
+        ]);
+        await database.createOrUpdateBudget(orcamento('geral'),
+            updateSharedEntry: false);
+      });
+      await abrirTela(tester, inicio);
+      escolherMes(mesPassado);
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 1)));
+        await tester.pump();
+        final cartao =
+            tester.widget<OrcamentoDoInicio>(find.byType(OrcamentoDoInicio));
+        if (cartao.haMeses == 1) {
+          expect(destaque('300'), findsNothing);
+        }
+      }
       await esperar(tester);
       expect(destaque('100'), findsOneWidget);
-      expect(find.text('Exemplo a'), findsNothing);
-      expect(find.text('Exemplo b'), findsOneWidget);
       await fechar(tester);
-    });
-
-    testWidgets('"Outros" aceso pela lista apaga no primeiro toque',
-        (tester) async {
-      final base =
-          (await tester.runAsync(() => database.getCategory('mercado').$2))!;
-      await tester.runAsync(() async {
-        for (var i = 0; i < 7; i++) {
-          await database.createOrUpdateCategory(
-              base.copyWith(
-                  categoryPk: 'c$i', name: 'Categoria $i', order: 50 + i),
-              updateSharedEntry: false);
-        }
-        await gravar([
-          for (var i = 0; i < 7; i++) t('$i', i < 5 ? -100 : -50, cat: 'c$i'),
-        ]);
-      });
-      await abrirTela(tester, inicio);
-      Rosca rosca() => tester.widget<Rosca>(find.byType(Rosca));
-      await tester.tap(find.text('Categoria 6').last);
-      await esperar(tester);
-      expect(rosca().marcada, Fatia.outros);
-      expect(find.text('Exemplo 6'), findsOneWidget);
-      rosca().aoTocar(Fatia.outros);
-      await esperar(tester);
-      expect(rosca().marcada, isNull);
-      expect(find.text('Exemplo 6'), findsNothing);
-      await fechar(tester);
-      await tester.runAsync(() async {
-        for (var i = 0; i < 7; i++) {
-          await database.deleteCategory('c$i', 50 + i);
-        }
-      });
     });
 
     testWidgets('sem orçamento nem transação explica', (tester) async {
       await abrirTela(tester, inicio);
+      expect(find.text('Novo orçamento'), findsOneWidget);
       expect(find.text('Nenhum gasto'), findsOneWidget);
       expect(find.byTooltip('Validar'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -516,6 +525,22 @@ void main() {
       await fechar(tester);
     });
 
+    testWidgets('"Mais" mostra ali o resto das compras', (tester) async {
+      await tester.runAsync(() => gravar([
+            for (var i = 0; i < 10; i++)
+              t('$i', -10, em: DateTime(hoje.year, hoje.month, 1, 9, i)),
+          ]));
+      await abrirTela(tester, inicio);
+      await tester.tap(find.text('Mercado'));
+      await esperar(tester);
+      expect(find.text('Exemplo 0'), findsNothing);
+      await tester.tap(find.text('Mais 2'));
+      await esperar(tester);
+      expect(find.text('Exemplo 0'), findsOneWidget);
+      expect(find.text('Mais 2'), findsNothing);
+      await fechar(tester);
+    });
+
     testWidgets('bloco extra ligado aparece abaixo da lista', (tester) async {
       appStateSettings['showNetWorth'] = true;
       addTearDown(() => appStateSettings['showNetWorth'] = false);
@@ -551,35 +576,6 @@ void main() {
     // O PageFramework do Cashew descarta o ScrollController que recebeu, e a
     // página descarta de novo. Só acontece ao fechar o app.
     expect('${tester.takeException()}', contains('ScrollController'));
-  });
-
-  testWidgets('Início: o que voltou de gasto do mês passado não quebra a rosca',
-      (tester) async {
-    Fatia fatia(String pk, double valor) =>
-        Fatia(categoria(pk, pk), valor, null);
-    // Saiu zero: 80 de mercado agora, 80 devolvidos de um jantar do mês passado.
-    for (final saiu in [30.0, 0.0, -20.0]) {
-      await abrirTela(
-          tester,
-          Column(children: [
-            for (final grafico in [
-              Rosca(
-                  fatias: [fatia('mercado', 80)],
-                  total: saiu,
-                  marcada: null,
-                  aoTocar: (_) {}),
-              Caminho(
-                  fatias: [fatia('mercado', 80)],
-                  entrou: 0,
-                  saiu: saiu,
-                  marcada: null,
-                  aoTocar: (_) {}),
-            ])
-              SizedBox(height: 326, child: grafico),
-          ]));
-      expect(tester.takeException(), isNull);
-      await fechar(tester);
-    }
   });
 
   testWidgets('Transações: o abatimento desconta do que saiu, não entra',

@@ -17,10 +17,9 @@ import 'package:provider/provider.dart';
 IconData icone(IconData contornado, IconData arredondado) =>
     appStateSettings['outlinedIcons'] == true ? contornado : arredondado;
 
-/// Valor na moeda principal; sem símbolo nos blocos pequenos.
-String dinheiro(BuildContext context, double valor, {bool simbolo = false}) =>
-    convertToMoney(Provider.of<AllWallets>(context), valor,
-            customSymbol: simbolo ? null : '')
+/// Valor na moeda principal, sempre com o símbolo na frente.
+String dinheiro(BuildContext context, double valor, {int? decimais}) =>
+    convertToMoney(Provider.of<AllWallets>(context), valor, decimals: decimais)
         .trim()
         // "R$ 10", não "R$10".
         .replaceFirstMapped(
@@ -28,9 +27,7 @@ String dinheiro(BuildContext context, double valor, {bool simbolo = false}) =>
 
 /// Valor arredondado, para texto de apoio e lugar estreito.
 String semCentavos(BuildContext context, double valor) =>
-    convertToMoney(Provider.of<AllWallets>(context), valor.roundToDouble(),
-            customSymbol: '', decimals: 0)
-        .trim();
+    dinheiro(context, valor.roundToDouble(), decimais: 0);
 
 /// Mês mostrado no Início e em Dias: trocar num lugar troca no outro.
 final mesDoPainel = ValueNotifier<DateTime>(DateTime.now().firstDayOfMonth());
@@ -256,38 +253,40 @@ class TituloDia extends StatelessWidget {
 
 /// Barra de progresso com a marca de hoje opcional.
 class Trilho extends StatelessWidget {
-  const Trilho(this.parte, {super.key, this.hoje, required this.cor});
+  const Trilho(this.parte,
+      {super.key, this.hoje, required this.cor, this.altura = 6});
 
   /// De 0 a 1.
   final double parte;
   final double? hoje;
   final Color cor;
+  final double altura;
 
   @override
   Widget build(BuildContext context) {
     final t = Tons.of(context);
     double ate1(double v) => v.isFinite ? v.clamp(0.0, 1.0).toDouble() : 0;
     return SizedBox(
-      height: 16,
+      height: altura + 10,
       child: LayoutBuilder(
         builder: (context, limites) => Stack(
           alignment: AlignmentDirectional.centerStart,
           children: [
             Container(
-              height: 6,
+              height: altura,
               decoration: BoxDecoration(
-                  color: t.trilho, borderRadius: BorderRadius.circular(4)),
+                  color: t.trilho, borderRadius: BorderRadius.circular(altura)),
             ),
             TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: ate1(parte)),
               duration: tempo(context, 280),
               curve: Curves.easeOutCubic,
               builder: (context, v, _) => Container(
-                height: 6,
+                height: altura,
                 width: limites.maxWidth * v,
                 decoration: BoxDecoration(
                   color: cor,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(altura),
                 ),
               ),
             ),
@@ -298,7 +297,7 @@ class Trilho extends StatelessWidget {
                     .toDouble(),
                 child: Container(
                   width: 2,
-                  height: 14,
+                  height: altura + 8,
                   color: t.texto,
                 ),
               ),

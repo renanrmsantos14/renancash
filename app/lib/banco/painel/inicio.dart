@@ -1,4 +1,4 @@
-/// Início: em quais categorias o dinheiro foi, em três gráficos e uma lista.
+/// Início: quanto resta do orçamento do mês e em quais categorias o dinheiro foi.
 library;
 
 import 'dart:async';
@@ -6,15 +6,14 @@ import 'dart:async';
 import 'package:budget/banco/painel/barra.dart' show BotaoValidar;
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/editar.dart' show Pilula;
-import 'package:budget/banco/painel/graficos.dart';
 import 'package:budget/banco/painel/mes.dart';
+import 'package:budget/banco/painel/movimento.dart';
+import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editHomePage.dart';
-import 'package:budget/pages/transactionFilters.dart';
-import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/widgets/openBottomSheet.dart' show getIsFullScreen;
 import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
@@ -91,24 +90,27 @@ enum Janela {
 }
 
 class _PainelInicioState extends State<PainelInicio> {
-  /// Com quantos meses de antes o mês é comparado.
-  static const _mesesDoNormal = 3;
-
-  final _orcamentos = database.watchAllBudgets(hideArchived: true);
-
-  /// O que está na tela. Só muda quando o período novo já foi lido: nunca
-  /// mostra o número de um com o nome do outro. No mês, com os três de antes.
+  /// O que está na tela. Só muda quando o período novo já foi lido: nunca mostra o número de um com o nome do outro.
   ({
     Janela janela,
+    DateTime hoje,
+    int haMeses,
     DateTimeRange periodo,
+    Budget? geral,
     List<TransactionWithCategory> lista,
   })? _lido;
+  List<Budget>? _orcamentos;
+  late final StreamSubscription<void> _leituraOrcamentos;
   StreamSubscription<void>? _leitura;
 
   @override
   void initState() {
     super.initState();
-    _ler();
+    _leituraOrcamentos =
+        database.watchAllBudgets(hideArchived: true).listen((lista) {
+      _orcamentos = lista;
+      _ler();
+    });
     mesDoPainel.addListener(_ler);
     janelaDoInicio.addListener(_ler);
   }
@@ -117,6 +119,7 @@ class _PainelInicioState extends State<PainelInicio> {
   void dispose() {
     mesDoPainel.removeListener(_ler);
     janelaDoInicio.removeListener(_ler);
+    _leituraOrcamentos.cancel();
     _leitura?.cancel();
     super.dispose();
   }
@@ -124,60 +127,61 @@ class _PainelInicioState extends State<PainelInicio> {
   @override
   void didUpdateWidget(PainelInicio antes) {
     super.didUpdateWidget(antes);
-    // Virada do dia: a semana anda junto.
-    if (_lido case (:final janela, :final periodo, lista: _)?
-        when janela.periodo(mesDoPainel.value) != periodo) _ler();
+    // Virada do dia: a semana e o "por dia" andam junto.
+    if (_lido case final lido? when lido.hoje != DateTime.now().justDay()) {
+      _ler();
+    }
   }
 
   void _ler() {
-    final janela = janelaDoInicio.value;
-    final periodo = janela.periodo(mesDoPainel.value);
+    final orcamentos = _orcamentos;
+    if (orcamentos == null) return;
+    final (janela, mes) = (janelaDoInicio.value, mesDoPainel.value);
+    final hoje = DateTime.now().justDay();
+    final haMeses = (hoje.year - mes.year) * 12 + hoje.month - mes.month;
+    final geral = janela == Janela.mes ? orcamentoGeral(orcamentos) : null;
+    // O mês do orçamento pode começar noutro dia: a lista soma o mesmo que ele.
+    final periodo = geral == null
+        ? janela.periodo(mes)
+        : periodoDoOrcamento(geral, haMeses);
     _leitura?.cancel();
-    final desde = janela == Janela.mes
-        ? DateTime(periodo.start.year, periodo.start.month - _mesesDoNormal)
-        : periodo.start;
-    _leitura = transacoesDe(DateTimeRange(start: desde, end: periodo.end))
-        .listen((lista) => setState(
-            () => _lido = (janela: janela, periodo: periodo, lista: lista)));
+    _leitura =
+        transacoesDe(periodo, geral).listen((lista) => setState(() => _lido = (
+              janela: janela,
+              hoje: hoje,
+              haMeses: haMeses,
+              periodo: periodo,
+              geral: geral,
+              lista: lista,
+            )));
   }
 
   @override
   Widget build(BuildContext context) {
     final carteiras = Provider.of<AllWallets>(context);
-    return StreamBuilder<List<Budget>>(
-      stream: _orcamentos,
-      builder: (context, orcamentos) {
-        final lido = _lido;
-        // Antes da primeira leitura não mostra zero: reserva o lugar.
-        if (lido == null || !orcamentos.hasData) {
-          return const SizedBox(height: 420);
-        }
-        final periodo = lido.periodo;
-        List<TransactionWithCategory> doDia(DateTime de, DateTime ate) => [
-              for (final i in lido.lista)
-                if (!i.transaction.dateCreated.isBefore(de) &&
-                    i.transaction.dateCreated.isBefore(ate))
-                  i,
-            ];
-        final mes = periodo.start;
-        final resumo =
-            ResumoMes(doDia(mes, periodo.end.justDay(dayOffset: 1)), carteiras);
-        final doMes = lido.janela == Janela.mes;
-        final antes = [
-          if (doMes)
-            for (var m = 1; m <= _mesesDoNormal; m++)
-              ResumoMes(
-                  doDia(DateTime(mes.year, mes.month - m),
-                      DateTime(mes.year, mes.month - m + 1)),
-                  carteiras),
-        ];
-        return _Categorias(
+    final lido = _lido;
+    // Antes da primeira leitura não mostra zero: reserva o lugar.
+    if (lido == null) return const SizedBox(height: 420);
+    final (:janela, hoje: _, :haMeses, :periodo, :geral, :lista) = lido;
+    final resumo = ResumoMes(lista, carteiras);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: margem),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (geral != null)
+          OrcamentoDoInicio(geral, periodo, haMeses: haMeses)
+        else ...[
+          const Letra('Gastei', fraca: true),
+          NumeroRolante(semCentavos(context, resumo.saiu), tamanho: 40),
+          const SizedBox(height: 18),
+          if (janela == Janela.mes) const NovoOrcamento(),
+        ],
+        const SizedBox(height: 10),
+        _Categorias(
           resumo,
           periodo,
-          orcamentos: doMes ? orcamentos.data! : const [],
-          aMais: doMes ? resumo.acimaDoNormal(antes) : null,
-        );
-      },
+          orcamentos: janela == Janela.mes ? _orcamentos! : const [],
+        ),
+      ]),
     );
   }
 }
@@ -199,130 +203,46 @@ class _Abas extends StatelessWidget {
       );
 }
 
-/// Os gráficos, que deslizam, e a lista das categorias, que fica. Tocar numa
-/// categoria acende ela no gráfico (as menores, em "Outros") e abre as compras
-/// na lista.
+/// Da categoria que mais gastou para a que menos. Tocar abre as compras ali.
 class _Categorias extends StatefulWidget {
-  const _Categorias(this.resumo, this.periodo,
-      {required this.orcamentos, required this.aMais});
+  const _Categorias(this.resumo, this.periodo, {required this.orcamentos});
 
   final ResumoMes resumo;
   final DateTimeRange periodo;
   final List<Budget> orcamentos;
-
-  /// Quanto cada categoria passou da média; nulo sem o que comparar.
-  final Map<String, double>? aMais;
 
   @override
   State<_Categorias> createState() => _CategoriasState();
 }
 
 class _CategoriasState extends State<_Categorias> {
-  /// O que passa disto fica num atalho para a lista inteira.
+  /// O que passa disto espera um toque em "Mais".
   static const _maxCompras = 8;
-  static const _alturaGrafico = 326.0;
 
-  String? _marcada;
-  int _grafico = 0;
-
-  @override
-  void didUpdateWidget(_Categorias antes) {
-    super.didUpdateWidget(antes);
-    // Outro período recomeça pela rosca.
-    if (antes.periodo != widget.periodo) _grafico = 0;
-  }
-
-  void _marcar(String chave) =>
-      setState(() => _marcada = _marcada == chave ? null : chave);
+  String? _aberta;
+  bool _todas = false;
 
   @override
   Widget build(BuildContext context) {
-    final resumo = widget.resumo;
-    final categorias = resumo.ondeFoi;
+    final categorias = widget.resumo.ondeFoi;
     if (categorias.isEmpty) {
       return const SizedBox(
-        height: _alturaGrafico,
+        height: 120,
         child: Center(child: Letra('Nenhum gasto', fraca: true)),
       );
     }
-    final fatias = fatiar(categorias);
-    final aMais = widget.aMais;
-    final marcada = fatias.any((f) => f.chave == _marcada)
-        ? _marcada
-        : categorias.any((c) => c.$1.categoryPk == _marcada)
-            ? Fatia.outros
-            : null;
-    // "Outros" aceso por uma categoria pequena também apaga no toque.
-    void noGrafico(String chave) =>
-        setState(() => _marcada = marcada == chave ? null : chave);
-    (TransactionCategory, double)? maisFora;
-    for (final (c, _) in categorias) {
-      final valor = aMais?[c.categoryPk] ?? 0;
-      if (valor > (maisFora?.$2 ?? 0)) maisFora = (c, valor);
-    }
-    final graficos = [
-      Rosca(
-          fatias: fatias,
-          total: resumo.saiu,
-          marcada: marcada,
-          aoTocar: noGrafico),
-      Caminho(
-          fatias: fatias,
-          entrou: resumo.entrou,
-          saiu: resumo.saiu,
-          marcada: marcada,
-          aoTocar: noGrafico),
-      if (aMais != null) ForaDoNormal(maisFora),
-    ];
+    final soma = categorias.fold(0.0, (s, x) => s + x.$2);
     return Column(children: [
-      SizedBox(
-        height: _alturaGrafico,
-        // A lista logo abaixo diz tudo em texto ao leitor de tela.
-        child: ExcludeSemantics(
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.15,
-            child: PageView(
-              key: ValueKey(widget.periodo),
-              onPageChanged: (i) => setState(() => _grafico = i),
-              children: [
-                for (final g in graficos)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: margem, vertical: 12),
-                    child: g,
-                  ),
-              ],
-            ),
-          ),
+      for (final (c, valor) in categorias)
+        KeyedSubtree(
+          key: ValueKey(c.categoryPk),
+          child: _categoria(c, valor, soma),
         ),
-      ),
-      _Pontos(graficos.length, _grafico),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: margem),
-        child: Column(children: [
-          for (final (c, valor) in categorias)
-            KeyedSubtree(
-              key: ValueKey(c.categoryPk),
-              child: switch (orcamentoDaCategoria(
-                  widget.orcamentos, c.categoryPk, widget.periodo)) {
-                null => _categoria(c, valor),
-                final limite => GastoDoOrcamento(
-                    limite,
-                    widget.periodo,
-                    builder: (context, gasto, total) =>
-                        _categoria(c, valor, resta: total - (gasto ?? valor)),
-                  ),
-              },
-            ),
-        ]),
-      ),
     ]);
   }
 
-  Widget _categoria(TransactionCategory c, double valor, {double? resta}) {
-    final t = Tons.of(context);
-    final aberta = _marcada == c.categoryPk;
-    final fora = widget.aMais?[c.categoryPk];
+  Widget _categoria(TransactionCategory c, double valor, double soma) {
+    final aberta = _aberta == c.categoryPk;
     return AnimatedSize(
       duration: tempo(context, 220),
       curve: Curves.easeOutCubic,
@@ -332,60 +252,45 @@ class _CategoriasState extends State<_Categorias> {
           expanded: aberta,
           child: _linha(
             [
-              SizedBox(
-                  width: 34,
-                  child: Center(child: IconeCategoria(c, tamanho: 34))),
+              IconeCategoria(c, tamanho: 26),
               const SizedBox(width: 14),
-              Expanded(
-                child: Row(children: [
-                  Flexible(child: Letra(c.name, tamanho: 17, forte: true)),
-                  if (fora != null) ...[
-                    const SizedBox(width: 10),
-                    Semantics(
-                      label: '${semCentavos(context, fora)} acima do normal',
-                      excludeSemantics: true,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7),
-                        decoration: BoxDecoration(
-                            color: t.marca,
-                            borderRadius: BorderRadius.circular(9)),
-                        child: Letra('+${semCentavos(context, fora)}',
-                            tamanho: 14, forte: true, cor: t.fundo),
-                      ),
-                    ),
-                  ],
-                ]),
-              ),
+              Expanded(child: Letra(c.name)),
               const SizedBox(width: 12),
-              Letra(semCentavos(context, valor), tamanho: 19, forte: true),
+              Letra('${(valor / soma * 100).round()}%',
+                  tamanho: 13, fraca: true),
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 60, maxWidth: 140),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  widthFactor: 1,
+                  child: Numero(semCentavos(context, valor), tamanho: 15),
+                ),
+              ),
             ],
-            altura: 52,
-            aoTocar: () => _marcar(c.categoryPk),
+            aoTocar: () => setState(() {
+              _aberta = aberta ? null : c.categoryPk;
+              _todas = false;
+            }),
           ),
         ),
-        if (aberta) _compras(c, resta),
+        if (aberta) _compras(c),
       ]),
     );
   }
 
-  Widget _compras(TransactionCategory c, double? resta) {
+  Widget _compras(TransactionCategory c) {
     final compras = widget.resumo.comprasDe(c.categoryPk);
     final resto = compras.length - _maxCompras;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 48, bottom: 10),
+      padding: const EdgeInsetsDirectional.only(start: 40, bottom: 10),
       child: Column(children: [
-        if (resta != null)
-          _linha([
-            Expanded(
-                child: Letra(resta < 0 ? 'Passou do limite' : 'Resta do limite',
-                    fraca: true)),
-            Letra(semCentavos(context, resta.abs()),
-                forte: true,
-                cor: resta < 0
-                    ? Tons.of(context).estouro
-                    : Tons.of(context).receita),
-          ]),
-        for (final (t, valor) in compras.take(_maxCompras))
+        if (orcamentoDaCategoria(
+                widget.orcamentos, c.categoryPk, widget.periodo)
+            case final limite?)
+          GastoDoOrcamento(limite, widget.periodo, builder: _restaDoLimite),
+        for (final (t, valor)
+            in compras.take(_todas ? compras.length : _maxCompras))
           _linha(
             [
               Expanded(
@@ -408,64 +313,39 @@ class _CategoriasState extends State<_Categorias> {
               ),
             ),
           ),
-        if (resto > 0)
+        if (resto > 0 && !_todas)
           _linha(
             [Letra('Mais $resto', forte: true)],
-            aoTocar: () => pushRoute(
-              context,
-              TransactionsSearchPage(
-                initialFilters: SearchFilters().copyWith(
-                  dateTimeRange: widget.periodo,
-                  categoryPks: [c.categoryPk],
-                  expenseIncome: [ExpenseIncome.expense],
-                ),
-              ),
-            ),
+            aoTocar: () => setState(() => _todas = true),
           ),
       ]),
     );
   }
 
-  Widget _linha(List<Widget> filhos,
-          {double altura = 46, VoidCallback? aoTocar}) =>
-      Semantics(
+  Widget _restaDoLimite(BuildContext context, double? gasto, double limite) {
+    final resta = limite - (gasto ?? 0);
+    final passou = resta < 0;
+    return _linha([
+      Expanded(
+          child: Letra(passou ? 'Passou do limite' : 'Resta do limite',
+              fraca: true)),
+      Letra(gasto == null ? ' ' : semCentavos(context, resta.abs()),
+          forte: true,
+          cor: passou ? Tons.of(context).estouro : Tons.of(context).receita),
+    ]);
+  }
+
+  Widget _linha(List<Widget> filhos, {VoidCallback? aoTocar}) => Semantics(
         button: aoTocar != null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: aoTocar,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: altura),
+            constraints: const BoxConstraints(minHeight: 46),
             child: Row(children: filhos),
           ),
         ),
       );
-}
-
-class _Pontos extends StatelessWidget {
-  const _Pontos(this.quantos, this.atual);
-
-  final int quantos, atual;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Tons.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 12),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (var i = 0; i < quantos; i++)
-          AnimatedContainer(
-            duration: tempo(context, 220),
-            curve: Curves.easeOutCubic,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            width: i == atual ? 22 : 7,
-            height: 7,
-            decoration: BoxDecoration(
-                color: i == atual ? t.acento : t.trilho,
-                borderRadius: BorderRadius.circular(4)),
-          ),
-      ]),
-    );
-  }
 }
 
 /// Fim do Início: o que era o menu de três pontos.

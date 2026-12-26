@@ -28,6 +28,11 @@
 | 25/12/2026 | Aviso só acima de 20% da média e com 5% ou mais do que saiu; some se algum dos 3 meses não teve gasto | sem isso quase toda linha ganhava selo | assumido |
 | 25/12/2026 | Barra de menu "C": vidro, só ícones, com Validar ao lado; sem botão de lançar | "pode tirar o botão de lançar e quero uma barra moderna" | Renan |
 | 25/12/2026 | Validar do Painel em vez da lista "A seguir" do #135 | "Pular" já leva à próxima | assumido |
+| 26/12/2026 | Início: cartão do orçamento do mês (quanto gastei, por dia, resta) e as categorias da maior para a menor; saem os três gráficos e o aviso de "acima do normal" | "o que realmente importa para mim é o orçamento e o que eu gastei dentro desse orçamento"; nove desenhos com gráfico recusados | Renan |
+| 26/12/2026 | Cartão do Início em dois blocos: gastei (barra com "Hoje") e, em verde, quanto posso gastar por dia e quanto resta | escolha entre três; a linha de números soltos (por dia, resta, dias) "não gostei" | Renan |
+| 26/12/2026 | Mês passado = período anterior do orçamento, contado a partir do de hoje | orçamento que não começa no dia 1 repetia período | assumido |
+| 26/12/2026 | Todo valor com R$ na frente | "eu gosto de ver R$" | Renan |
+| 26/12/2026 | A lista soma só o que conta no orçamento, no período dele; semana, 3 meses e ano ficam sem o cartão | o cartão e a lista têm que bater | assumido |
 
 ## Tarefas e provas
 | # | Tarefa | Depende de | Cenários (IDs da spec) | Modelo | Feita |

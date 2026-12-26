@@ -1,7 +1,7 @@
 /// PNGs das telas do app inteiro, com dados de exemplo, para comparar a pele.
 /// Só roda com PRINTS_PELE=<pasta>; no CI é pulado.
 /// SO=<parte do nome> gera só algumas cenas; TELA=320 e FONTE=1.5 mudam largura e letra;
-/// ENTROU=900 muda o salário; GRAFICO=1 desliza até o segundo gráfico; JANELA=Ano troca o período do Início;
+/// ENTROU=900 muda o salário; LIMITE=1200 muda o orçamento do mês; MES=1 mostra o mês passado; JANELA=Ano troca o período do Início;
 /// ABERTA=497 toca na categoria com esse valor;
 /// TOQUES="Reembolso>Não conta" toca nos textos, em ordem;
 /// VAZIO=1 abre sem dados; QUADROS=1 grava a animação da cena, quadro a quadro.
@@ -12,6 +12,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:budget/banco/painel/barra.dart';
+import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/inicio.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/banco/tela.dart';
@@ -159,7 +160,8 @@ Future<void> _dados() async {
     await database.createOrUpdateTransaction(t, updateSharedEntry: false);
   }
   await database.createOrUpdateBudget(
-      _orcamento('1', 'Mês', 2500, '0xff42a5f5'),
+      _orcamento('1', 'Mês',
+          double.parse(Platform.environment['LIMITE'] ?? '2500'), '0xff42a5f5'),
       updateSharedEntry: false);
   await database.createOrUpdateBudget(
       _orcamento('2', 'Mercado', 800, '0xff66bb6a',
@@ -374,26 +376,18 @@ void main() {
                 .writeAsBytes(png!.buffer.asUint8List());
           }
 
-          if (Platform.environment['JANELA'] case final janela?) {
-            janelaDoInicio.value =
-                Janela.values.firstWhere((j) => j.nome == janela);
+          final janela = Platform.environment['JANELA'];
+          final mes = Platform.environment['MES'];
+          if (janela != null || mes != null) {
+            janelaDoInicio.value = Janela.values
+                .firstWhere((j) => j.nome == janela, orElse: () => Janela.mes);
+            final hoje = DateTime.now();
+            escolherMes(
+                DateTime(hoje.year, hoje.month - int.parse(mes ?? '0')));
             for (var i = 0; i < 10; i++) {
               await Future<void>.delayed(const Duration(milliseconds: 20));
               await tester.pump(const Duration(milliseconds: 100));
             }
-          }
-          if (Platform.environment['GRAFICO'] case final qual?) {
-            for (var n = 0; n < int.parse(qual); n++) {
-              await tester.fling(
-                  find.byType(PageView).last, const Offset(-300, 0), 1200);
-              for (var i = 0; i < 12; i++) {
-                await tester.pump(const Duration(milliseconds: 100));
-              }
-            }
-            for (final e in find.byType(Image).evaluate()) {
-              await precacheImage((e.widget as Image).image, e);
-            }
-            await tester.pump(const Duration(milliseconds: 100));
           }
           for (final texto in (Platform.environment['TOQUES'] ?? '')
               .split('>')

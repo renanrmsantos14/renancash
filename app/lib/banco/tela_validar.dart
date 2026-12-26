@@ -420,7 +420,7 @@ class _TelaValidarState extends State<TelaValidar> {
     final t = p.transacao;
     final cores = Tons.of(context);
     final entrou = t.amount > 0;
-    final valor = dinheiro(context, t.amount.abs(), simbolo: true);
+    final valor = dinheiro(context, t.amount.abs());
     final categoria = _categoriaDe(p);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

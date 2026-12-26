@@ -1,7 +1,7 @@
 # Spec · Painel (interface nova do RenanCash 2)
 
 - Projeto: feature avulsa
-- Objetivo: abrir o app e ver para quais categorias o dinheiro foi, achar um gasto e validar com o polegar
+- Objetivo: abrir o app e ver quanto gastei do orçamento do mês e em quais categorias, achar um gasto e validar com o polegar
 - Fora do escopo: redesenhar Configurações, metas, dívidas, contas e telas internas (só ganham a cara nova); app atual (`budget/`); servidor; medir fluidez no aparelho
 
 Desenhos do começo (a estrutura do Início e o calendário mudaram depois, ver `estado.md`): [Início, Dias e Validar](prints/desenho-inicio-dias-validar.png) · [Orçamentos, lançar/editar e Mais](prints/desenho-orcamentos-editar-mais.png)
@@ -10,10 +10,10 @@ Desenhos do começo (a estrutura do Início e o calendário mudaram depois, ver 
 
 | ID | Cenário (ação → resultado) | Estado | Prova |
 |---|---|---|---|
-| C1 | Abrir o app → quanto saiu no mês e a lista de categorias, da maior para a menor; em cima, três gráficos que deslizam: rosca, caminho do dinheiro, o que passou do normal | passou (local) | `painel_test`, prints/inicio.png |
-| C2 | Abrir sem gasto → "Nenhum gasto", sem gráfico nem zero enganoso | passou (local) | `painel_test`, prints/vazio.png |
-| C3 | Trocar mês ou período (semana, 3 meses, ano) no Início, ou o mês em Transações → os números mudam e o gráfico volta à rosca | passou (local) | `painel_test` |
-| C4 | Tocar numa categoria ou fatia → as compras abrem ali, com o que resta do limite; compra acima da média de 3 meses ganha o selo "+N" | passou (local) | `painel_test`, prints/inicio.png |
+| C1 | Abrir o app → quanto gastei do orçamento do mês, quanto dá por dia e quanto resta; embaixo, as categorias da maior para a menor | passou (local) | `painel_test`, prints/inicio-orcamento.png |
+| C2 | Abrir sem gasto → "Nenhum gasto"; sem orçamento geral → o que saiu e "Novo orçamento"; estourado → quanto passei, sem "por dia"; mês passado → quanto sobrou | passou (local) | `painel_test`, prints/inicio-orcamento.png |
+| C3 | Trocar mês ou período (semana, 3 meses, ano) no Início, ou o mês em Transações → os números mudam | passou (local) | `painel_test` |
+| C4 | Tocar numa categoria → as compras abrem ali, com o que resta do limite | passou (local) | `painel_test` |
 | C5 | Transações → lista por dia; Saiu e Entrou filtram; tocar abre a edição; busca e filtros acessíveis | passou (local) | `painel_test` |
 | C6 | Validar: arrastar para a direita ou Confirmar → confirma com a categoria marcada; para a esquerda ou Pular → próxima, sem gravar; Não sei → grava como hoje | passou (local) | `tela_validar_test`, prints/quadros-validar.png |
 | C7 | Validar sem pendência, carregando e com erro → cada estado com texto próprio | passou (local) | `tela_validar_test`, prints/vazio.png |
