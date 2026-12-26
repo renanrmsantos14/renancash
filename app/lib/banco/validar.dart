@@ -10,7 +10,8 @@ import 'package:budget/pages/addTransactionPage.dart' show addAssociatedTitles;
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:drift/drift.dart';
 
-const quantosAtalhos = 8;
+/// Com "Outra", duas linhas de quatro.
+const quantosAtalhos = 7;
 
 class Pendente {
   const Pendente({
