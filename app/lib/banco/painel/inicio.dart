@@ -17,7 +17,6 @@ import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/widgets/openBottomSheet.dart' show getIsFullScreen;
 import 'package:budget/widgets/openPopup.dart' show RoutesToPopAfterDelete;
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -220,7 +219,21 @@ class _CategoriasState extends State<_Categorias> {
   static const _maxCompras = 8;
 
   String? _aberta;
+
+  /// Dentro da categoria aberta; [_outros] são as compras sem subcategoria.
+  String? _subAberta;
+  static const _outros = '';
   bool _todas = false;
+
+  @override
+  void didUpdateWidget(_Categorias antes) {
+    super.didUpdateWidget(antes);
+    // Outro período pode ter uma subcategoria só: ela também já vem aberta.
+    if (_aberta case final aberta? when antes.periodo != widget.periodo) {
+      _subAberta = _unica(widget.resumo.subcategoriasDe(aberta)) ?? _subAberta;
+      _todas = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,95 +244,163 @@ class _CategoriasState extends State<_Categorias> {
         child: Center(child: Letra('Nenhum gasto', fraca: true)),
       );
     }
-    final soma = categorias.fold(0.0, (s, x) => s + x.$2);
     return Column(children: [
       for (final (c, valor) in categorias)
-        KeyedSubtree(
+        Padding(
           key: ValueKey(c.categoryPk),
-          child: _categoria(c, valor, soma),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _categoria(c, valor),
         ),
     ]);
   }
 
-  Widget _categoria(TransactionCategory c, double valor, double soma) {
+  Widget _categoria(TransactionCategory c, double valor) {
     final aberta = _aberta == c.categoryPk;
-    return AnimatedSize(
-      duration: tempo(context, 220),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: Column(children: [
-        Semantics(
-          expanded: aberta,
-          child: _linha(
+    final subs = widget.resumo.subcategoriasDe(c.categoryPk);
+    return _caixa(
+      Tons.of(context).sup,
+      raio: 20,
+      dentro: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      child: AnimatedSize(
+        duration: tempo(context, 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: Column(children: [
+          _linha(
             [
-              IconeCategoria(c, tamanho: 26),
-              const SizedBox(width: 14),
-              Expanded(child: Letra(c.name)),
+              IconeCategoria(c, tamanho: 21, circulo: true),
               const SizedBox(width: 12),
-              Letra('${(valor / soma * 100).round()}%',
-                  tamanho: 13, fraca: true),
+              Expanded(
+                  child: _duasLinhas(
+                      c.name,
+                      // Aberta, elas já aparecem logo abaixo.
+                      aberta ? '' : _oQueTem(subs),
+                      forte: true)),
               const SizedBox(width: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 60, maxWidth: 140),
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  widthFactor: 1,
-                  child: Numero(semCentavos(context, valor), tamanho: 15),
-                ),
-              ),
+              _valor(semCentavos(context, valor), 17),
+              _seta(aberta),
             ],
+            altura: 54,
+            aberta: aberta,
             aoTocar: () => setState(() {
               _aberta = aberta ? null : c.categoryPk;
+              _subAberta = _unica(subs);
               _todas = false;
             }),
           ),
-        ),
-        if (aberta) _compras(c),
-      ]),
+          if (aberta) ...[
+            if (orcamentoDaCategoria(
+                    widget.orcamentos, c.categoryPk, widget.periodo)
+                case final limite?)
+              GastoDoOrcamento(limite, widget.periodo, builder: _restaDoLimite),
+            if (subs.length == 1 && subs.single.categoria == null)
+              ..._compras(subs.single)
+            else
+              for (final sub in subs) _subcategoria(sub),
+          ],
+        ]),
+      ),
     );
   }
 
-  Widget _compras(TransactionCategory c) {
-    final compras = widget.resumo.comprasDe(c.categoryPk);
-    final resto = compras.length - _maxCompras;
+  Widget _subcategoria(Subcategoria sub) {
+    final aberta = _subAberta == _chave(sub);
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 40, bottom: 10),
-      child: Column(children: [
-        if (orcamentoDaCategoria(
-                widget.orcamentos, c.categoryPk, widget.periodo)
-            case final limite?)
-          GastoDoOrcamento(limite, widget.periodo, builder: _restaDoLimite),
-        for (final (t, valor)
-            in compras.take(_todas ? compras.length : _maxCompras))
+      padding: const EdgeInsets.only(bottom: 6),
+      child: _caixa(
+        Tons.of(context).sup2,
+        raio: 14,
+        dentro: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(children: [
           _linha(
             [
-              Expanded(
-                  child: Letra(t.name.isEmpty
-                      ? getWordedDateShort(t.dateCreated)
-                      : t.name)),
-              if (t.name.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Letra(getWordedDateShort(t.dateCreated),
-                    tamanho: 13, fraca: true),
-              ],
-              const SizedBox(width: 12),
-              Letra(dinheiro(context, valor), forte: true),
-            ],
-            aoTocar: () => pushRoute(
-              context,
-              AddTransactionPage(
-                transaction: t,
-                routesToPopAfterDelete: RoutesToPopAfterDelete.One,
+              SizedBox(
+                width: 28,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: sub.categoria == null
+                      ? Icon(Icons.more_horiz,
+                          size: 18, color: Tons.of(context).fraco)
+                      : IconeCategoria(sub.categoria, tamanho: 18),
+                ),
               ),
+              Expanded(child: Letra(sub.categoria?.name ?? 'Outros')),
+              const SizedBox(width: 12),
+              _valor(semCentavos(context, sub.valor), 15),
+              _seta(aberta),
+            ],
+            aberta: aberta,
+            aoTocar: () => setState(() {
+              _subAberta = aberta ? null : _chave(sub);
+              _todas = false;
+            }),
+          ),
+          if (aberta)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 28),
+              child: Column(children: _compras(sub)),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  List<Widget> _compras(Subcategoria sub) {
+    final resto = sub.compras.length - _maxCompras;
+    return [
+      for (final (t, valor)
+          in sub.compras.take(_todas ? sub.compras.length : _maxCompras))
+        _linha(
+          [
+            Expanded(
+              child: switch (nomeDaCompra(t.name)) {
+                ('', _) => Letra(diaCurto(t.dateCreated)),
+                (final nome, final como) => _duasLinhas(
+                    nome,
+                    [if (como != null) como, diaCurto(t.dateCreated)]
+                        .join(' · ')),
+              },
+            ),
+            const SizedBox(width: 12),
+            Letra(dinheiro(context, valor)),
+          ],
+          altura: 50,
+          aoTocar: () => pushRoute(
+            context,
+            AddTransactionPage(
+              transaction: t,
+              routesToPopAfterDelete: RoutesToPopAfterDelete.One,
             ),
           ),
-        if (resto > 0 && !_todas)
-          _linha(
-            [Letra('Mais $resto', forte: true)],
-            aoTocar: () => setState(() => _todas = true),
-          ),
-      ]),
-    );
+        ),
+      if (resto > 0 && !_todas)
+        _linha(
+          [Letra('Mais $resto', forte: true)],
+          aoTocar: () => setState(() => _todas = true),
+        ),
+    ];
+  }
+
+  /// Uma só já vem aberta, sem pedir outro toque.
+  String? _unica(List<Subcategoria> subs) =>
+      subs.length == 1 ? _chave(subs.single) : null;
+
+  String _chave(Subcategoria sub) => sub.categoria?.categoryPk ?? _outros;
+
+  /// As subcategorias; sem nenhuma, as lojas. Quem devolveu dinheiro não é loja.
+  String _oQueTem(List<Subcategoria> subs) {
+    final nomes = {
+      for (final s in subs)
+        if (s.categoria case final c?) c.name
+    };
+    return (nomes.isNotEmpty
+            ? nomes
+            : {
+                for (final s in subs)
+                  for (final (t, valor) in s.compras)
+                    if (valor > 0 && t.name.isNotEmpty) nomeDaCompra(t.name).$1
+              })
+        .join(', ');
   }
 
   Widget _restaDoLimite(BuildContext context, double? gasto, double limite) {
@@ -335,13 +416,52 @@ class _CategoriasState extends State<_Categorias> {
     ]);
   }
 
-  Widget _linha(List<Widget> filhos, {VoidCallback? aoTocar}) => Semantics(
+  Widget _duasLinhas(String nome, String sob, {bool forte = false}) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Letra(nome, forte: forte),
+          if (sob.isNotEmpty) Letra(sob, tamanho: 12, fraca: true),
+        ],
+      );
+
+  Widget _valor(String texto, double tamanho) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 140),
+        child: Numero(texto, tamanho: tamanho),
+      );
+
+  Widget _seta(bool aberta) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 4),
+        child: Icon(
+          aberta
+              ? icone(Icons.expand_less_outlined, Icons.expand_less_rounded)
+              : icone(Icons.expand_more_outlined, Icons.expand_more_rounded),
+          size: 20,
+          color: Tons.of(context).fraco,
+        ),
+      );
+
+  Widget _caixa(Color cor,
+          {required double raio,
+          required EdgeInsets dentro,
+          required Widget child}) =>
+      Container(
+        padding: dentro,
+        decoration: BoxDecoration(
+            color: cor, borderRadius: BorderRadius.circular(raio)),
+        child: child,
+      );
+
+  Widget _linha(List<Widget> filhos,
+          {double altura = 46, bool? aberta, VoidCallback? aoTocar}) =>
+      Semantics(
         button: aoTocar != null,
+        expanded: aberta,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: aoTocar,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 46),
+            constraints: BoxConstraints(minHeight: altura),
             child: Row(children: filhos),
           ),
         ),
@@ -357,7 +477,7 @@ class EditarInicio extends StatelessWidget {
         child: TextButton(
           onPressed: () => pushRoute(context, EditHomePage()),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: Letra('edit-home'.tr(), fraca: true),
+          child: const Letra('Editar início', fraca: true),
         ),
       );
 }

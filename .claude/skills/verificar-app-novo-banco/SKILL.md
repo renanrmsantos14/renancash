@@ -68,7 +68,7 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 
 ## Painel (`app/lib/banco/painel/`, a cara e as telas principais)
 - `pele.dart` tem as cores (`Tons`, claro e escuro), a letra e o tempo das animações; as cores do Cashew saem dele. Sombra fica desligada pela preferência `disableShadows`.
-- Início: cartão do orçamento geral do mês (`orcamentoGeral`: mensal, de gasto, sem ser de uma categoria só) em dois blocos (gastei; por dia e resta, ou passei, ou sobrou); embaixo as categorias, da maior para a menor. A lista usa os filtros e o período dele (`transacoesDe`, `periodoDoOrcamento`): a soma da lista tem que bater com "Gastei".
+- Início: cartão do orçamento geral do mês (`orcamentoGeral`: mensal, de gasto, sem ser de uma categoria só) em dois blocos (gastei; por dia e resta, ou passei, ou sobrou); embaixo as categorias, da maior para a menor. A lista usa os filtros e o período dele (`transacoesDe`, `periodoDoOrcamento`): a soma da lista tem que bater com "Gastei". Categoria aberta mostra as subcategorias (`subcategoriasDe`; sem ela, "Outros"), e cada uma abre as compras; uma só já vem aberta. Datas da nossa pele saem sempre em português (`diaCurto`, `nomeDoMes`); o formato de número vira brasileiro uma vez em celular de outro idioma (`_numeroBrasileiro`).
 - Sem orçamento geral: o que saiu e "Novo orçamento". Semana, 3 meses e ano: só o que saiu.
 - Todo valor leva o símbolo na frente (`dinheiro`, `semCentavos`): pedido do Renan.
 - Barra (`barra.dart`): quatro abas em vidro e, com pendentes, o botão de Validar com o número. O + de lançar só existe em tela larga; na estreita fica no topo de Transações. Com a barra lateral e uma coluna só (700 a ~1000 px), o Validar fica no topo do Início.

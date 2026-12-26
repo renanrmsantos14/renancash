@@ -1,6 +1,7 @@
 /// Peças que se repetem nas telas do Painel.
 library;
 
+import 'package:budget/banco/painel/mes.dart' show diasEntre;
 import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/pele.dart';
 import 'package:budget/database/tables.dart';
@@ -45,8 +46,41 @@ void virarDia(DateTime ontem) {
 bool ehMesAtual(DateTime mes) =>
     mes.firstDayOfMonth() == DateTime.now().firstDayOfMonth();
 
+/// "Hoje", "Ontem", "22 dez"; sempre em português, mesmo com o celular noutro idioma.
+String diaCurto(DateTime dia) => switch (diasEntre(dia, DateTime.now())) {
+      1 => 'Hoje',
+      2 => 'Ontem',
+      _ =>
+        DateFormat(dia.year == DateTime.now().year ? 'd MMM' : 'd MMM y', 'pt')
+            .format(dia)
+            .replaceAll('.', ''),
+    };
+
+/// O texto do banco separado: "Compra no débito - Loja" vira ("Loja", "Débito").
+/// O banco também escreve em maiúsculas e sem acento.
+(String, String?) nomeDaCompra(String nome) {
+  final partes = RegExp(
+          r'^((?:compra|pix|pagamento|transfer[eê]ncia|d[eé]bito|boleto)\b.*?)\s+-\s+(\S.*)$',
+          caseSensitive: false)
+      .firstMatch(nome.trim());
+  if (partes == null) return (nome.trim(), null);
+  final como = partes[1]!.toLowerCase().replaceAll('é', 'e');
+  return (
+    partes[2]!,
+    como.startsWith('pix')
+        ? 'Pix'
+        : como.contains('debito')
+            ? 'Débito'
+            : como.contains('credito')
+                ? 'Crédito'
+                : partes[1]!,
+  );
+}
+
 String nomeDoMes(DateTime mes) =>
-    getMonth(mes, includeYear: mes.year != DateTime.now().year).capitalizeFirst;
+    DateFormat(mes.year == DateTime.now().year ? 'MMMM' : 'MMMM y', 'pt')
+        .format(mes)
+        .capitalizeFirst;
 
 /// Texto do Painel: um tamanho, um peso e a cor certa.
 class Letra extends StatelessWidget {
@@ -496,7 +530,7 @@ class _EscolhaMesState extends State<EscolhaMes> {
           constraints: const BoxConstraints(minHeight: 52),
           child: Center(
             child: Letra(
-              DateFormat.MMM(Localizations.localeOf(context).toString())
+              DateFormat.MMM('pt')
                   .format(mes)
                   .replaceAll('.', '')
                   .capitalizeFirst,

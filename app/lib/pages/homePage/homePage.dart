@@ -236,7 +236,12 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
             AndroidOnly(child: RenderHomePageWidgets()),
             Scaffold(
               resizeToAvoidBottomInset: false,
-              body: ScrollbarWrap(
+              // O conteúdo não passa por baixo da hora do celular.
+              body: SafeArea(
+                left: false,
+                right: false,
+                bottom: false,
+                child: ScrollbarWrap(
                 scrollController: _scrollController,
                 child: ListView(
                   controller: _scrollController,
@@ -400,7 +405,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         color: Theme.of(context).colorScheme.background),
                   ],
                 ),
-              ),
+              )),
             ),
             SelectedTransactionsAppBar(
               pageID: "0",
