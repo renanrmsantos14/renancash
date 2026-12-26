@@ -20,6 +20,10 @@ import 'package:path_provider/path_provider.dart';
 
 const _releases =
     'https://api.github.com/repos/renanrmsantos14/renancash/releases?per_page=100';
+
+/// A mesma lista, sem o tamanho dos arquivos e só com as dez últimas. Fica fora do limite da API, que é de 60 consultas
+/// por hora para todos que usam a mesma rede.
+const _feed = 'https://github.com/renanrmsantos14/renancash/releases.atom';
 const _prefixoDoDownload =
     'https://github.com/renanrmsantos14/renancash/releases/download/';
 const _tagDeTeste = 'app-teste';
@@ -46,7 +50,9 @@ class Atualizacao {
   final String versao;
   final int build;
   final String urlApk;
-  final int tamanho;
+
+  /// Nulo quando a versão veio do feed: vale o que o servidor disser no download.
+  final int? tamanho;
 
   /// O arquivo `<apk>.sha256` da mesma release, no formato do `sha256sum`.
   final String urlSha256;
@@ -107,20 +113,51 @@ Atualizacao? atualizacaoEntre(
   return melhor;
 }
 
+final _tagNoFeed =
+    RegExp(r'/releases/tag/app-v(\d+(?:\.\d+)*)(?:%2B|\+)(\d+)"');
+
+/// O mesmo que [atualizacaoEntre], do feed. Só as oficiais: a tag de teste não diz a versão.
+Atualizacao? atualizacaoNoFeed(String feed, int buildInstalado) {
+  Atualizacao? melhor;
+  for (final m in _tagNoFeed.allMatches(feed)) {
+    final (versao, build) = (m.group(1)!, int.tryParse(m.group(2)!));
+    if (build == null || build <= (melhor?.build ?? buildInstalado)) continue;
+    final apk = '${_prefixoDoDownload}app-v$versao%2B$build/'
+        'renancash2-$versao%2B$build.apk';
+    melhor = Atualizacao(
+      versao: versao,
+      build: build,
+      urlApk: apk,
+      tamanho: null,
+      urlSha256: '$apk.sha256',
+    );
+  }
+  return melhor;
+}
+
 /// Nulo quando não há versão mais nova. Falha de rede ou de formato vira exceção: quem chama decide se mostra.
-Future<Atualizacao?> procurarAtualizacao() async {
+Future<Atualizacao?> procurarAtualizacao({http.Client? cliente}) async {
   final instalado = int.tryParse(packageInfoGlobal?.buildNumber ?? '') ?? 0;
   if (instalado <= 0) {
     throw const FalhaAtualizacao('Não consegui ler a versão instalada do app.');
   }
-  final resposta = await http.get(Uri.parse(_releases), headers: {
-    'Accept': 'application/vnd.github+json'
-  }).timeout(const Duration(seconds: 15));
-  if (resposta.statusCode != 200) {
-    throw FalhaAtualizacao('O GitHub respondeu ${resposta.statusCode}.');
+  final c = cliente ?? http.Client();
+  try {
+    Future<http.Response> ler(String url, [Map<String, String>? cabecalho]) => c
+        .get(Uri.parse(url), headers: cabecalho)
+        .timeout(const Duration(seconds: 15));
+    final api = await ler(_releases, {'Accept': 'application/vnd.github+json'});
+    if (api.statusCode == 200) {
+      return atualizacaoEntre(jsonDecode(api.body) as List, instalado,
+          teste: canalDeTeste);
+    }
+    final feed = await ler(_feed);
+    if (feed.statusCode == 200) return atualizacaoNoFeed(feed.body, instalado);
+    throw FalhaAtualizacao(
+        'O GitHub recusou a consulta (${api.statusCode}). Tente de novo mais tarde.');
+  } finally {
+    if (cliente == null) c.close();
   }
-  return atualizacaoEntre(jsonDecode(resposta.body) as List, instalado,
-      teste: canalDeTeste);
 }
 
 Future<T> _comLimite<T>(Future<T> f, Duration limite, String quando) => f.timeout(
@@ -166,17 +203,22 @@ Future<File> baixarConferido(
       throw FalhaAtualizacao(
           'O servidor respondeu ${resposta.statusCode} ao baixar o APK.');
     }
+    final tamanho = nova.tamanho ?? resposta.contentLength;
+    if (tamanho == null || tamanho <= 0 || tamanho > _tamanhoMaximo) {
+      throw const FalhaAtualizacao(
+          'O servidor não disse um tamanho válido para o APK.');
+    }
     var baixado = 0;
     final saida = arquivo.openWrite();
     try {
       await for (final parte in resposta.stream.timeout(inatividade)) {
         baixado += parte.length;
-        if (baixado > nova.tamanho) {
+        if (baixado > tamanho) {
           throw const FalhaAtualizacao(
               'O arquivo baixado é maior que o publicado.');
         }
         saida.add(parte);
-        aoProgredir?.call(baixado / nova.tamanho);
+        aoProgredir?.call(baixado / tamanho);
       }
     } on TimeoutException {
       throw const FalhaAtualizacao(
@@ -184,9 +226,9 @@ Future<File> baixarConferido(
     } finally {
       await saida.close();
     }
-    if (baixado != nova.tamanho) {
+    if (baixado != tamanho) {
       throw FalhaAtualizacao(
-          'Arquivo incompleto ($baixado de ${nova.tamanho} bytes). Tente de novo.');
+          'Arquivo incompleto ($baixado de $tamanho bytes). Tente de novo.');
     }
     final calculado = (await sha256.bind(arquivo.openRead()).first).toString();
     if (calculado != esperado) {

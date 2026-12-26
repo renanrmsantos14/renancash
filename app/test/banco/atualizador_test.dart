@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:budget/banco/atualizador.dart';
+import 'package:budget/struct/settings.dart' show packageInfoGlobal;
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 const _download =
     'https://github.com/renanrmsantos14/renancash/releases/download';
@@ -169,6 +171,51 @@ void main() {
     });
   });
 
+  group('API do GitHub recusou', () {
+    String entrada(String tag) =>
+        '<entry><id>tag:github.com,2008:Repository/1/$tag</id>'
+        '<link rel="alternate" type="text/html" href="https://github.com/renanrmsantos14/renancash/releases/tag/${tag.replaceAll('+', '%2B')}"/></entry>';
+    final feed = [
+      entrada('app-v5.4.3+1032'),
+      entrada('app-v5.4.3+1034'),
+      entrada('app-teste'),
+      entrada('v5.4.95+9999'),
+    ].join();
+
+    setUp(() => packageInfoGlobal = PackageInfo(
+        appName: '', packageName: '', version: '5.4.3', buildNumber: '1032'));
+
+    MockClient github({int api = 403, int statusDoFeed = 200}) =>
+        MockClient((pedido) async => pedido.url.host == 'api.github.com'
+            ? http.Response(
+                jsonEncode([release('app-v5.4.3+1040', '5.4.3+1040')]), api)
+            : http.Response(feed, statusDoFeed));
+
+    test('acha a versão pelo feed, com os endereços do download', () async {
+      final nova = (await procurarAtualizacao(cliente: github()))!;
+      expect((nova.versao, nova.build, nova.tamanho), ('5.4.3', 1034, null));
+      expect(nova.urlApk,
+          '$_download/app-v5.4.3%2B1034/renancash2-5.4.3%2B1034.apk');
+      expect(nova.urlSha256, '${nova.urlApk}.sha256');
+    });
+
+    test('com a API no ar, vale ela', () async {
+      expect(
+          (await procurarAtualizacao(cliente: github(api: 200)))!.build, 1040);
+    });
+
+    test('já na última: nada', () {
+      expect(atualizacaoNoFeed(feed, 1034), isNull);
+    });
+
+    test('os dois recusam: diz o motivo', () async {
+      await expectLater(
+          procurarAtualizacao(cliente: github(statusDoFeed: 429)),
+          throwsA(isA<FalhaAtualizacao>()
+              .having((e) => e.mensagem, 'mensagem', contains('403'))));
+    });
+  });
+
   group('download conferido', () {
     final apk = utf8.encode('conteudo-do-apk-' * 50);
     final hashCerto = sha256.convert(apk).toString();
@@ -271,6 +318,29 @@ void main() {
               cliente: cliente(hash: hashCerto), pasta: pasta),
           falha('maior'));
       expect(baixado().existsSync(), isFalse);
+    });
+
+    test('versão do feed: usa o tamanho que o servidor diz', () async {
+      const doFeed = Atualizacao(
+          versao: '5.4.3',
+          build: 1011,
+          urlApk: '$_download/x/a.apk',
+          tamanho: null,
+          urlSha256: '$_download/x/a.apk.sha256');
+      http.Client servidor(int? tamanho) => MockClient.streaming(
+          (pedido, _) async => pedido.url.path.endsWith('.sha256')
+              ? http.StreamedResponse(Stream.value(utf8.encode(hashCerto)), 200)
+              : http.StreamedResponse(Stream.value(apk), 200,
+                  contentLength: tamanho));
+      final arquivo = await baixarConferido(doFeed,
+          cliente: servidor(apk.length), pasta: pasta);
+      expect(arquivo.readAsBytesSync(), apk);
+      for (final ruim in [null, 301 * 1024 * 1024]) {
+        await expectLater(
+            baixarConferido(doFeed, cliente: servidor(ruim), pasta: pasta),
+            falha('tamanho'));
+        expect(baixado().existsSync(), isFalse);
+      }
     });
 
     test('servidor recusa o APK: erro e nada fica', () async {
