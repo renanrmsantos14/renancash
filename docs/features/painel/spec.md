@@ -13,7 +13,7 @@ Desenhos do começo (a estrutura do Início e o calendário mudaram depois, ver 
 | C1 | Abrir o app → quanto gastei do orçamento do mês, quanto dá por dia e quanto resta; embaixo, as categorias da maior para a menor | passou (local) | `painel_test`, prints/inicio-orcamento.png |
 | C2 | Abrir sem gasto → "Nenhum gasto"; sem orçamento geral → o que saiu e "Novo orçamento"; estourado → quanto passei, sem "por dia"; mês passado → quanto sobrou | passou (local) | `painel_test`, prints/inicio-orcamento.png |
 | C3 | Trocar mês ou período (semana, 3 meses, ano) no Início, ou o mês em Transações → os números mudam | passou (local) | `painel_test` |
-| C4 | Tocar numa categoria → as compras abrem ali, com o que resta do limite | passou (local) | `painel_test` |
+| C4 | Tocar numa categoria → abrem ali as subcategorias e o que resta do limite; tocar numa subcategoria → as compras dela; sem subcategoria fica em Outros | passou (local) | `painel_test`, prints/inicio-lista.png |
 | C5 | Transações → lista por dia; Saiu e Entrou filtram; tocar abre a edição; busca e filtros acessíveis | passou (local) | `painel_test` |
 | C6 | Validar: arrastar para a direita ou Confirmar → confirma com a categoria marcada; para a esquerda ou Pular → próxima, sem gravar; Não sei → grava como hoje | passou (local) | `tela_validar_test`, prints/quadros-validar.png |
 | C7 | Validar sem pendência, carregando e com erro → cada estado com texto próprio | passou (local) | `tela_validar_test`, prints/vazio.png |

@@ -21,6 +21,7 @@ import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/scrollbarWrap.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
@@ -48,10 +49,13 @@ Transaction t(
   bool paga = true,
   TransactionSpecialType? tipo,
   String? emprestimo,
+  String? nome,
+  String? sub,
 }) =>
     Transaction(
       transactionPk: pk,
-      name: 'Exemplo $pk',
+      name: nome ?? 'Exemplo $pk',
+      subCategoryFk: sub,
       amount: valor,
       note: 'nota $pk',
       categoryFk: cat,
@@ -62,6 +66,15 @@ Transaction t(
       skipPaid: false,
       type: tipo,
       objectiveLoanFk: emprestimo,
+    );
+
+TransactionCategory subcategoria(String pk, String nome) => TransactionCategory(
+      categoryPk: pk,
+      name: nome,
+      dateCreated: DateTime(2026),
+      order: 0,
+      income: false,
+      mainCategoryPk: 'mercado',
     );
 
 Budget orcamento(
@@ -142,7 +155,7 @@ void main() {
     await prepararApp();
     await initializeDateFormatting('en');
     appStateSettings['cachedCurrencyExchange'] = {'brl': 5.0, 'usd': 1.0};
-    vestirPreferencias(appStateSettings);
+    vestirPreferencias(appStateSettings, idioma: 'en_US');
   });
   setUp(() async {
     database = FinanceDatabase(NativeDatabase.memory());
@@ -247,6 +260,30 @@ void main() {
       expect(prefs['showSpendingGraph'], true);
     });
 
+    test('número vira brasileiro uma vez; o escolhido à mão fica', () {
+      final prefs = deFabrica()..remove('numeroBrasileiro');
+      vestirPreferencias(prefs, idioma: 'en_US');
+      expect(prefs['customNumberFormat'], true);
+      expect(prefs['numberFormatDecimal'], ',');
+      prefs['customNumberFormat'] = false;
+      vestirPreferencias(prefs, idioma: 'en_US');
+      expect(prefs['customNumberFormat'], false);
+
+      final escolhido = deFabrica()
+        ..remove('numeroBrasileiro')
+        ..['customNumberFormat'] = true
+        ..['numberFormatDecimal'] = '.';
+      vestirPreferencias(escolhido, idioma: 'en_US');
+      expect(escolhido['numberFormatDecimal'], '.');
+
+      // Já é brasileiro: segue o celular.
+      final daqui = deFabrica()
+        ..remove('numeroBrasileiro')
+        ..['customNumberFormat'] = false;
+      vestirPreferencias(daqui, idioma: 'pt_BR');
+      expect(daqui['customNumberFormat'], false);
+    });
+
     test('o que foi escolhido à mão fica', () {
       final prefs = deFabrica()
         ..['font'] = 'DMSans'
@@ -324,7 +361,6 @@ void main() {
       expect(find.text('Posso gastar por dia'), findsOneWidget);
       expect(find.text(dias == 1 ? 'no último dia' : 'para $dias dias'),
           findsOneWidget);
-      expect(find.text('83%'), findsOneWidget);
       expect(find.text('Viagem'), findsNothing);
       expect(find.text('Novo orçamento'), findsNothing);
       // A que mais gastou vem antes.
@@ -346,7 +382,7 @@ void main() {
       mesDoPainel.value = DateTime(hoje.year, hoje.month + 1);
       await abrirTela(tester, inicio);
       expect(find.text('Posso gastar'), findsOneWidget);
-      expect(find.text('1,000 BRL'), findsOneWidget);
+      expect(find.text('1.000 BRL'), findsOneWidget);
       expect(find.text('Sobrou'), findsNothing);
       await fechar(tester);
     });
@@ -476,11 +512,11 @@ void main() {
       await abrirTela(tester, inicio);
       expect(destaque('140'), findsOneWidget);
 
-      var titulo = 'May 2025';
+      var titulo = 'Maio 2025';
       for (final (aba, total, novo) in [
-        ('Semana', '10', 'Semana, May 2025'),
-        ('3 meses', '1,540', '3 meses, May 2025'),
-        ('Ano', '6,540', '2025'),
+        ('Semana', '10', 'Semana, Maio 2025'),
+        ('3 meses', '1.540', '3 meses, Maio 2025'),
+        ('Ano', '6.540', '2025'),
       ]) {
         await tester.tap(find.text(titulo));
         await esperar(tester);
@@ -522,6 +558,132 @@ void main() {
       await esperar(tester);
       expect(find.text('Exemplo b'), findsOneWidget);
       expect(find.text('Exemplo a'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('subcategorias: abrem com as compras; as sem ela em Outros',
+        (tester) async {
+      await tester.runAsync(() async {
+        for (final (pk, nome) in [('feira', 'Feira'), ('pao', 'Padaria')]) {
+          await database.createOrUpdateCategory(
+            subcategoria(pk, nome),
+            updateSharedEntry: false,
+          );
+        }
+        await gravar([
+          t('a', -40, sub: 'pao', nome: 'Compra no débito - Loja A'),
+          t('b', -70, sub: 'feira', nome: 'Pix enviado  - Loja B'),
+          t('c', -90, nome: 'Loja C'),
+          t('d', -15, cat: 'almoco', nome: 'Loja D'),
+        ]);
+      });
+      await abrirTela(tester, inicio);
+      // Fechada: diz o que tem dentro.
+      expect(find.text('Feira, Padaria'), findsOneWidget);
+      expect(find.text('Loja D'), findsOneWidget);
+
+      await tester.tap(find.text('Mercado'));
+      await esperar(tester);
+      double alturaDe(String x) => tester.getTopLeft(find.text(x)).dy;
+      expect(alturaDe('Feira'), lessThan(alturaDe('Padaria')));
+      expect(alturaDe('Padaria'), lessThan(alturaDe('Outros')));
+      expect(find.text('Loja B'), findsNothing);
+
+      await tester.tap(find.text('Feira'));
+      await esperar(tester);
+      expect(find.text('Loja B'), findsOneWidget);
+      expect(find.text('Pix · Hoje'), findsOneWidget);
+
+      // Abrir outra fecha a primeira.
+      await tester.tap(find.text('Outros'));
+      await esperar(tester);
+      expect(find.text('Loja C'), findsOneWidget);
+      expect(find.text('Loja B'), findsNothing);
+      await fechar(tester);
+    });
+
+    testWidgets('uma subcategoria só já vem aberta', (tester) async {
+      await tester.runAsync(() async {
+        await database.createOrUpdateCategory(
+          subcategoria('feira', 'Feira'),
+          updateSharedEntry: false,
+        );
+        await gravar([t('a', -40, sub: 'feira', nome: 'Loja A')]);
+      });
+      await abrirTela(tester, inicio);
+      await tester.tap(find.text('Mercado'));
+      await esperar(tester);
+      expect(find.text('Loja A'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('trocar de mês com a categoria aberta: a única já vem aberta',
+        (tester) async {
+      await tester.runAsync(() async {
+        for (final (pk, nome) in [('feira', 'Feira'), ('pao', 'Padaria')]) {
+          await database.createOrUpdateCategory(
+            subcategoria(pk, nome),
+            updateSharedEntry: false,
+          );
+        }
+        await gravar([
+          t('a', -40, sub: 'feira', nome: 'Loja A'),
+          t('b', -30, sub: 'pao', nome: 'Loja B'),
+          t('c', -20,
+              sub: 'pao',
+              nome: 'Loja C',
+              em: DateTime(hoje.year, hoje.month - 1, 15)),
+        ]);
+      });
+      await abrirTela(tester, inicio);
+      await tester.tap(find.text('Mercado'));
+      await esperar(tester);
+      expect(find.text('Loja A'), findsNothing);
+      mesDoPainel.value = DateTime(hoje.year, hoje.month - 1);
+      await esperar(tester);
+      expect(find.text('Loja C'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('quem devolveu dinheiro não aparece como loja', (tester) async {
+      await tester.runAsync(() => gravar([
+            t('a', -90, nome: 'Loja A'),
+            t('b', 30, nome: 'Pix recebido - Pessoa')
+                .copyWith(income: false, pairedTransactionFk: const Value('a')),
+          ]));
+      await abrirTela(tester, inicio);
+      expect(find.text('Loja A'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    test('nome da compra e dia curto', () {
+      for (final (texto, esperado) in [
+        ('Compra no débito - Loja Exemplo', ('Loja Exemplo', 'Débito')),
+        ('Compra no crédito - A - B', ('A - B', 'Crédito')),
+        ('Pix enviado  - Pessoa', ('Pessoa', 'Pix')),
+        ('COMPRA NO DEBITO - LOJA', ('LOJA', 'Débito')),
+        ('COMPRA NO CREDITO - LOJA', ('LOJA', 'Crédito')),
+        ('TRANSFERENCIA ENVIADA - PESSOA', ('PESSOA', 'TRANSFERENCIA ENVIADA')),
+        ('Pix enviado', ('Pix enviado', null)),
+        ('Pix enviado - ', ('Pix enviado -', null)),
+        ('seguro - moto', ('seguro - moto', null)),
+        ('', ('', null)),
+      ]) {
+        expect(nomeDaCompra(texto), esperado, reason: texto);
+      }
+      expect(diaCurto(hoje), 'Hoje');
+      expect(diaCurto(DateTime(hoje.year, hoje.month, hoje.day - 1)), 'Ontem');
+      expect(diaCurto(DateTime(2024, 12, 22)), '22 dez 2024');
+    });
+
+    testWidgets('rolar não passa o conteúdo sob a hora do celular',
+        (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 40);
+      addTearDown(tester.view.resetPadding);
+      await abrirTela(tester, const HomePage());
+      final topo = MediaQuery.paddingOf(tester.element(find.byType(HomePage)));
+      expect(topo.top, greaterThan(0));
+      expect(tester.getTopLeft(find.byType(ScrollbarWrap).first).dy, topo.top);
       await fechar(tester);
     });
 

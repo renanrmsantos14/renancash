@@ -5,6 +5,7 @@ import 'package:budget/colors.dart';
 import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:flutter/material.dart';
+import 'package:universal_io/io.dart';
 
 const raioBloco = 18.0;
 
@@ -197,7 +198,9 @@ const _blocosDoCashew = {
 
 /// Uma vez por instalação: quem estava na fonte e na cor de fábrica do Cashew
 /// passa para as do Painel. Escolha feita à mão fica, e trocar depois vale.
-void vestirPreferencias(Map<String, dynamic> prefs) {
+/// [idioma] é o do celular.
+void vestirPreferencias(Map<String, dynamic> prefs, {String? idioma}) {
+  _numeroBrasileiro(prefs, idioma ?? Platform.localeName);
   if (prefs['pelePainel'] == true) return;
   prefs['pelePainel'] = true;
   // Linha de duas alturas: nome e, embaixo, a categoria.
@@ -218,6 +221,19 @@ void vestirPreferencias(Map<String, dynamic> prefs) {
       prefs[bloco] = false;
     }
   }
+}
+
+/// Celular noutro idioma mostrava "1,300.50". Uma vez só: quem trocar depois, em Configurações, fica com a troca.
+/// Celular em português do Brasil já mostra certo, e o formato fixo trocaria "1,5 mil" por "1,5K" nos gráficos.
+void _numeroBrasileiro(Map<String, dynamic> prefs, String idioma) {
+  if (RegExp(r'^pt($|[-_]BR)').hasMatch(idioma)) return;
+  if (prefs['numeroBrasileiro'] == true) return;
+  prefs['numeroBrasileiro'] = true;
+  if (prefs['customNumberFormat'] == true) return;
+  prefs['customNumberFormat'] = true;
+  prefs['numberFormatDelimiter'] = '.';
+  prefs['numberFormatDecimal'] = ',';
+  prefs['numberFormatCurrencyFirst'] = true;
 }
 
 /// Círculo atrás do ícone de categoria: um tom da própria cor.

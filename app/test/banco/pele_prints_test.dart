@@ -121,20 +121,49 @@ Future<void> _dados() async {
         c.copyWith(name: textos[c.name] as String? ?? c.name));
   }
   if (Platform.environment['VAZIO'] != null) return;
+  for (final (pk, nome, mae, icone) in [
+    ('s1', 'Supermercado', '2', 'groceries.png'),
+    ('s2', 'Padaria', '2', 'bread.png'),
+    ('s3', 'Feira', '2', 'flower.png'),
+    ('s4', 'Luz', '6', 'lightning-bolt.png'),
+    ('s5', 'Internet', '6', 'wifi.png'),
+    ('s6', 'Roupas', '3', 'tshirt.png'),
+  ]) {
+    await database.createOrUpdateCategory(
+        TransactionCategory(
+            categoryPk: pk,
+            name: nome,
+            iconName: icone,
+            dateCreated: DateTime.now(),
+            order: 0,
+            income: false,
+            mainCategoryPk: mae),
+        updateSharedEntry: false);
+  }
   final lista = [
-    _t('t1', 'Mercado Exemplo', -184.90, '2', 0),
+    _t('t1', 'Compra no débito - Mercado Exemplo', -184.90, '2', 0)
+        .copyWith(subCategoryFk: const Value('s1')),
     _t('t2', 'Padaria', -18.50, '1', 0),
     _t('t3', 'Corrida de app', -27.40, '4', 1, carteira: '10'),
     _t('t4', 'Farmácia', -63.20, '8', 1, carteira: '10'),
     _t('t5', 'Salário', double.parse(Platform.environment['ENTROU'] ?? '5200'),
         '11', 3),
-    _t('t6', 'Conta de luz', -212.75, '6', 4),
+    _t('t6', 'Conta de luz', -212.75, '6', 4)
+        .copyWith(subCategoryFk: const Value('s4')),
     _t('t7', 'Cinema', -58, '5', 5, carteira: '10'),
     _t('t8', 'Restaurante', -96.30, '1', 6, carteira: '10'),
     _t('t9', 'Presente', -120, '7', 9),
-    _t('t10', 'Internet', -99.90, '6', 12),
-    _t('t11', 'Loja de roupas', -239.90, '3', 14, carteira: '10'),
-    _t('t12', 'Mercado Exemplo', -312.45, '2', 17),
+    _t('t10', 'Internet', -99.90, '6', 12)
+        .copyWith(subCategoryFk: const Value('s5')),
+    _t('t11', 'Loja de roupas', -239.90, '3', 14, carteira: '10')
+        .copyWith(subCategoryFk: const Value('s6')),
+    _t('t12', 'Pix enviado - Feira Exemplo', -212.45, '2', 17)
+        .copyWith(subCategoryFk: const Value('s3')),
+    _t('t13', 'Compra no crédito - Padaria Exemplo', -58, '2', 8)
+        .copyWith(subCategoryFk: const Value('s2')),
+    _t('t14', 'Compra no débito - Atacado Exemplo', -42, '2', 11)
+        .copyWith(subCategoryFk: const Value('s1')),
+    _t('t15', 'Compra no débito - Loja Exemplo', -23, '2', 13),
     _t('a1', 'Mercado Exemplo', -420.30, '2', 28),
     _t('a2', 'Restaurante', -138, '1', 33),
     _t('a3', 'Conta de luz', -198.40, '6', 36),

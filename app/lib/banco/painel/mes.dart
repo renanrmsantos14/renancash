@@ -10,6 +10,13 @@ import 'package:budget/struct/databaseGlobal.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+/// [categoria] nula: as compras sem subcategoria.
+typedef Subcategoria = ({
+  TransactionCategory? categoria,
+  double valor,
+  List<(Transaction, double)> compras,
+});
+
 class ResumoMes {
   ResumoMes(List<TransactionWithCategory> lista, AllWallets carteiras) {
     for (final item in lista) {
@@ -27,7 +34,8 @@ class ResumoMes {
         saiu -= valor;
         final (_, antes) = _porCategoria[t.categoryFk] ?? (null, 0.0);
         _porCategoria[t.categoryFk] = (item.category, antes - valor);
-        (_compras[t.categoryFk] ??= []).add((t, -valor));
+        ((_compras[t.categoryFk] ??= {})[item.subCategory?.categoryPk] ??= [])
+            .add((item, -valor));
       }
     }
   }
@@ -35,7 +43,8 @@ class ResumoMes {
   double entrou = 0;
   double saiu = 0;
   final _porCategoria = <String, (TransactionCategory, double)>{};
-  final _compras = <String, List<(Transaction, double)>>{};
+  final _compras =
+      <String, Map<String?, List<(TransactionWithCategory, double)>>>{};
 
   /// Do maior gasto para o menor.
   late final List<(TransactionCategory, double)> ondeFoi = [
@@ -43,10 +52,22 @@ class ResumoMes {
       if (c.$2 > 0) c,
   ]..sort((a, b) => b.$2.compareTo(a.$2));
 
-  /// As compras da categoria, com o valor na moeda principal; a mais nova antes.
-  List<(Transaction, double)> comprasDe(String categoria) => [
-        ...?_compras[categoria]
-      ]..sort((a, b) => b.$1.dateCreated.compareTo(a.$1.dateCreated));
+  /// As compras da categoria por subcategoria, da que mais gastou para a que menos;
+  /// as sem subcategoria por último. Em cada uma, a compra mais nova antes.
+  List<Subcategoria> subcategoriasDe(String categoria) => [
+        for (final itens in (_compras[categoria] ?? const {}).values)
+          (
+            categoria: itens.first.$1.subCategory,
+            valor: itens.fold(0.0, (soma, item) => soma + item.$2),
+            compras: [
+              for (final (item, valor) in itens) (item.transaction, valor)
+            ]..sort((a, b) => b.$1.dateCreated.compareTo(a.$1.dateCreated)),
+          )
+      ]..sort((a, b) => a.categoria == null
+          ? 1
+          : b.categoria == null
+              ? -1
+              : b.valor.compareTo(a.valor));
 }
 
 DateTimeRange periodoDoMes(DateTime mes) => DateTimeRange(
