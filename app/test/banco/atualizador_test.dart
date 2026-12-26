@@ -185,11 +185,11 @@ void main() {
     setUp(() => packageInfoGlobal = PackageInfo(
         appName: '', packageName: '', version: '5.4.3', buildNumber: '1032'));
 
-    MockClient github({int api = 403, int statusDoFeed = 200}) =>
+    MockClient github({int api = 403, int statusDoFeed = 200, String? corpo}) =>
         MockClient((pedido) async => pedido.url.host == 'api.github.com'
             ? http.Response(
                 jsonEncode([release('app-v5.4.3+1040', '5.4.3+1040')]), api)
-            : http.Response(feed, statusDoFeed));
+            : http.Response(corpo ?? feed, statusDoFeed));
 
     test('acha a versão pelo feed, com os endereços do download', () async {
       final nova = (await procurarAtualizacao(cliente: github()))!;
@@ -206,6 +206,23 @@ void main() {
 
     test('já na última: nada', () {
       expect(atualizacaoNoFeed(feed, 1034), isNull);
+    });
+
+    test('feed sem versão nova: só diz "já na última" quando dá para saber',
+        () async {
+      final soAInstalada = entrada('app-v5.4.3+1032') + entrada('app-teste');
+      expect(
+          await procurarAtualizacao(
+              cliente: github(corpo: soAInstalada), teste: false),
+          isNull);
+      for (final (corpo, teste) in [
+        (soAInstalada, true),
+        (entrada('v5.4.95+9999'), false),
+      ]) {
+        await expectLater(
+            procurarAtualizacao(cliente: github(corpo: corpo), teste: teste),
+            throwsA(isA<FalhaAtualizacao>()));
+      }
     });
 
     test('os dois recusam: diz o motivo', () async {

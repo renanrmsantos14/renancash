@@ -136,7 +136,8 @@ Atualizacao? atualizacaoNoFeed(String feed, int buildInstalado) {
 }
 
 /// Nulo quando não há versão mais nova. Falha de rede ou de formato vira exceção: quem chama decide se mostra.
-Future<Atualizacao?> procurarAtualizacao({http.Client? cliente}) async {
+Future<Atualizacao?> procurarAtualizacao(
+    {http.Client? cliente, bool teste = canalDeTeste}) async {
   final instalado = int.tryParse(packageInfoGlobal?.buildNumber ?? '') ?? 0;
   if (instalado <= 0) {
     throw const FalhaAtualizacao('Não consegui ler a versão instalada do app.');
@@ -149,10 +150,17 @@ Future<Atualizacao?> procurarAtualizacao({http.Client? cliente}) async {
     final api = await ler(_releases, {'Accept': 'application/vnd.github+json'});
     if (api.statusCode == 200) {
       return atualizacaoEntre(jsonDecode(api.body) as List, instalado,
-          teste: canalDeTeste);
+          teste: teste);
     }
     final feed = await ler(_feed);
-    if (feed.statusCode == 200) return atualizacaoNoFeed(feed.body, instalado);
+    if (feed.statusCode == 200) {
+      final nova = atualizacaoNoFeed(feed.body, instalado);
+      // Sem versão nova, o feed só garante "já está na última" se mostra alguma oficial (as dez últimas podem ser todas
+      // do app antigo) e se o APK instalado não é de teste (a tag de teste não diz a versão).
+      if (nova != null || (!teste && _tagNoFeed.hasMatch(feed.body))) {
+        return nova;
+      }
+    }
     throw FalhaAtualizacao(
         'O GitHub recusou a consulta (${api.statusCode}). Tente de novo mais tarde.');
   } finally {
@@ -203,8 +211,8 @@ Future<File> baixarConferido(
       throw FalhaAtualizacao(
           'O servidor respondeu ${resposta.statusCode} ao baixar o APK.');
     }
-    final tamanho = nova.tamanho ?? resposta.contentLength;
-    if (tamanho == null || tamanho <= 0 || tamanho > _tamanhoMaximo) {
+    final tamanho = nova.tamanho ?? resposta.contentLength ?? 0;
+    if (tamanho <= 0 || tamanho > _tamanhoMaximo) {
       throw const FalhaAtualizacao(
           'O servidor não disse um tamanho válido para o APK.');
     }
