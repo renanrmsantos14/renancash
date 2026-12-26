@@ -371,7 +371,7 @@ class ShowTransactionsMonthlySpendingSummarySettingToggle
 
   @override
   Widget build(BuildContext context) {
-    // Na tela estreita os blocos do Painel ficam no lugar do resumo.
+    // A tela estreita do Painel não mostra o resumo.
     if (enableDoubleColumn(context) == false) return SizedBox.shrink();
     return SettingsContainerSwitch(
       title: "monthly-spending-summary".tr(),

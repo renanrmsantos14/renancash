@@ -802,25 +802,9 @@ void main() {
       expect(lido.soma(Destino.entrou, carteiras), 1000);
 
       expect(lido.periodo, periodo);
-      expect(find.text('3 transações'), findsOneWidget);
-      expect(find.text('Fora do orçamento'), findsNWidgets(2));
+      expect(find.text('Fora do orçamento'), findsOneWidget);
       expect(find.text('Não conta · Empréstimo'), findsOneWidget);
       expect(find.text('Não conta · Ainda não paga'), findsOneWidget);
-      await fecharPagina(tester);
-    });
-
-    testWidgets('tocar no bloco filtra a lista; tocar de novo volta',
-        (tester) async {
-      await tester.runAsync(gravarDeTudo);
-      await ler(tester);
-      await tester.tap(find.text('Fora do orçamento').first);
-      await esperar(tester);
-      expect(find.text('Exemplo hotel'), findsOneWidget);
-      expect(find.text('Exemplo dentro'), findsNothing);
-      expect(find.text('Exemplo ida'), findsNothing);
-      await tester.tap(find.text('Fora do orçamento').first);
-      await esperar(tester);
-      expect(find.text('Exemplo dentro'), findsOneWidget);
       await fecharPagina(tester);
     });
 
@@ -844,22 +828,6 @@ void main() {
         'chegada': 'Entre contas',
         'ajuste': '',
       });
-      await fecharPagina(tester);
-    });
-
-    testWidgets('o orçamento geral some com o bloco Fora escolhido',
-        (tester) async {
-      await tester.runAsync(gravarDeTudo);
-      await ler(tester);
-      await tester.tap(find.text('Fora do orçamento').first);
-      await esperar(tester);
-      expect(find.text('Exemplo dentro'), findsNothing);
-      await tester.runAsync(() => (database.update(database.budgets)
-            ..where((b) => b.budgetPk.equals('geral')))
-          .write(const BudgetsCompanion(archived: Value(true))));
-      await esperar(tester);
-      expect(find.text('Saiu'), findsOneWidget);
-      expect(find.text('Exemplo dentro'), findsOneWidget);
       await fecharPagina(tester);
     });
 
@@ -901,7 +869,8 @@ void main() {
       await fecharPagina(tester);
     });
 
-    testWidgets('filtro mudado no mesmo objeto muda os blocos', (tester) async {
+    testWidgets('filtro mudado no mesmo objeto lê o mês de novo',
+        (tester) async {
       await tester.runAsync(gravarDeTudo);
       final filtros = SearchFilters();
       late StateSetter refazer;
@@ -920,10 +889,6 @@ void main() {
       }));
       LeituraDoMes lido() =>
           tester.widget<OQueConta>(find.byType(OQueConta)).lido;
-      final antes = lido();
-      await tester.tap(find.text('Entrou'));
-      await esperar(tester);
-      expect(lido(), same(antes));
       refazer(() => filtros.titleContains = 'hotel');
       await esperar(tester);
       expect(lido().lista.single.transactionPk, 'hotel');
@@ -931,13 +896,12 @@ void main() {
       await fechar(tester);
     });
 
-    testWidgets('sem orçamento geral, tudo o que saiu fica num bloco só',
+    testWidgets('sem orçamento geral, tudo o que saiu fica num grupo só',
         (tester) async {
       await tester.runAsync(() => gravarDeTudo(comOrcamento: false));
       final lido = await ler(tester);
       expect(lido.soma(Destino.noOrcamento, carteiras), 520);
       expect(lido.de(Destino.fora), isEmpty);
-      expect(find.text('Saiu'), findsOneWidget);
       expect(find.textContaining('orçamento'), findsNothing);
       await fecharPagina(tester);
     });
