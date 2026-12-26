@@ -364,7 +364,15 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                         dateToCompare: currentTransactionDate,
                         listID: widget.listID,
                         child: OQueConta.de(context) != null
-                            ? TituloDia(info: diaCurto(currentTransactionDate))
+                            ? Padding(
+                                padding: EdgeInsetsDirectional.symmetric(
+                                    horizontal: getHorizontalPaddingConstrained(
+                                        context,
+                                        enabled: widget
+                                            .useHorizontalPaddingConstrained)),
+                                child: TituloDia(
+                                    info: diaCurto(currentTransactionDate)),
+                              )
                             : DateDivider(
                             useHorizontalPaddingConstrained:
                                 widget.useHorizontalPaddingConstrained,

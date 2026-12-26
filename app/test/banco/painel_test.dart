@@ -826,6 +826,60 @@ void main() {
       await fecharPagina(tester);
     });
 
+    testWidgets('empréstimo quitado e os dois lados da transferência',
+        (tester) async {
+      await tester.runAsync(() => gravar([
+            t('emprestei', -50, tipo: TransactionSpecialType.credit),
+            t('quitado', -60, tipo: TransactionSpecialType.credit, paga: false),
+            t('saida', -90, cat: '0'),
+            t('chegada', 90, cat: '0')
+                .copyWith(pairedTransactionFk: const Value('saida')),
+            t('ajuste', -10, cat: '0'),
+          ]));
+      final lido = await ler(tester);
+      expect({
+        for (final x in lido.lista) x.transactionPk: lido.motivo(x)
+      }, {
+        'emprestei': 'Empréstimo',
+        'quitado': 'Empréstimo',
+        'saida': 'Entre contas',
+        'chegada': 'Entre contas',
+        'ajuste': '',
+      });
+      await fecharPagina(tester);
+    });
+
+    testWidgets('o orçamento geral some com o bloco Fora escolhido',
+        (tester) async {
+      await tester.runAsync(() async {
+        await database.createOrUpdateBudget(orcamento('geral'),
+            updateSharedEntry: false);
+        await gravarDeTudo();
+      });
+      await ler(tester);
+      await tester.tap(find.text('Fora do orçamento').first);
+      await esperar(tester);
+      expect(find.text('Exemplo dentro'), findsNothing);
+      await tester.runAsync(() => (database.update(database.budgets)
+            ..where((b) => b.budgetPk.equals('geral')))
+          .write(const BudgetsCompanion(archived: Value(true))));
+      await esperar(tester);
+      expect(find.text('Saiu'), findsOneWidget);
+      expect(find.text('Exemplo dentro'), findsOneWidget);
+      await fecharPagina(tester);
+    });
+
+    testWidgets('em tela média, o dia fica alinhado com as linhas',
+        (tester) async {
+      await tester.runAsync(() => gravar([t('hoje', -22)]));
+      await abrirTela(tester, const TransactionsListPage(),
+          tamanho: const Size(690, 1600));
+      final dia = tester.getTopLeft(find.text('Hoje')).dx;
+      final linha = tester.getTopLeft(find.byType(LinhaDaTransacao)).dx;
+      expect((linha - dia).abs(), lessThan(5));
+      await fecharPagina(tester);
+    });
+
     testWidgets('sem orçamento geral, tudo o que saiu fica num bloco só',
         (tester) async {
       await tester.runAsync(gravarDeTudo);

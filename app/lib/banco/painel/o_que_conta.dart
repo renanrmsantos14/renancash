@@ -43,14 +43,6 @@ enum Destino {
       };
 }
 
-/// Por que não conta; vazio quando o app não sabe dizer mais nada.
-String motivoDeNaoContar(Transaction t) {
-  if (!t.paid) return t.skipPaid ? 'Pulada' : 'Ainda não paga';
-  if (t.categoryFk != '0') return 'Empréstimo';
-  if (t.transactionPk.startsWith('mb:saldo-inicial:')) return 'Saldo inicial';
-  return t.pairedTransactionFk == null ? '' : 'Entre contas';
-}
-
 /// O mês lido: a lista e o destino de cada transação.
 class LeituraDoMes {
   LeituraDoMes({
@@ -74,6 +66,30 @@ class LeituraDoMes {
   final bool temOrcamento;
   final List<Transaction> lista;
   final destinos = <String, Destino>{};
+
+  /// O primeiro lado de uma transferência: só o segundo guarda o par.
+  late final _primeirosLados = {
+    for (final t in lista)
+      if (t.categoryFk == '0') t.pairedTransactionFk
+  };
+
+  String nome(Destino d) =>
+      d == Destino.noOrcamento && !temOrcamento ? 'Saiu' : d.nome;
+
+  /// Por que não conta; vazio quando conta ou o app não sabe dizer mais nada.
+  String motivo(Transaction t) {
+    if (destinos[t.transactionPk] != Destino.naoConta) return '';
+    // Antes do pago: no Cashew, o empréstimo quitado fica como não pago.
+    if (t.type == TransactionSpecialType.credit ||
+        t.type == TransactionSpecialType.debt) return 'Empréstimo';
+    if (!t.paid) return t.skipPaid ? 'Pulada' : 'Ainda não paga';
+    if (t.categoryFk != '0') return 'Empréstimo';
+    if (t.transactionPk.startsWith('mb:saldo-inicial:')) return 'Saldo inicial';
+    return t.pairedTransactionFk != null ||
+            _primeirosLados.contains(t.transactionPk)
+        ? 'Entre contas'
+        : '';
+  }
 
   Iterable<Transaction> de(Destino d) =>
       lista.where((t) => destinos[t.transactionPk] == d);
@@ -194,8 +210,7 @@ class BlocosDoMes extends StatelessWidget {
       return Expanded(
         child: _Bloco(
           d,
-          nome:
-              d == Destino.noOrcamento && !lido.temOrcamento ? 'Saiu' : d.nome,
+          nome: lido.nome(d),
           // Misturar o que entrou com o que saiu não daria um total: diz quantas são.
           valor: d == Destino.naoConta
               ? '$quantas ${quantas == 1 ? 'transação' : 'transações'}'
@@ -309,6 +324,7 @@ class LinhaDaTransacao extends StatelessWidget {
     this.transacao, {
     super.key,
     required this.destino,
+    required this.motivo,
     this.categoria,
     this.subcategoria,
     required this.antes,
@@ -319,6 +335,7 @@ class LinhaDaTransacao extends StatelessWidget {
 
   /// Nulo enquanto a leitura nova não chega.
   final Destino? destino;
+  final String motivo;
   final TransactionCategory? categoria, subcategoria;
 
   /// A caixa de seleção e o botão de pagar ou receber do Cashew.
@@ -331,7 +348,6 @@ class LinhaDaTransacao extends StatelessWidget {
     final (nome, como) = nomeDaCompra(transacao.name);
     final daCategoria = subcategoria?.name ?? categoria?.name;
     final entrou = transacao.income || ehAbatimento(transacao);
-    final motivo = naoConta ? motivoDeNaoContar(transacao) : '';
     final valor = transacao.amount.abs() *
         amountRatioToPrimaryCurrencyGivenPk(
             Provider.of<AllWallets>(context), transacao.walletFk);

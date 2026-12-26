@@ -72,83 +72,91 @@ class _PaginaDiasState extends State<PaginaDias> {
     final filtrada = !widget.searchFilters.isClear();
     return LerMes(
       filtros: widget.searchFilters,
-      builder: (context, lido) => CustomScrollView(
-        controller: widget.controller,
-        physics: widget.physics,
-        slivers: [
-          SliverSafeArea(
-            bottom: false,
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Topo(titulo: const TituloMes(), acoes: [
-                      IconButton(
-                        tooltip: 'filters'.tr(),
-                        padding: const EdgeInsets.all(12),
-                        onPressed: widget.selectFilters,
-                        isSelected: filtrada,
-                        icon: Icon(icone(Icons.filter_alt_outlined,
-                            Icons.filter_alt_rounded)),
-                      ),
-                      IconButton(
-                        tooltip: 'search-transactions'.tr(),
-                        padding: const EdgeInsets.all(12),
-                        onPressed: () =>
-                            pushRoute(context, TransactionsSearchPage()),
-                        icon: Icon(
-                            icone(Icons.search_outlined, Icons.search_rounded)),
-                      ),
-                      // Com a barra lateral há o + flutuante.
-                      if (!getIsFullScreen(context)) const _Lancar(),
-                    ]),
-                    if (lido != null) ...[
-                      if (_periodo(lido.periodo) case final texto?)
-                        Padding(
-                          padding:
-                              const EdgeInsets.fromLTRB(margem, 0, margem, 10),
-                          child: Letra(texto, tamanho: 13, fraca: true),
+      builder: (context, lido) {
+        // Sem orçamento geral não há bloco Fora: a escolha dele não vale.
+        final escolhido =
+            _escolhido == Destino.fora && lido?.temOrcamento == false
+                ? null
+                : _escolhido;
+        return CustomScrollView(
+          controller: widget.controller,
+          physics: widget.physics,
+          slivers: [
+            SliverSafeArea(
+              bottom: false,
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Topo(titulo: const TituloMes(), acoes: [
+                        IconButton(
+                          tooltip: 'filters'.tr(),
+                          padding: const EdgeInsets.all(12),
+                          onPressed: widget.selectFilters,
+                          isSelected: filtrada,
+                          icon: Icon(icone(Icons.filter_alt_outlined,
+                              Icons.filter_alt_rounded)),
                         ),
-                      BlocosDoMes(
-                        lido,
-                        escolhido: _escolhido,
-                        aoEscolher: (d) => setState(() => _escolhido = d),
-                      ),
-                    ],
-                    if (filtrada)
-                      AppliedFilterChips(
-                        searchFilters: widget.searchFilters,
-                        openFiltersSelection: widget.selectFilters,
-                        clearSearchFilters: widget.clearSearchFilters,
-                        padding:
-                            const EdgeInsetsDirectional.symmetric(vertical: 5),
-                      ),
-                  ]),
-            ),
-          ),
-          if (lido != null)
-            OQueConta(
-              lido,
-              escolhido: _escolhido,
-              child: TransactionEntries(
-                key: ValueKey(lido.periodo),
-                lido.periodo.start,
-                lido.periodo.end,
-                listID: widget.listID,
-                searchFilters: widget.searchFilters,
-                renderType: TransactionEntriesRenderType.sliversNotSticky,
-                noResultsMessage: switch (_escolhido) {
-                  final d? => 'Nada em "${d.nome}" neste mês.',
-                  null =>
-                    '${'no-transactions-for'.tr()} ${nomeDoMes(mesDoPainel.value)}.',
-                },
+                        IconButton(
+                          tooltip: 'search-transactions'.tr(),
+                          padding: const EdgeInsets.all(12),
+                          onPressed: () =>
+                              pushRoute(context, TransactionsSearchPage()),
+                          icon: Icon(icone(
+                              Icons.search_outlined, Icons.search_rounded)),
+                        ),
+                        // Com a barra lateral há o + flutuante.
+                        if (!getIsFullScreen(context)) const _Lancar(),
+                      ]),
+                      if (lido != null) ...[
+                        if (_periodo(lido.periodo) case final texto?)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                                margem, 0, margem, 10),
+                            child: Letra(texto, tamanho: 13, fraca: true),
+                          ),
+                        BlocosDoMes(
+                          lido,
+                          escolhido: escolhido,
+                          aoEscolher: (d) => setState(() => _escolhido = d),
+                        ),
+                      ],
+                      if (filtrada)
+                        AppliedFilterChips(
+                          searchFilters: widget.searchFilters,
+                          openFiltersSelection: widget.selectFilters,
+                          clearSearchFilters: widget.clearSearchFilters,
+                          padding: const EdgeInsetsDirectional.symmetric(
+                              vertical: 5),
+                        ),
+                    ]),
               ),
             ),
-          SliverToBoxAdapter(
-            child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 20),
-          ),
-        ],
-      ),
+            if (lido != null)
+              OQueConta(
+                lido,
+                escolhido: escolhido,
+                child: TransactionEntries(
+                  key: ValueKey(lido.periodo),
+                  lido.periodo.start,
+                  lido.periodo.end,
+                  listID: widget.listID,
+                  searchFilters: widget.searchFilters,
+                  renderType: TransactionEntriesRenderType.sliversNotSticky,
+                  noResultsMessage: switch (escolhido) {
+                    final d? => 'Nada em "${lido.nome(d)}" neste mês.',
+                    null =>
+                      '${'no-transactions-for'.tr()} ${nomeDoMes(mesDoPainel.value)}.',
+                  },
+                ),
+              ),
+            SliverToBoxAdapter(
+              child:
+                  SizedBox(height: MediaQuery.paddingOf(context).bottom + 20),
+            ),
+          ],
+        );
+      },
     );
   }
 

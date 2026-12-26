@@ -382,6 +382,7 @@ class TransactionEntry extends StatelessWidget {
         return LinhaDaTransacao(
           transaction,
           destino: aqui.lido.destinos[transaction.transactionPk],
+          motivo: aqui.lido.motivo(transaction),
           categoria: category,
           subcategoria: subCategory,
           antes: transactionSelectionCheck,
