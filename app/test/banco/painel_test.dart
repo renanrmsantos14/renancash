@@ -12,6 +12,7 @@ import 'package:budget/banco/painel/mes.dart';
 import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/orcamentos.dart';
 import 'package:budget/banco/painel/pele.dart';
+import 'package:budget/banco/reembolso.dart';
 import 'package:budget/banco/tela_validar.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/homePage/homePage.dart';
@@ -24,6 +25,7 @@ import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
+import 'package:budget/widgets/transactionEntries.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
@@ -551,6 +553,61 @@ void main() {
     expect('${tester.takeException()}', contains('ScrollController'));
   });
 
+  testWidgets('Início: o que voltou de gasto do mês passado não quebra a rosca',
+      (tester) async {
+    Fatia fatia(String pk, double valor) =>
+        Fatia(categoria(pk, pk), valor, null);
+    // Saiu zero: 80 de mercado agora, 80 devolvidos de um jantar do mês passado.
+    for (final saiu in [30.0, 0.0, -20.0]) {
+      await abrirTela(
+          tester,
+          Column(children: [
+            for (final grafico in [
+              Rosca(
+                  fatias: [fatia('mercado', 80)],
+                  total: saiu,
+                  marcada: null,
+                  aoTocar: (_) {}),
+              Caminho(
+                  fatias: [fatia('mercado', 80)],
+                  entrou: 0,
+                  saiu: saiu,
+                  marcada: null,
+                  aoTocar: (_) {}),
+            ])
+              SizedBox(height: 326, child: grafico),
+          ]));
+      expect(tester.takeException(), isNull);
+      await fechar(tester);
+    }
+  });
+
+  testWidgets('Transações: o abatimento desconta do que saiu, não entra',
+      (tester) async {
+    await tester.runAsync(() async {
+      await gravar([
+        t('jantar', -200),
+        t('pix', 80, cat: 'salario'),
+        t('salario', 1000, cat: 'salario'),
+      ]);
+      await gravarAbatimento('pix', 'jantar');
+    });
+    final periodo = periodoDoMes(esteMes);
+    await abrirTela(
+        tester,
+        SingleChildScrollView(
+          child: TransactionEntries(periodo.start, periodo.end,
+              listID: 'teste',
+              renderType: TransactionEntriesRenderType.nonSlivers,
+              enableSpendingSummary: true),
+        ));
+    final resumo = tester.widget<TransactionsEntriesSpendingSummary>(
+        find.byType(TransactionsEntriesSpendingSummary, skipOffstage: false));
+    expect(
+        (resumo.income, resumo.expense, resumo.netSpending), (1000, -120, 880));
+    await fechar(tester);
+  });
+
   testWidgets('Transações: depois do atalho Saiu, a folha de filtros funciona',
       (tester) async {
     final filtros = SearchFilters();
@@ -677,6 +734,123 @@ void main() {
       await tester.tap(find.text('income'));
       await esperar(tester);
       expect(find.widgetWithText(Pilula, 'Almoço'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    Future<void> abrirEdicao(WidgetTester tester, Transaction x) => abrirTela(
+        tester,
+        AddTransactionPage(
+            transaction: x,
+            routesToPopAfterDelete: RoutesToPopAfterDelete.One));
+
+    testWidgets('abatimento: salvar mantém o sinal; o gasto diz quanto custou',
+        (tester) async {
+      await tester.runAsync(() async {
+        await gravar([t('jantar', -200), t('pix', 80, cat: 'salario')]);
+        await gravarAbatimento('pix', 'jantar');
+      });
+      await abrirEdicao(tester, await gravada(tester, 'jantar'));
+      expect(find.textContaining('Custou 120'), findsOneWidget);
+
+      await fechar(tester);
+      await abrirEdicao(tester, await gravada(tester, 'pix'));
+      expect(find.text('Abate Exemplo jantar'), findsOneWidget);
+      await tester.tap(find.text('Salvar'));
+      await esperar(tester);
+      var pix = await gravada(tester, 'pix');
+      expect(pix.amount, 80);
+      expect(ehAbatimento(pix), isTrue);
+
+      await fechar(tester);
+      await abrirEdicao(tester, pix);
+      await tester.tap(find.byType(Pilula).at(1));
+      await esperar(tester);
+      await tester.tap(find.text('Salvar'));
+      await esperar(tester);
+      pix = await gravada(tester, 'pix');
+      expect(
+          (pix.income, pix.amount, pix.pairedTransactionFk), (true, 80, null));
+      await fechar(tester);
+    });
+
+    testWidgets('mudar o gasto que tem abatimento não mexe no recebido',
+        (tester) async {
+      await tester.runAsync(() async {
+        await gravar([t('jantar', -200), t('pix', 80, cat: 'salario')]);
+        await gravarAbatimento('pix', 'jantar');
+      });
+      await abrirEdicao(tester, await gravada(tester, 'jantar'));
+      await tester.tap(find.text('Almoço'));
+      await esperar(tester);
+      await tester.tap(find.text('Salvar'));
+      await esperar(tester);
+      // Sem a pergunta "atualizar as duas transferências?".
+      expect(find.byType(AlertDialog), findsNothing);
+      expect((await gravada(tester, 'jantar')).categoryFk, 'almoco');
+      expect((await gravada(tester, 'pix')).amount, 80);
+      await fechar(tester);
+    });
+
+    testWidgets('abatimento que vira empréstimo continua dinheiro recebido',
+        (tester) async {
+      await tester.runAsync(() async {
+        await gravar([t('jantar', -200), t('pix', 80, cat: 'salario')]);
+        await gravarAbatimento('pix', 'jantar');
+      });
+      await abrirEdicao(tester, await gravada(tester, 'pix'));
+      final pagina = tester.state(find.byType(AddTransactionPage)) as dynamic;
+      pagina.setSelectedLoanObjectivePk('emprestimo');
+      await esperar(tester);
+      await tester.tap(find.text('Salvar'));
+      await esperar(tester);
+      final pix = await gravada(tester, 'pix');
+      expect(
+          (pix.income, pix.amount, pix.pairedTransactionFk), (true, 80, null));
+      await fechar(tester);
+    });
+
+    testWidgets('Reembolso: a lista de gastos usa o valor que acabou de mudar',
+        (tester) async {
+      await tester.runAsync(
+          () => gravar([t('jantar', -60), t('pix', 80, cat: 'salario')]));
+      await abrirEdicao(tester, await gravada(tester, 'pix'));
+      final pagina = tester.state(find.byType(AddTransactionPage)) as dynamic;
+      pagina.setSelectedAmount(50.0, '50');
+      await esperar(tester);
+      await tester.tap(find.text('Reembolso'));
+      await esperar(tester);
+      await tester.tap(find.text('Abater de um gasto'));
+      await esperar(tester);
+      expect(find.text('Exemplo jantar'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('Reembolso: sem gasto que caiba, a folha explica',
+        (tester) async {
+      await tester.runAsync(
+          () => gravar([t('jantar', -14), t('pix', 80, cat: 'salario')]));
+      await abrirEdicao(tester, await gravada(tester, 'pix'));
+      await tester.tap(find.text('Reembolso'));
+      await esperar(tester);
+      await tester.tap(find.text('Abater de um gasto'));
+      await esperar(tester);
+      expect(find.textContaining('Nenhum gasto de'), findsOneWidget);
+      await fechar(tester);
+    });
+
+    testWidgets('Reembolso: escolher o gasto na lista abate', (tester) async {
+      await tester.runAsync(
+          () => gravar([t('jantar', -160), t('pix', 80, cat: 'salario')]));
+      await abrirEdicao(tester, await gravada(tester, 'pix'));
+      await tester.tap(find.text('Reembolso'));
+      await esperar(tester);
+      expect(find.text('Não conta'), findsOneWidget);
+      await tester.tap(find.text('Abater de um gasto'));
+      await esperar(tester);
+      await tester.tap(find.text('Exemplo jantar'));
+      await esperar(tester);
+      final servico = BarraPainel.servicoDeTeste! as ServicoFalso;
+      expect(servico.chamadas, contains('abater pix de jantar'));
       await fechar(tester);
     });
 

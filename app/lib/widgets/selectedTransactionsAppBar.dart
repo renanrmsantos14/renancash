@@ -1,3 +1,4 @@
+import 'package:budget/banco/reembolso.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
@@ -50,7 +51,8 @@ class SelectedTransactionsAppBar extends StatelessWidget {
           allWallets,
           amountRatioToPrimaryCurrency(allWallets,
                   allWallets.indexedByPk[transaction.walletFk]?.currency) *
-              (transaction.amount.abs() * (transaction.income ? 1 : -1)));
+              (transaction.amount.abs() *
+                  (transaction.income || ehAbatimento(transaction) ? 1 : -1)));
       transactionOutput.add(name + "  •  " + amount);
     }
     String outString = "";
@@ -925,7 +927,8 @@ Future duplicateTransaction(
   bool useCurrentDate = false,
   double? customAmount,
 }) async {
-  Transaction transaction = await database.getTransactionFromPk(transactionPk);
+  Transaction transaction =
+      semVinculo(await database.getTransactionFromPk(transactionPk));
   if (useCurrentDate) {
     transaction = transaction.copyWith(dateCreated: DateTime.now());
   }
@@ -1004,7 +1007,9 @@ Future duplicateMultipleTransactions(
   double? customAmount,
 }) async {
   List<Transaction> transactions =
-      await database.getTransactionsFromPk(transactionPks);
+      (await database.getTransactionsFromPk(transactionPks))
+          .map(semVinculo)
+          .toList();
 
   if (useCurrentDate) {
     transactions = transactions

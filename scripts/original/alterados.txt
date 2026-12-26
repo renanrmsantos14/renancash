@@ -40,7 +40,7 @@ efae3bdad3c4e806db39c8146b7c5233ef4a88de7405f527c854c6a031a18243  app/lib/struct
 # Painel: a cara nova do app (docs/features/painel); as telas ficam em app/lib/banco/painel/
 1f8a7eadc52ff147087357a21af286b7a33a255ad67ade03ee730eafa6567e11  app/lib/colors.dart  # Painel: cores do esquema e do getColor
 327cdcf534319a38a4e5bf78475255e75b775272aa50959a3166c3e893e90412  app/lib/struct/settings.dart  # Painel: fonte, cor e blocos de fábrica, uma vez (vestirPreferencias)
-8d0176604a55e2acfe74e8c05227f15a322db76d2b5ebaf2dbc65a80067fd173  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta
+00f19a0465832308949aff44eb2adec93cad8afc244e9d84ef97269985869165  app/lib/pages/addTransactionPage.dart  # Painel: lançar/editar em tela estreita (cabeçalho, campos e rodapé); gravação intacta; Reembolso: o recebido que abate um gasto é despesa positiva e não é par de transferência
 b5e417387be5e60f6c1749c268324584a50d4ddaa77f51cda47addb383843a73  app/lib/pages/budgetsListPage.dart  # Painel: cartões de orçamento em tela estreita
 c84f3a4c51034478661ecf1795540ab1f5d240cb3d85efcb7fa595b41b7e30f3  app/lib/pages/transactionsListPage.dart  # Painel: Dias na tela estreita; volta ao topo em 300 ms
 0adb7665db231500532efcd6f63b40f96833f6c522361b11b18cfc453f875a71  app/lib/widgets/bottomNavBar.dart  # Painel: barra flutuante no lugar das barras do Cashew
@@ -53,12 +53,13 @@ a988038f3f0c1062b811d82c46753e1524b052551986148c63f9945cb27b98b7  app/lib/widget
 c83abb5dcd75bc61122d1856b3ce4e968cfefe317bebfe0d37bad9968fcbfcea  app/lib/widgets/settingsContainers.dart  # Painel: fio de 1 px
 a15fcb4517402101b009ebe1b5d1e8be5d3de3a34ceadb6706e2c5319c5515c3  app/lib/widgets/textWidgets.dart  # Painel: números tabulares e espaço entre letras
 900d0f346f2aadd9e1f1b6f5404d3fd49aba32488455c83a85491624c64ecaaf  app/lib/widgets/animatedExpanded.dart  # Painel: abrir e fechar em 280 ms
-263477b99ed728549d802062b09f9828c892f003fec68214c9bec71ba68e6dbd  app/lib/widgets/selectedTransactionsAppBar.dart  # Painel: barra de seleção em 280 ms
+155b6b1d1213fefaca34564349874f4a850110bd00a5e651ff3a0f9f9045e066  app/lib/widgets/selectedTransactionsAppBar.dart  # Painel: barra de seleção em 280 ms; Reembolso: copiar e duplicar um abatimento não trocam o sinal nem descontam duas vezes
 51bba541dd805318a0d009baf64c312ed25b6f99991fa655812db23c84c72152  app/lib/widgets/util/watchForDayChange.dart  # Painel: na virada do mês, Início e Dias passam para o mês novo
 c5dbc6090c6525d44ce3400e31f31de9c731b1b7f48106c72795887cdff0e4c1  app/lib/widgets/categoryLimits.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
 9a3d29721063e23ae7da7d9892b7beb22228e348d9f0185a6b4dc2b115d7f38b  app/lib/pages/billSplitter.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
 278bf406e93bcd85eeb2b1a17bc3f21cfb70060f7d859eb52b1ca7758a6c9f6d  app/lib/widgets/categoryEntry.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
 91e5aa5ef70cbbaf14f64fb4f5657abbcda07b8fbb2504ae4b16e1fcec61d074  app/lib/pages/budgetPage.dart  # Painel: estouro e conta que não fecha na cor de erro (gasto comum agora tem a cor do texto)
 035d6780eae131af19482ac55803e5ad065eff049306f665cebe6a654b22795c  app/lib/widgets/transactionEntry/transactionLabel.dart  # Painel: categoria embaixo do nome em cor fraca
-f236e5e5597a7ee38afcf9e6d6fbeaf3b5e357b119d00f3676867dd0baf31e0d  app/lib/widgets/transactionEntry/transactionEntryAmount.dart  # Painel: valor sem seta; + na receita
+f01bf6b86a5b5ae85bfe17a9f2f32c2f1bce124119c0c48587b8a243e039cdf1  app/lib/widgets/transactionEntry/transactionEntryAmount.dart  # Painel: valor sem seta; + na receita; Reembolso: + no recebido que abate
 0c715ca4adc4eeb4274f28424082764c3177388b3339856057515c8553f286d2  app/lib/widgets/dateDivider.dart  # título do dia no tamanho e na cor do Painel
+844c6530956ec8e6a73f2960a66f4fae2f65baa1ff3b311c3b8987dd061ce97e  app/lib/widgets/transactionEntries.dart  # Reembolso: o recebido que abate desconta da despesa no resumo do topo

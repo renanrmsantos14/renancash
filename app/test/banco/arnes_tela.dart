@@ -123,6 +123,37 @@ class ServicoFalso implements ServicoBanco {
     return null;
   }
 
+  /// O que o serviço sugere como a outra ponta de um Pix devolvido.
+  Transaction? devolucao;
+
+  @override
+  Future<Transaction?> devolucaoProvavel(Transaction t) async => devolucao;
+
+  void _tirarChaves(List<String?> chaves) => pendentes.value = [
+        for (final p in pendentes.value)
+          if (!chaves.contains(p.chave)) p,
+      ];
+
+  @override
+  Future<String?> naoConta(String chave, {String? par}) async {
+    chamadas.add('naoConta $chave${par == null ? '' : ' e $par'}');
+    _tirarChaves([chave, par]);
+    return null;
+  }
+
+  @override
+  Future<String?> abater(String chave, String gasto) async {
+    chamadas.add('abater $chave de $gasto');
+    _tirarChaves([chave]);
+    return null;
+  }
+
+  @override
+  Future<String?> voltarAContar(String chave) async {
+    chamadas.add('voltarAContar $chave');
+    return null;
+  }
+
   @override
   Future<String?> categorizar(Pendente p, TransactionCategory c) async {
     chamadas.add('categorizar ${p.chave} ${c.categoryPk}');

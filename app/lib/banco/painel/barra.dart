@@ -16,6 +16,10 @@ import 'package:budget/widgets/bottomNavBar.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
+/// O serviço que as peças montadas dentro das páginas do Cashew usam.
+ServicoBanco get servicoDoBanco =>
+    BarraPainel.servicoDeTeste ?? servico_global.banco;
+
 class BarraPainel extends StatelessWidget {
   const BarraPainel({super.key, required this.indice, required this.aoTocar});
 
@@ -126,7 +130,7 @@ class BotaoValidar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final servico = BarraPainel.servicoDeTeste ?? servico_global.banco;
+    final servico = servicoDoBanco;
     return ValueListenableBuilder<List<Pendente>>(
       valueListenable: servico.pendentes,
       builder: (context, pendentes, _) => AnimatedSize(

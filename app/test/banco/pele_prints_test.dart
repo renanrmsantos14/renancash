@@ -3,6 +3,7 @@
 /// SO=<parte do nome> gera só algumas cenas; TELA=320 e FONTE=1.5 mudam largura e letra;
 /// ENTROU=900 muda o salário; GRAFICO=1 desliza até o segundo gráfico; JANELA=Ano troca o período do Início;
 /// ABERTA=497 toca na categoria com esse valor;
+/// TOQUES="Reembolso>Não conta" toca nos textos, em ordem;
 /// VAZIO=1 abre sem dados; QUADROS=1 grava a animação da cena, quadro a quadro.
 library;
 
@@ -32,6 +33,7 @@ import 'package:budget/widgets/bottomNavBar.dart';
 import 'package:budget/widgets/navigationFramework.dart' show navigatorKey;
 import 'package:budget/widgets/util/watchForDayChange.dart';
 import 'package:budget/widgets/watchAllWallets.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -73,6 +75,13 @@ Transaction _t(String pk, String nome, double valor, String cat, int diasAtras,
       paid: true,
       skipPaid: false,
     );
+
+final _jantar = _t('r1', 'Restaurante Exemplo', -200, '1', 1);
+final _abatido = _t('r2', 'Pix recebido', 80, '1', 0)
+    .copyWith(income: false, pairedTransactionFk: const Value('r1'));
+
+Widget _edicao(Transaction t) => AddTransactionPage(
+    transaction: t, routesToPopAfterDelete: RoutesToPopAfterDelete.One);
 
 Budget _orcamento(String pk, String nome, double valor, String cor,
         {List<String>? categorias, int ordem = 0}) =>
@@ -139,7 +148,14 @@ Future<void> _dados() async {
     _t('a12', 'Conta de luz', -305, '6', 100),
     _t('a13', 'Farmácia', -70, '8', 102),
   ];
-  for (final t in lista) {
+  final pix = Platform.environment['SO']?.startsWith('pix') ?? false;
+  if (pix) {
+    await database.createOrUpdateWallet(carteira('mb:conta', 'Inter'));
+  }
+  for (final t in [
+    ...lista,
+    if (pix) ...[_jantar, _abatido]
+  ]) {
     await database.createOrUpdateTransaction(t, updateSharedEntry: false);
   }
   await database.createOrUpdateBudget(
@@ -212,8 +228,7 @@ void main() {
   ];
 
   if (pasta != null) {
-    BarraPainel.servicoDeTeste = ServicoFalso(estado())
-      ..pendentes.value = fila;
+    BarraPainel.servicoDeTeste = ServicoFalso(estado())..pendentes.value = fila;
   }
 
   final cenas = <String, (Widget Function(), int?)>{
@@ -224,6 +239,22 @@ void main() {
           TelaValidar(servico: ServicoFalso(estado())..pendentes.value = fila),
       null
     ),
+    'pix-validar': (
+      () => TelaValidar(
+          servico: ServicoFalso(estado())
+            ..devolucao = _t('r3', 'Pix enviado', -55, '2', 0)
+            ..pendentes.value = [
+              pendente('p', 'Pix recebido', 55,
+                  dia: DateTime.now().day,
+                  pessoa: 'Ana Exemplo',
+                  atalhos: atalhos),
+              ...fila,
+            ]),
+      null
+    ),
+    'pix-abate': (() => _edicao(_abatido), null),
+    'pix-gasto': (() => _edicao(_jantar), null),
+    'pix-lista': (() => TransactionsListPage(), 1),
     '4-orcamentos': (() => BudgetsListPage(enableBackButton: false), 2),
     '5-mais': (() => MoreActionsPage(), 3),
     '6-configuracoes': (() => SettingsPageFramework(), null),
@@ -363,6 +394,15 @@ void main() {
               await precacheImage((e.widget as Image).image, e);
             }
             await tester.pump(const Duration(milliseconds: 100));
+          }
+          for (final texto in (Platform.environment['TOQUES'] ?? '')
+              .split('>')
+              .where((t) => t.isNotEmpty)) {
+            await tester.tap(find.text(texto).last);
+            for (var i = 0; i < 12; i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+              await tester.pump(const Duration(milliseconds: 100));
+            }
           }
           if (Platform.environment['ABERTA'] case final valor?) {
             await tester.tap(find.text(valor));

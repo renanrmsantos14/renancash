@@ -9,6 +9,8 @@ import 'package:budget/banco/painel/carta.dart';
 import 'package:budget/banco/painel/componentes.dart';
 import 'package:budget/banco/painel/movimento.dart';
 import 'package:budget/banco/painel/pele.dart';
+import 'package:budget/banco/painel/reembolso.dart';
+import 'package:budget/banco/reembolso.dart' show podeSerReembolso;
 import 'package:budget/banco/validar.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -345,6 +347,8 @@ class _TelaValidarState extends State<TelaValidar> {
                     const SizedBox(height: 18),
                     _categorias(p),
                     if (p.divida != null) _divida(p),
+                    if (p.transacao.income && podeSerReembolso(p.transacao))
+                      _abater(p),
                   ],
                 ),
               ),
@@ -357,31 +361,47 @@ class _TelaValidarState extends State<TelaValidar> {
   Widget _divida(Pendente p) {
     final cores = Tons.of(context);
     final ligada = _comDivida(p);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Semantics(
-        checked: ligada,
-        child: Tappable(
-          borderRadius: raioBotao,
-          color: cores.sup2,
-          onTap: () => setState(() =>
-              ligada ? _semDivida.add(p.chave) : _semDivida.remove(p.chave)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(children: [
-              Expanded(child: Letra('Dívida: ${p.divida!.name}', linhas: 2)),
-              Icon(
-                ligada
-                    ? icone(Icons.check_box_outlined, Icons.check_box_rounded)
-                    : Icons.check_box_outline_blank_rounded,
-                color: ligada ? cores.acento : cores.fraco,
-              ),
-            ]),
-          ),
+    return Semantics(
+      checked: ligada,
+      child: _linha(
+        'Dívida: ${p.divida!.name}',
+        Icon(
+          ligada
+              ? icone(Icons.check_box_outlined, Icons.check_box_rounded)
+              : Icons.check_box_outline_blank_rounded,
+          color: ligada ? cores.acento : cores.fraco,
         ),
+        () => setState(() =>
+            ligada ? _semDivida.add(p.chave) : _semDivida.remove(p.chave)),
       ),
     );
   }
+
+  Widget _abater(Pendente p) => Semantics(
+        button: true,
+        child: _linha(
+          'Abater de um gasto',
+          Icon(icone(Icons.chevron_right_outlined, Icons.chevron_right_rounded),
+              color: Tons.of(context).fraco),
+          () => escolherGastoParaAbater(context, _servico, p.transacao),
+        ),
+      );
+
+  Widget _linha(String texto, Widget icone, VoidCallback aoTocar) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Tappable(
+          borderRadius: raioBotao,
+          color: Tons.of(context).sup2,
+          onTap: aoTocar,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(children: [
+              Expanded(child: Letra(texto, linhas: 2)),
+              icone,
+            ]),
+          ),
+        ),
+      );
 
   Widget _categorias(Pendente p) {
     final escolhida = _categoriaDe(p);
@@ -489,6 +509,11 @@ class _TelaValidarState extends State<TelaValidar> {
           Expanded(
             child: Botao('Não sei',
                 aoTocar: () => _carta.currentState?.sair(Saida.baixo)),
+          ),
+          Expanded(
+            child: Botao('Não conta',
+                aoTocar: () =>
+                    marcarQueNaoConta(context, _servico, p.transacao)),
           ),
           if (faltam > 1)
             Expanded(

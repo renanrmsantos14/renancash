@@ -56,6 +56,13 @@ class Pendente {
       comDivida && divida != null && categoriaDaDivida != null;
 }
 
+/// Quem pagou ou recebeu, por transação do app, quando o banco informa.
+Map<String, String> pessoasDe(DadosBanco dados) => {
+      for (final i in dados.registro.importadas)
+        for (final v in i.vinculos)
+          if (dados.contrapartes?[v.id] case final nome?) i.chave: nome,
+    };
+
 /// A fila acertada com o que está no app e as pendentes, das mais novas para as mais antigas.
 ///
 /// Fila ainda não montada (app atualizado): entra só o que está em "A classificar". O resto já foi visto no app e
@@ -113,13 +120,7 @@ Future<(Set<String>, List<Pendente>)> lerPendentes(DadosBanco dados) async {
           pk != categoriaAjuste)
         if (categorias[pk] case final c?) c,
   ].take(quantosAtalhos).toList();
-  final pessoas = <String, String>{};
-  for (final i in dados.registro.importadas) {
-    for (final v in i.vinculos) {
-      final nome = dados.contrapartes?[v.id];
-      if (nome != null) pessoas[i.chave] = nome;
-    }
-  }
+  final pessoas = pessoasDe(dados);
   final carteiras = {
     for (final w in await database.getAllWallets()) w.walletPk: w.name,
   };

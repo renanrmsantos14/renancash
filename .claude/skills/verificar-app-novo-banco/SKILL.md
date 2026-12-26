@@ -56,6 +56,16 @@ description: "Verifica o importador de banco do app novo (RenanCash 2): parear, 
 - Testes: `banco_test.dart` (grupo "fila de validação"), `sugestao_divida_test.dart`, `tela_validar_test.dart`; prints `validar-*` no `tela_prints_test.dart`.
 - Dois arquivos originais mudam por causa dela (`homePage.dart`, `initializeNotifications.dart`), registrados na trava.
 
+## Reembolso (`reembolso.dart`, `painel/reembolso.dart`)
+- "Não conta" = categoria `'0'` do Cashew: fora de entrada, saída e orçamento; o saldo da conta não muda. Se há um Pix de mesmo valor e sentido contrário a até 7 dias (mesma pessoa, quando o banco diz), a tela pergunta se os dois se anulam.
+- "Abater de um gasto" = despesa com valor **positivo** (`income: false`, `amount > 0`), com `pairedTransactionFk` = o gasto, na categoria, subcategoria, meta e orçamentos dele. Tela ou soma nova que decide pelo sinal do valor precisa perguntar `ehAbatimento`.
+- `acertarAbatimentos()` roda em `_atualizarPendentes` (abrir, ler, validar) e a cada mudança em transação enquanto houver abatimento (`mudouComAbatimento`, ligado em `sincronizarBanco`): o abatimento acompanha o gasto; gasto apagado ou que não conta mais solta o recebido, que volta para "A classificar" e para a fila.
+- Só oferece gasto dos 60 dias anteriores, pago, na mesma moeda, em que o valor ainda cabe. Nada é marcado sem toque.
+- A pergunta "atualizar as duas transferências?" do Cashew só vale para categoria `'0'` (trava em `addTransactionPage.dart`): sem isso, editar um gasto com abatimento reescrevia o recebido.
+- O abatimento conta no mês em que o dinheiro voltou, não no do gasto.
+- Não use "Corrigir polaridade" da tela de depuração do Cashew: ela inverte os abatimentos.
+- Testes: `reembolso_test.dart` (somas do Cashew, do Painel e do orçamento), `banco_test.dart` ("reembolso sai da fila"), `tela_validar_test.dart`, `painel_test.dart` ("Editar" e "Transações"). Prints: `CENAS` `pix-validar`, `pix-abate`, `pix-gasto`, `pix-lista`, com `TOQUES="Abater de um gasto"`.
+
 ## Painel (`app/lib/banco/painel/`, a cara e as telas principais)
 - `pele.dart` tem as cores (`Tons`, claro e escuro), a letra e o tempo das animações; as cores do Cashew saem dele. Sombra fica desligada pela preferência `disableShadows`.
 - Início: quanto saiu por categoria, na moeda principal, sem transferência nem não pago. "+N" = acima da média dos 3 meses anteriores (mais de 20% dela e 5% ou mais do que saiu); some se algum dos 3 não teve gasto.

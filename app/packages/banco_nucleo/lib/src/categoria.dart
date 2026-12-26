@@ -39,11 +39,13 @@ bool ehAjusteDeSaldo(TransacaoBanco t, {required bool cartao}) =>
 final _finalQueMuda = RegExp(r'\s\d{1,2}/\d{1,2}$');
 
 /// Títulos prontos para comparar, normalizados uma vez por plano. "A classificar" é a falta de categoria: um título
-/// apontando para ela não ensina nada.
+/// apontando para ela não ensina nada. Nem o que aponta para o ajuste: salvar um Pix que "não conta" ensinaria o nome
+/// genérico dele, e os próximos deixariam de contar sem o usuário ver.
 List<TituloAssociado> normalizarTitulos(List<TituloAssociado> titulos) => [
       for (final t in titulos)
         if (t.categoria != categoriaAClassificar &&
-            t.categoria != categoriaNaoSei)
+            t.categoria != categoriaNaoSei &&
+            t.categoria != categoriaAjuste)
           TituloAssociado(
             normalizar(t.titulo).replaceFirst(_finalQueMuda, ''),
             t.categoria,

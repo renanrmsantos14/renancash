@@ -16,8 +16,10 @@ import 'dart:io';
 import 'package:banco_nucleo/banco_nucleo.dart';
 import 'package:budget/banco/atualizador.dart';
 import 'package:budget/banco/avisos.dart';
+import 'package:budget/banco/reembolso.dart';
 import 'package:budget/banco/validar.dart';
-import 'package:budget/database/tables.dart' show TransactionCategory;
+import 'package:budget/database/tables.dart'
+    show Transaction, TransactionCategory;
 import 'package:budget/banco/cashew.dart';
 import 'package:budget/banco/cliente.dart';
 import 'package:budget/banco/dados.dart';
@@ -43,9 +45,13 @@ Future<Directory> _pastaSemBackup() async {
 void sincronizarBanco() {
   // Backup recém-importado ou app zerado: até reiniciar, o banco aberto não é o que vale.
   if (lockAppWaitForRestart) return;
+  _vigiaDeAbatimentos ??=
+      mudouComAbatimento().listen((_) => unawaited(banco.atualizarPendentes()));
   unawaited(procurarAtualizacaoAoAbrir());
   unawaited(banco.sincronizarAoVoltar());
 }
+
+StreamSubscription<void>? _vigiaDeAbatimentos;
 
 const _entreLeituras = Duration(minutes: 5);
 
@@ -146,7 +152,7 @@ class ServicoBanco {
         final atual = await _comoEsta(p);
         if (atual == null) return;
         await gravarValidacao(atual, comDivida: comDivida);
-        await _tirarDaFila(p.chave);
+        await _tirarDaFila([p.chave]);
       });
 
   /// "Não sei": vai para a categoria própria e sai da fila.
@@ -154,8 +160,39 @@ class ServicoBanco {
         final atual = await _comoEsta(p);
         if (atual == null) return;
         await gravarNaoSei(atual);
-        await _tirarDaFila(p.chave);
+        await _tirarDaFila([p.chave]);
       });
+
+  /// Fora de entrada, saída e orçamento, e fora da fila. `par`: a outra ponta de um Pix devolvido.
+  Future<String?> naoConta(String chave, {String? par}) => _emFila(() async {
+        final chaves = [chave, if (par != null) par];
+        await database.transaction(() async {
+          for (final c in chaves) {
+            await gravarNaoConta(c);
+          }
+        });
+        await _tirarDaFila(chaves);
+      });
+
+  /// O recebido desconta do gasto escolhido e sai da fila.
+  Future<String?> abater(String chave, String gasto) => _emFila(() async {
+        await gravarAbatimento(chave, gasto);
+        await _tirarDaFila([chave]);
+      });
+
+  /// Desfaz os dois acima: volta a contar e a esperar a validação.
+  Future<String?> voltarAContar(String chave) => _emFila(() async {
+        // O arquivo é gravado antes de a transação fechar: fora da fila, ela ficaria sem categoria e sem aviso.
+        await database.transaction(() async {
+          await gravarQueConta(chave);
+          await _porNaFila({chave});
+        });
+        await _atualizarPendentes();
+      });
+
+  /// A outra ponta provável de um Pix devolvido, para o usuário confirmar.
+  Future<Transaction?> devolucaoProvavel(Transaction t) async =>
+      devolucaoDe(t, pessoasDe(await _carregar()));
 
   /// Troca a categoria; a transação continua na fila até ser confirmada.
   Future<String?> categorizar(Pendente p, TransactionCategory categoria) =>
@@ -174,15 +211,29 @@ class ServicoBanco {
     return _pendentes.value.where((a) => a.chave == p.chave).firstOrNull;
   }
 
-  Future<void> _tirarDaFila(String chave) async {
+  Future<void> _tirarDaFila(List<String> chaves) async {
     final dados = await _carregar();
-    await _guardar(
-        dados.copyWith(aValidar: {...?dados.aValidar}..remove(chave)));
+    if (chaves.any((c) => dados.aValidar?.contains(c) ?? false)) {
+      await _guardar(
+          dados.copyWith(aValidar: {...?dados.aValidar}..removeAll(chaves)));
+    }
     await _atualizarPendentes();
     unawaited(avisarPendentes(novas: 0, total: _pendentes.value.length));
   }
 
+  Future<void> _porNaFila(Set<String> chaves) async {
+    final dados = await _carregar();
+    final fila = dados.aValidar;
+    final doBanco = chaves.where((c) => c.startsWith(prefixoBanco));
+    // Fila ainda não montada: ela nasce com o que está sem categoria.
+    if (fila == null || doBanco.isEmpty) return;
+    await _guardar(dados.copyWith(aValidar: {...fila, ...doBanco}));
+  }
+
   Future<void> _atualizarPendentes() async {
+    // Numa transação só, pelo mesmo motivo de `voltarAContar`.
+    await database
+        .transaction(() async => _porNaFila(await acertarAbatimentos()));
     final dados = await _carregar();
     if (dados.token == null) {
       _pendentes.value = const [];
